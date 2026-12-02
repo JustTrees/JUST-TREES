@@ -306,7 +306,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.50";              // Just Trees
+const VERSION = "3.51";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -6318,7 +6318,7 @@ function btTick(dt) {                                            // (in geoTick)
   for (const [id, B] of BT.others) if (!MP.links.get(id)) { scene.remove(B.obj); BT.others.delete(id); const W = BT.wakes.get(id); if (W) { scene.remove(W.m); BT.wakes.delete(id); } }
   for (const [id, W] of BT.wakes) if (id !== "me" && !BT.others.has(id)) { scene.remove(W.m); BT.wakes.delete(id); }
   // others water skiing: skis under them and a rope to the boat
-  for (const L of mpOpen()) { let S = BT.rskis.get(L.id); const on = Array.isArray(L.bo) && L.bo[1] === -1 && L.R && L.R.alive;
+  for (const L of mpOpen()) { let S = BT.rskis.get(L.id); const on = Array.isArray(L.bo) && L.bo[1] < 0 && L.R && L.R.alive;
     if (!on) { if (S) S.skis.visible = S.rope.visible = false; continue; }
     if (!S) { S = { skis: btSkiModel(), rope: btRopeLine() }; scene.add(S.skis); BT.rskis.set(L.id, S); }
     const h = L.R.head, Bo = L.bo[0] === mpMyId() ? BT.me : btOtherPose(L.bo[0]); S.skis.visible = true; S.skis.position.set(h.x, water + .03, h.z); S.skis.rotation.set(0, Bo ? Bo.yaw : 0, 0);
@@ -6354,7 +6354,7 @@ function btAimTick(I, main, off) {
   if (h && !GEO.packOpen && !GEO.held) {
     const o = h.rayPos, d = _v1.set(0, 0, -1).applyQuaternion(h.rayQ);
     for (const [id, B] of btTargets()) { const fx = -Math.sin(B.yaw), fz = -Math.cos(B.yaw);
-      for (const [what, px, pz, r, rng] of [["ski", B.x - fx * (2.6 + BT_ROPE), B.z - fz * (2.6 + BT_ROPE), 2.5, 9], ["ski", B.x - fx * 3.4, B.z - fz * 3.4, 1.2, 9], ["on", B.x, B.z, 2.4, 10]]) {
+      for (const [what, px, pz, r, rng] of [["on", B.x, B.z, 2.4, 10]]) {   // (3.51: water skiing starts from inside the boat: point at the tow pole)
         if (Math.hypot(px - P.x, pz - P.z) > rng + r) continue; const c = _v2.set(px, water + .8, pz), toC = c.clone().sub(o), t = toC.dot(d);
         if (t > 0 && toC.lengthSq() - t * t < r * r) { best = { id, B, what }; break; } }
       if (best) break; }
@@ -6364,10 +6364,10 @@ function btAimTick(I, main, off) {
   if (best && h && edge(h === main ? "btM" : "btO", h.trig)) { btGlow(best.B.obj, false); BT.aim = null;
     if (best.what === "ski") btSkiStart(best.id); else if (best.id === "me") btDrive(); else btSit(best.id); }
   else if (h) edge(h === main ? "btM" : "btO", h.trig);
-  if (best && (BT.aimSaidT = (BT.aimSaidT || 0) - 1 / 60) <= 0) { BT.aimSaidT = 6; vrBanner(best.what === "ski" ? "Pull the trigger to grab the tow rope and water ski" : best.id === "me" ? "Pull the trigger to climb aboard and drive" : "Pull the trigger to climb aboard", 2, 1); }
+  if (best && (BT.aimSaidT = (BT.aimSaidT || 0) - 1 / 60) <= 0) { BT.aimSaidT = 6; vrBanner(best.id === "me" ? "Pull the trigger to climb aboard and drive" : "Pull the trigger to climb aboard", 2, 1); }
 }
 function btSeatPose(B, k) { const s = BT_SEATS[k]; return B.obj.localToWorld(new THREE.Vector3(s[0], s[1] + .3, s[2])); }
-function btCommonOn() { geoHeld(null); vr.gunOut = false; vr.nadeMode = vr.bowMode = vr.flareMode = vr.gpsMode = false; vr.binos = vr.scoped = false; P.vy = 0; P.onGround = true; P.gliding = false; vr.cl = null; vr.climbing = false; vr.goodX = undefined; }
+function btCommonOn() { BT.towAim = false; geoHeld(null); vr.gunOut = false; vr.nadeMode = vr.bowMode = vr.flareMode = vr.gpsMode = false; vr.binos = vr.scoped = false; P.vy = 0; P.onGround = true; P.gliding = false; vr.cl = null; vr.climbing = false; vr.goodX = undefined; }
 function btDrive() {
   const V = BT.me; if (!V || !V.obj) return; btSkiEnd(); btCommonOn();
   BT.ride = { V, grab: { L: false, R: false }, eng: false, said: false, eyeOff: 1.72 - Math.max(1, Math.min(1.9, vr.headLocalY || 1.6)) };   // (seated: your eyes 1.72 m above the hull's bottom)
@@ -6383,9 +6383,14 @@ function btSit(id) {
   let d = B.yaw - P.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; BT.pass.turn0 = d;
   gunFoley([[0, 400, .2, .12]]); vrBanner("Aboard! Hands free and point at the water or land to hop off", 3, 1);
 }
+function btOpenWater(B) {                                        // (3.51) far enough from shore to ski: deep water under the boat and all round it
+  if (H(B.x, B.z) > water - 1.5) return false;
+  for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; for (const r of [20, 40]) if (H(B.x + Math.cos(a) * r, B.z + Math.sin(a) * r) > water - 1.2) return false; }
+  return true;
+}
 function btSkiStart(own) {
   const B = own === "me" ? BT.me : BT.others.get(own); if (!B || !B.obj) return;
-  btOffBoat(); btCommonOn();
+  BT.float = null; btOffBoat(); btCommonOn();
   const fx = -Math.sin(B.yaw), fz = -Math.cos(B.yaw), T = B.obj.localToWorld(BT_TOW.clone());
   BT.ski = { own, x: T.x - fx * (BT_ROPE - 2), z: T.z - fz * (BT_ROPE - 2), lat: 0, hy: water, vy: 0, air: false, crouchT: 9, stand: vr.headLocalY || 1.6, hl0: vr.headLocalY || 1.6, slowT: 0, said: false, surf0: water, wait: true, waitT: 0, yaw0: B.yaw };   // (3.50: you float there until you squeeze a grip; the boat waits too)
   let d = B.yaw - P.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; BT.ski.turn0 = d;
@@ -6394,11 +6399,14 @@ function btSkiStart(own) {
   if (!BT.rope) BT.rope = btRopeLine();
   if (!BT.handle) { BT.handle = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .36, 8), new THREE.MeshLambertMaterial({ color: 0x2a2a2a })); BT.handle.rotation.z = Math.PI / 2; scene.add(BT.handle); }
   BT.skis.visible = BT.rope.visible = BT.handle.visible = true;
-  vrBanner("Squeeze a grip to grab the handle and go", 4, 1);
+  buzz("L", .4, 40); buzz("R", .4, 40); vrBanner(own === "me" ? "Hold both grips: then the boat goes" : "Hold both grips: then your driver can go", 4, 1);
+}
+function btSkiDrop(why) {                                        // (3.51) let go or wiped out: you float in your life vest a moment, then you're back in the boat
+  const own = BT.ski && BT.ski.own; btSkiEnd(why); if (own) BT.float = { own, t: 0 };
 }
 function btSkiEnd(fell) {
   if (!BT.ski) return; BT.ski = null; if (BT.skis) BT.skis.visible = false; if (BT.rope) BT.rope.visible = false; if (BT.handle) BT.handle.visible = false;
-  if (fell) { geoPop(new THREE.Vector3(P.x, water, P.z), 0xd8f0ff, 24, "splash"); gunFoley([[0, 160, .4, .2], [.05, 700, .3, .12]]); buzz("L", .8, 150); buzz("R", .8, 150); vrBanner(fell === "slow" ? "The boat slowed down: you sank" : "Wipeout!", 2, 0); }
+  if (fell) { geoPop(new THREE.Vector3(P.x, water, P.z), 0xd8f0ff, 24, "splash"); gunFoley([[0, 160, .4, .2], [.05, 700, .3, .12]]); buzz("L", .8, 150); buzz("R", .8, 150); vrBanner(fell === "slow" ? "The boat slowed down" : fell === "let" ? "You let go" : "Wipeout!", 2, 0); }
   P.y = Math.max(groundAt(P.x, P.z), water - 1.1); P.vy = 0;
 }
 function btOffBoat(x, z) {                                        // off the boat (driver or passenger): onto the spot you pointed at, land or water
@@ -6407,27 +6415,37 @@ function btOffBoat(x, z) {                                        // off the boa
 }
 function btHandsTick(I, main) {                                   // on the boat: the wheel (driving), and hopping off; skiing: the handle
   if (BT.ski) { const S = BT.ski, L = I.hands.left, R = I.hands.right, held = (L && L.grip > .5) || (R && R.grip > .5);
-    if (S.wait) { if (held) { S.wait = false; S.heldT = 0; buzz("L", .5, 60); buzz("R", .5, 60); vrBanner("Hit it! Look where you want to go. Crouch, then stand up fast at the wake to jump.", 4, 1); }
-      else if ((S.waitT += 1 / 60) > 12) { btSkiEnd(); vrBanner("You let the rope go", 2, 0); } return; }   // (3.50: no wipeout before you've even grabbed it)
-    if (!held && (S.heldT = (S.heldT || 0) + 1 / 60) > .35) btSkiEnd(true); else if (held) S.heldT = 0; return; }
+    const both = L && R && L.grip > .5 && R.grip > .5;
+    if (S.wait) { if (both) { S.wait = false; S.heldT = 0; buzz("L", .5, 60); buzz("R", .5, 60); vrBanner("Hit it! Look where you want to go. Crouch, then stand up fast at the wake to jump.", 4, 1); }
+      else if ((S.waitT += 1 / 60) > 20) btSkiDrop(); else if ((S.waitSay = (S.waitSay || 0) - 1 / 60) <= 0) { S.waitSay = 5; vrBanner("Hold both grips", 2, 1); } return; }   // (no wipeout before you've even grabbed it)
+    if (!held && (S.heldT = (S.heldT || 0) + 1 / 60) > .35) btSkiDrop("let"); else if (held) S.heldT = 0; return; }
+  if (BT.float) return;
   if (BT.ride) { const Rd = BT.ride, U = Rd.V.obj.userData;
     for (const [s, hn] of [["L", "left"], ["R", "right"]]) { const h = I.hands[hn], gp = btWheelGrip(s);
       if (!Rd.grab[s] && h && gp && h.grip > .6 && h.pos.distanceTo(gp) < .3) { Rd.grab[s] = true; buzz(s, .3, 30); }
       else if (Rd.grab[s] && (!h || h.grip < .35)) Rd.grab[s] = false; }
     const both = Rd.grab.L && Rd.grab.R; if (both && !Rd.eng) { Rd.eng = true; btEngine(true, 0, 0); if (!Rd.said) { Rd.said = true; vrBanner("Trigger: throttle · turn the wheel to steer", 3, 1); } } else if (!both && Rd.eng) Rd.eng = false; }
-  const free = !(BT.ride && (BT.ride.grab.L || BT.ride.grab.R)) && !(vr.gun && vr.gun.visible) && main; let spot = null;
-  if (free) { const o = main.rayPos, d = _v1.set(0, 0, -1).applyQuaternion(main.rayQ), ht = castShot(o, d.clone(), 14), B = BT.ride ? BT.ride.V : btOtherPose(BT.pass && BT.pass.id);
+  const free = !(BT.ride && (BT.ride.grab.L || BT.ride.grab.R)) && !(vr.gun && vr.gun.visible) && main; let spot = null, tow = false;
+  if (free) { const o = main.rayPos, d = _v1.set(0, 0, -1).applyQuaternion(main.rayQ), B = BT.ride ? BT.ride.V : btOtherPose(BT.pass && BT.pass.id);
+    if (B && B.obj) { const T = B.obj.localToWorld(BT_TOW.clone()).sub(o), t = T.dot(d); tow = t > 0 && t < 5 && T.lengthSq() - t * t < .35 * .35; }   // (3.51: pointing at the tow pole)
+    if (tow !== !!BT.towAim) { BT.towAim = tow; if (tow) { buzz(set.hand === "right" ? "R" : "L", .2, 20); vrBanner("Pull the trigger to go water skiing", 2, 1); } }
+    const ht = tow ? {} : castShot(o, d.clone(), 14);
     if (ht.p && B && Math.hypot(ht.p.x - B.x, ht.p.z - B.z) > 3.2 && (H(ht.p.x, ht.p.z) < water - .5 || slopeNy(ht.p.x, ht.p.z) > .7)) spot = ht.p; }
   if (!BT.ring) { BT.ring = new THREE.Mesh(new THREE.RingGeometry(.35, .5, 24), new THREE.MeshBasicMaterial({ color: 0xffd65a, transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide, fog: false })); BT.ring.rotation.x = -Math.PI / 2; BT.ring.renderOrder = 5; scene.add(BT.ring); }
   BT.ring.visible = !!spot; if (spot) BT.ring.position.set(spot.x, Math.max(water, groundAt(spot.x, spot.z)) + .06, spot.z);
-  if (main && edge("btOff", main.trig) && spot) btOffBoat(spot.x, spot.z);
+  if (main && edge("btOff", main.trig)) {
+    if (tow) { const B = BT.ride ? BT.ride.V : btOtherPose(BT.pass && BT.pass.id), own = BT.ride ? "me" : BT.pass.id; BT.towAim = false;
+      if (B && btOpenWater(B)) btSkiStart(own); else vrBanner("Too close to shore: get out into open water first", 2.5, 0); }
+    else if (spot) btOffBoat(spot.x, spot.z); }
 }
 function btWheelGrip(side) { const Rd = BT.ride; if (!Rd || !Rd.V.obj) return null; const w = Rd.V.obj.userData.wheel; w.updateMatrixWorld(true); return w.localToWorld(new THREE.Vector3(side === "L" ? -.18 : .18, 0, 0)); }
 function btGripAt(side) { if (BT.ride && BT.ride.grab[side]) return btWheelGrip(side); return null; }
 function btRide(dt) {                                             // (instead of walking: driving, sitting, or skiing)
   const I = vr.I;
   if (BT.ride) { const Rd = BT.ride, V = Rd.V, L = I && I.hands.left, Rh = I && I.hands.right, both = Rd.eng && Rd.grab.L && Rd.grab.R && L && Rh;
-    const thr = both ? Math.max(L.trig || 0, Rh.trig || 0) : 0, rx = Math.cos(V.yaw), rz = -Math.sin(V.yaw);
+    const skW = mpOpen().some(Q => Array.isArray(Q.bo) && Q.bo[0] === mpMyId() && Q.bo[1] === -2);   // (3.51: a friend behind you not holding on yet: the boat won't go)
+    if (skW && both && (Rd.skSay = (Rd.skSay || 0) - dt) <= 0) { Rd.skSay = 4; vrBanner("Wait: your skier isn't holding on yet", 2, 0); }
+    const thr = both && !skW ? Math.max(L.trig || 0, Rh.trig || 0) : 0, rx = Math.cos(V.yaw), rz = -Math.sin(V.yaw);
     let st = 0; if (both) { const lx = Math.max(.05, (Rh.pos.x - L.pos.x) * rx + (Rh.pos.z - L.pos.z) * rz); st = Math.max(-1, Math.min(1, Math.atan2(L.pos.y - Rh.pos.y, lx) / .9)); }   // the wheel: right hand down turns right
     const ox = V.x, oz = V.z, turn = btMove(V, dt, thr * 20 * TUNE.jetMax / 20, st);
     const px = P.x - ox, pz = P.z - oz, c = Math.cos(turn), s = Math.sin(turn); P.x = V.x + px * c + pz * s; P.z = V.z - px * s + pz * c;
@@ -6437,7 +6455,11 @@ function btRide(dt) {                                             // (instead of
   if (BT.pass) { const B = btOtherPose(BT.pass.id); if (!B) { vrBanner("The boat's gone", 2, 0); btOffBoat(P.x, P.z); return; }
     const s = btSeatPose(B, BT.pass.seat); P.x = s.x; P.z = s.z; P.y = B.obj.position.y + BT.pass.eyeOff; P.vy = 0; P.onGround = true; P.crouch = false;
     vr.pendTurn = (B.dYaw || 0) + (BT.pass.turn0 || 0); BT.pass.turn0 = 0; return; }
-  if (BT.ski) btSkiRide(dt, I);
+  if (BT.ski) { btSkiRide(dt, I); return; }
+  if (BT.float) { const F = BT.float, B = F.own === "me" ? BT.me : btOtherPose(F.own); F.t += dt;   // bobbing in your life vest, head and shoulders out
+    P.y = water - 1.3 + jetSwell(P.x, P.z, performance.now() / 1000) * .4; P.vy = 0; P.onGround = true; P.crouch = false;
+    if (F.t > 1.6 || !B || !B.obj) { BT.float = null; if (!B || !B.obj) return;
+      if (F.own === "me") btDrive(); else btSit(F.own); if (btBusy()) vrBanner("Back in the boat", 1.5, 1); } }
 }
 function btSkiRide(dt, I) {                                       // water skiing behind a boat: pulled by the rope, carving where you look, popping off the wake
   const S = BT.ski, B = S.own === "me" ? BT.me : btOtherPose(S.own);
@@ -6448,10 +6470,10 @@ function btSkiRide(dt, I) {                                       // water skiin
     S.x = T.x - bf[0] * (BT_ROPE - 2); S.z = T.z - bf[1] * (BT_ROPE - 2); S.lat = 0; S.slowT = 0; S.hy = water + jetSwell(S.x, S.z, performance.now() / 1000) * .4; S.surf0 = S.hy; S.hl0 = S.stand = vr.headLocalY || 1.6;
     P.x = S.x; P.z = S.z; P.y = S.hy + .03; P.vy = 0; P.onGround = true; P.crouch = false; vr.pendTurn = dYaw + (S.turn0 || 0); S.turn0 = 0;
     BT.skis.position.set(S.x, S.hy + .02, S.z); BT.skis.rotation.set(0, B.yaw, 0);
-    const hp = new THREE.Vector3(P.x, P.y + 1.0, P.z).addScaledVector(_v1.set(bf[0], 0, bf[1]), .45); BT.handle.position.copy(hp); BT.handle.rotation.set(0, B.yaw, Math.PI / 2);
+    const Lh = I && I.hands.left, Rh = I && I.hands.right, hp = Lh && Rh ? Lh.pos.clone().add(Rh.pos).multiplyScalar(.5).addScaledVector(_v1.set(bf[0], 0, bf[1]), .12) : new THREE.Vector3(P.x, P.y + 1.0, P.z).addScaledVector(_v1.set(bf[0], 0, bf[1]), .45); BT.handle.position.copy(hp); BT.handle.rotation.set(0, B.yaw, Math.PI / 2);
     const p = BT.rope.geometry.attributes.position; p.setXYZ(0, hp.x, hp.y, hp.z); p.setXYZ(1, T.x, T.y, T.z); p.needsUpdate = true; return;
   }
-  if (sp < 4) { if ((S.slowT += dt) > 1.6) { btSkiEnd("slow"); return; } } else S.slowT = 0;
+  if (sp < 4) { if ((S.slowT += dt) > 1.6) { btSkiDrop("slow"); return; } } else S.slowT = 0;
   // steering: the way your head faces, against the boat's heading
   const hq = I ? I.headQ : null; let a = 0;
   if (hq) { const f = _v1.set(0, 0, -1).applyQuaternion(hq); const hy = Math.atan2(-f.x, -f.z); a = hy - B.yaw; while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; }
@@ -6460,7 +6482,7 @@ function btSkiRide(dt, I) {                                       // water skiin
   S.x += (bf[0] * sp + br[0] * S.lat) * dt; S.z += (bf[1] * sp + br[1] * S.lat) * dt;
   const dx = S.x - T.x, dz = S.z - T.z, dd = Math.hypot(dx, dz);
   if (dd > BT_ROPE) { S.x = T.x + dx / dd * BT_ROPE; S.z = T.z + dz / dd * BT_ROPE; }   // the rope holds you
-  if (H(S.x, S.z) > water - .3) { btSkiEnd(true); return; }                              // ran onto the shore
+  if (H(S.x, S.z) > water - .3) { btSkiDrop(true); return; }                              // ran onto the shore
   // up and down: the swells, the wake, and you
   const t = performance.now() / 1000, surf = water + jetSwell(S.x, S.z, t) * .4 + btWakeH(B, sp, S.x, S.z), sv = (surf - S.surf0) / Math.max(dt, 1e-3); S.surf0 = surf;
   const hl = vr.headLocalY || 1.6, hv = (hl - S.hl0) / Math.max(dt, 1e-3); S.hl0 = hl; S.stand = Math.max(hl, S.stand - dt * .02);
@@ -6473,7 +6495,7 @@ function btSkiRide(dt, I) {                                       // water skiin
   } else {
     S.vy -= 9.8 * dt; S.hy += S.vy * dt;
     if (S.hy <= surf) { const hit = -S.vy; S.air = false; S.hy = surf;
-      if (hit > 7.5) { btSkiEnd(true); return; }
+      if (hit > 7.5) { btSkiDrop(true); return; }
       geoPop(new THREE.Vector3(S.x, water, S.z), 0xd8f0ff, 6 + Math.round(hit * 2), "splash"); gunFoley([[0, 200, .2, .08 + hit * .015]]); buzz("L", .3 + hit * .06, 70); buzz("R", .3 + hit * .06, 70);
       if (hit > 3 && !S.said) { S.said = true; vrBanner("Nice jump!", 1.5, 2); } }
   }
@@ -6487,9 +6509,9 @@ function btSkiRide(dt, I) {                                       // water skiin
   if ((S.buzzT = (S.buzzT || 0) - dt) <= 0) { S.buzzT = .12; const k = S.air ? 0 : .05 + .05 * Math.min(1, Math.abs(S.lat) / 8); buzz("L", k, 15); buzz("R", k, 15); }
   input.run = true;
 }
-function btClear() { btSkiEnd(); btOffBoat(); if (BT.me && BT.me.obj) scene.remove(BT.me.obj); BT.me = null; for (const B of BT.others.values()) scene.remove(B.obj); BT.others.clear();
+function btClear() { btSkiEnd(); BT.float = null; btOffBoat(); if (BT.me && BT.me.obj) scene.remove(BT.me.obj); BT.me = null; for (const B of BT.others.values()) scene.remove(B.obj); BT.others.clear();
   for (const W of BT.wakes.values()) scene.remove(W.m); BT.wakes.clear(); for (const S of BT.rskis.values()) scene.remove(S); BT.rskis.clear(); BT.aim = null; btEngine(false); }
-const btBusy = () => !!(BT.ride || BT.pass || BT.ski);
+const btBusy = () => !!(BT.ride || BT.pass || BT.ski || BT.float);
 
 function lvClear() { lvOff(); for (const V of LV.list) if (V.obj) { scene.remove(V.obj); V.obj = null; } LV.list.length = 0; LV.aim = null; for (const O of LV.others.values()) scene.remove(O); LV.others.clear(); }
 /* ---- the Gear Lab (Dev menu): a Treeocashing planet with every item and every gun at red, nothing saved to your character. Y →
@@ -17730,7 +17752,7 @@ function mpRecv(o, L) {
   if (o.t === "s" && ENDLESS && !GLOBE && o.h) { const dx = Math.round((o.h[0] - P.x) / EN_P) * EN_P, dz = Math.round((o.h[2] - P.z) / EN_P) * EN_P;   // the 25 km loop
     if (dx || dz) for (const a of [o.h, o.l, o.r, o.g && o.g.p]) if (a) { a[0] -= dx; a[2] -= dz; } }
   if (o.t === "fj") { fishJumpSee(o); return; }
-  if (o.t === "s") { L.tc = (o.tc | 0) & 3; L.bt = Array.isArray(o.bt) && o.bt.length === 8 && o.bt.every(v => typeof v === "number" && isFinite(v)) ? o.bt : null; L.bo = Array.isArray(o.bo) && o.bo.length === 2 && typeof o.bo[0] === "string" && [-1, 1, 2, 3].includes(o.bo[1]) ? o.bo : null; L.js = Array.isArray(o.js) ? o.js : null; L.lv = Array.isArray(o.lv) && o.lv.every(v => typeof v === "number" && isFinite(v)) ? o.lv : null; L.cl = o.cl | 0; L.cbw = !!o.cbw; L.co = !!o.co; L.gh = Array.isArray(o.gh) ? o.gh : null; if (L.gh) L.ghT = performance.now(); L.k = o.k || 0; L.dd = o.dd || 0; L.pts = o.pts || 0; L.dm = o.dm || 0; L.sr = o.sr || 0; L.hi = !!o.hi; L.rd = !!o.rd; L.rx.push(Object.assign(o, { at: mpStamp(L, o) })); if (L.rx.length > 40) L.rx.shift(); return; }
+  if (o.t === "s") { L.tc = (o.tc | 0) & 3; L.bt = Array.isArray(o.bt) && o.bt.length === 8 && o.bt.every(v => typeof v === "number" && isFinite(v)) ? o.bt : null; L.bo = Array.isArray(o.bo) && o.bo.length === 2 && typeof o.bo[0] === "string" && [-2, -1, 1, 2, 3].includes(o.bo[1]) ? o.bo : null; L.js = Array.isArray(o.js) ? o.js : null; L.lv = Array.isArray(o.lv) && o.lv.every(v => typeof v === "number" && isFinite(v)) ? o.lv : null; L.cl = o.cl | 0; L.cbw = !!o.cbw; L.co = !!o.co; L.gh = Array.isArray(o.gh) ? o.gh : null; if (L.gh) L.ghT = performance.now(); L.k = o.k || 0; L.dd = o.dd || 0; L.pts = o.pts || 0; L.dm = o.dm || 0; L.sr = o.sr || 0; L.hi = !!o.hi; L.rd = !!o.rd; L.rx.push(Object.assign(o, { at: mpStamp(L, o) })); if (L.rx.length > 40) L.rx.shift(); return; }
   if (o.t === "f") { o.by = L.id; mpRemoteShot(o); L.shotAt = performance.now() / 1000; if (MP.host && Array.isArray(o.o)) vbHeard({ x: o.o[0], y: o.o[1], z: o.o[2] }, o.k, L.id); return; }   // (the bots hear it)
   if (o.t === "hit") { MP.lastHitBy = o.b !== undefined && o.b !== null ? vbId(o.b) : L.id; mpTakeHit(o.d, o.hd); return; }   // (or the host's bot)
   if (o.t === "die") { if (Array.isArray(o.dd) && o.dd.length === 4) dropDead(String(o.dd[0]), +o.dd[1], +o.dd[2], +o.dd[3]); if (MP.host) vbCredit(o.by); L.dieBy = o.by; L.dieHead = !!o.hd; if (o.by && o.by === mpMyId()) { MP.kills++; downChime(MP.lastDmg); vr.wristT = 0; vrBanner("You got " + (L.tag || "them"), 2.5, 1); } return; }
@@ -19125,7 +19147,7 @@ function mpTick(dt) {                                       // (also runs offlin
     const SB = GEO.sleep && GEO.hm ? sleepBody() : null;   // asleep, the others see your body in the hammock (not where your spirit is)
     mpSend({ t: "s", ts: Math.round(performance.now()), h: SB ? SB.h : pose7(I.head, I.headQ), l: SB ? SB.l : Lh ? pose7(Lh.pos, Lh.q) : null, r: SB ? SB.r : Rh ? pose7(Rh.pos, Rh.q) : null, f: +P.y.toFixed(3),
       g: G ? { k: vr.gunKind, o: 1, p: pose7(G.position, G.quaternion) } : null, a: MP.dead <= 0 && !COMP.out, gl: !!P.gliding, hp: MP.hp, k: gameMode === "hunt" ? hunt.kills : MP.kills, dd: MP.deaths, pts: gameMode === "hunt" ? +hunt.score.toFixed(1) : MP.pts, dm: MP.dmg | 0,
-      gh: GEO.sleep && GEO.sleep.view && GEO.ghostK > .3 ? [+I.head.x.toFixed(2), +I.head.y.toFixed(2), +I.head.z.toFixed(2)] : undefined, sr: Math.round(sense.R || 0), hi: playerHigh() ? 1 : 0, rd: legendSeen() ? 1 : 0, tl: toolNet(), js: JET.ride && JET.ride.J.obj ? pose7(JET.ride.J.obj.position, JET.ride.J.obj.quaternion) : undefined, tc: GEO.on ? (GEO.worn.has("torch") ? 1 : 0) | (GEO.worn.has("headlamp") ? 2 : 0) || undefined : undefined, bt: BT.me && BT.me.obj ? pose7(BT.me.obj.position, BT.me.obj.quaternion).concat([+BT.me.sp.toFixed(2)]) : undefined, bo: BT.pass ? [BT.pass.id, BT.pass.seat] : BT.ski ? [BT.ski.own === "me" ? mpMyId() : BT.ski.own, -1] : undefined, lv: LV.ride && LV.ride.V.obj ? [LV_KINDS.indexOf(LV.ride.V.kind)].concat(pose7(LV.ride.V.obj.position, LV.ride.V.obj.quaternion)) : undefined, cl: COMP.on ? COMP.lv : undefined, cbw: compBW() ? 1 : undefined, co: COMP.out ? 1 : undefined, gp: (Lh && Lh.grip > .5 ? 1 : 0) | (Rh && Rh.grip > .5 ? 2 : 0) });
+      gh: GEO.sleep && GEO.sleep.view && GEO.ghostK > .3 ? [+I.head.x.toFixed(2), +I.head.y.toFixed(2), +I.head.z.toFixed(2)] : undefined, sr: Math.round(sense.R || 0), hi: playerHigh() ? 1 : 0, rd: legendSeen() ? 1 : 0, tl: toolNet(), js: JET.ride && JET.ride.J.obj ? pose7(JET.ride.J.obj.position, JET.ride.J.obj.quaternion) : undefined, tc: GEO.on ? (GEO.worn.has("torch") ? 1 : 0) | (GEO.worn.has("headlamp") ? 2 : 0) || undefined : undefined, bt: BT.me && BT.me.obj ? pose7(BT.me.obj.position, BT.me.obj.quaternion).concat([+BT.me.sp.toFixed(2)]) : undefined, bo: BT.pass ? [BT.pass.id, BT.pass.seat] : BT.ski ? [BT.ski.own === "me" ? mpMyId() : BT.ski.own, BT.ski.wait ? -2 : -1] : undefined, lv: LV.ride && LV.ride.V.obj ? [LV_KINDS.indexOf(LV.ride.V.kind)].concat(pose7(LV.ride.V.obj.position, LV.ride.V.obj.quaternion)) : undefined, cl: COMP.on ? COMP.lv : undefined, cbw: compBW() ? 1 : undefined, co: COMP.out ? 1 : undefined, gp: (Lh && Lh.grip > .5 ? 1 : 0) | (Rh && Rh.grip > .5 ? 2 : 0) });
   }
   for (const L of MP.links.values()) { if (L.open && !L.bad) mpRemoteTick(L, dt); else if (L.R) mpRemoteDrop(L); mpTrailTick(L, dt); }
   mpOnlineTick(dt, playing);
