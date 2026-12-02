@@ -40,14 +40,14 @@ async def main():
           // ski behind your own boat: it drives itself
           // (3.51) from the driver's seat: let go of the wheel, point at the tow pole, pull the trigger (only out in open water)
           R.trig = 0; L.grip = R.grip = 0; D.btHandsTick(I, R);
-          const Tw0 = V.obj.localToWorld(new T.Vector3(0, 1.45, 1.55)); R.rayPos.set(P.x, P.y + 1.2, P.z); R.rayQ.setFromUnitVectors(new T.Vector3(0, 0, -1), Tw0.clone().sub(R.rayPos).normalize()); D.btHandsTick(I, R);
+          const Tw0 = V.obj.localToWorld(D.BT_TOW.clone()); R.rayPos.set(P.x, P.y + 1.2, P.z); R.rayQ.setFromUnitVectors(new T.Vector3(0, 0, -1), Tw0.clone().sub(R.rayPos).normalize()); D.btHandsTick(I, R);
           const open = D.btOpenWater(V); o.towAim = !!D.BT.towAim; R.trig = 1; D.btHandsTick(I, R); R.trig = 0; o.fromBoat = [open, !!D.BT.ski === open, !D.BT.ride === open];
           if (!D.BT.ski) D.btSkiStart('me'); o.ski = !!D.BT.ski;
           const S = D.BT.ski, step = n => { for (let i = 0; i < n; i++) { D.btHandsTick(I, R); D.btTick(1 / 30); D.btRide(1 / 30); L.pos.set(P.x - .2, P.y + 1.1, P.z); R.pos.set(P.x + .2, P.y + 1.1, P.z); } };
           const sp0 = V.sp; step(60); o.waits = [!!D.BT.ski, S.wait, V.sp <= sp0 + .01];   /* (3.50: two seconds without grabbing: still there, waiting, the boat waits too) */
           R.grip = 1; step(5); o.waits.push(S.wait); L.grip = 1; step(1); o.waits.push(!S.wait);   /* (3.51: both grips) */
           D.vr.headLocalY = 1.6; hq.setFromEuler(new T.Euler(0, V.yaw, 0)); step(150);
-          const rope = () => { const Tw = V.obj.localToWorld(new T.Vector3(0, 1.45, 1.55)); return +Math.hypot(S.x - Tw.x, S.z - Tw.z).toFixed(1); };
+          const rope = () => { const Tw = V.obj.localToWorld(D.BT_TOW.clone()); return +Math.hypot(S.x - Tw.x, S.z - Tw.z).toFixed(1); };
           o.towed = [+V.sp.toFixed(1), rope(), V.auto];
           const lat = () => { const rx = Math.cos(V.yaw), rz = -Math.sin(V.yaw); return (S.x - V.x) * rx + (S.z - V.z) * rz; };
           hq.setFromEuler(new T.Euler(0, V.yaw - .9, 0)); step(60); const latR = lat(); hq.setFromEuler(new T.Euler(0, V.yaw + .9, 0)); step(90); const latL = lat(); hq.setFromEuler(new T.Euler(0, V.yaw, 0));
@@ -63,7 +63,7 @@ async def main():
         ok = r["prizes"] == ["jetski", "dirtbike", "bblock", "snowmobile", "buggy", "fglass", "boat", "refill", "pistol6", "hunt6", "refill", "refill"] \
              and r["gear"] == [True, False, True, True, True] and r["tier6"][0] == 7 and r["caches"] >= 150 and r["more"] >= 170 and r["boatItem"][0] and r["boatItem"][1] and r["boatItem"][3] == 24 \
              and r.get("spot") and r["out"] and r["placed"] and r["driving"] and r["engine"] and r["drove"][0] > 40 and r["drove"][1] > 12 and r["drove"][2] < 2.5 and r["wake"] and r["wakeH"] > .1 \
-             and r["ski"] and r["waits"] == [True, True, True, True, True] and r["towAim"] and r["fromBoat"][1] and r["fromBoat"][2] and r["backIn"] == [True, True] and r["towed"][0] > 9 and 14 < r["towed"][1] <= 16.1 and r["towed"][2] and r["carve"][0] > 2 and r["carve"][1] < -2 and r["jump"][0] and r["jump"][1] and r["letGo"] == [True, True, True] and r["cleared"]
+             and r["ski"] and r["waits"] == [True, True, True, True, True] and r["towAim"] and r["fromBoat"][1] and r["fromBoat"][2] and r["backIn"] == [True, True] and r["towed"][0] > 9 and 18 < r["towed"][1] <= 20.1 and r["towed"][2] and r["carve"][0] > 2 and r["carve"][1] < -2 and r["jump"][0] and r["jump"][1] and r["letGo"] == [True, True, True] and r["cleared"]
         print("PASS" if ok and not errs else "FAIL", errs[:5]); print("errors: none" if not errs else "errors: " + str(errs[:5])); await b.close()
         if not ok or errs: sys.exit(1)
 asyncio.run(main())

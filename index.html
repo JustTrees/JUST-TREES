@@ -306,7 +306,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.52";              // Just Trees
+const VERSION = "3.53";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -6387,52 +6387,63 @@ function lvTakeOut(kind) {                                       // out of the p
    you cross the wake: you pop into the air. Let go and you're in the water. If nobody's driving, your own boat drives itself while you
    ski behind it (big loops, away from land), so you can ski alone. ---- */
 const BT = { me: null, ride: null, pass: null, ski: null, aim: null, ring: null, snd: null, others: new Map(), wakes: new Map(), rope: null, skis: null, handle: null, rskis: new Map() };
-const BT_SEATS = [[.45, .55, -.5], [-.45, .55, -.5], [.45, .55, .85], [-.45, .55, .85]];   // x, seat height, z: the driver's (0), then 3 for friends
-const BT_WHEEL = new THREE.Vector3(.45, 1.02, -1.0), BT_TOW = new THREE.Vector3(0, 1.45, 1.55), BT_ROPE = 16, BT_LEN = 2.9;
+const BT_SEATS = [[.62, 1.05, -.55], [-.62, 1.05, -.55], [-.48, .98, -2.25], [.48, .98, -2.25], [-.84, 1.03, .85], [.84, 1.03, .85], [-.84, 1.03, 1.65], [.84, 1.03, 1.65], [-.5, 1.03, 2.55], [.5, 1.03, 2.55]];   // (3.53) x, seat top, z: the driver's (0), then 9 for friends
+const BT_WHEEL = new THREE.Vector3(.62, 1.46, -1.08), BT_TOW = new THREE.Vector3(0, 2.72, .33), BT_ROPE = 20, BT_LEN = 3.7, BT_STERN = 3.45, BT_EYE = .74;   // (the tow point is on top of the tower)
 const btOn = () => GEO.on && !!GLOBE && geoHas("boat");
 function boatModel() { return vkCopy("boat", boatBuild); }
-function boatBuild() {                                              // a 5.6 m bowrider: a lofted deep-V hull with a rising bow, an open cockpit, two consoles and a walk-through windshield, an outboard
-  const g = new THREE.Group(), white = vkMat(0xf4f4f0, "paint", true), teal = vkMat(0x14909e, "paint"), purple = vkMat(0x4b2f98), cream = vkMat(0xe6dcc4, "seat", true), liner = vkMat(0xd8d6ce, "plastic", true),
-    dark = vkMat(0x26282c, "plastic"), rubber = vkMat(0x18191b, "rubber"), chrome = vkMat(0xd0d4d8, "chrome"), lampG = new THREE.MeshBasicMaterial({ color: 0x40ff60 }), lampR = new THREE.MeshBasicMaterial({ color: 0xff3a3a }),
-    glass = new THREE.MeshPhongMaterial({ color: 0x8ab8d0, transparent: true, opacity: .4, side: THREE.DoubleSide, depthWrite: false, shininess: 90, specular: 0x999999 });
+function boatBuild() {                                              // (3.53) a full-size wake boat: 7 m long, 2.6 m wide, a wakeboard tower over the cockpit, ten seats, an inboard with a teak swim platform
+  const g = new THREE.Group(), white = vkMat(0xf4f4f0, "paint", true), teal = vkMat(0x14909e, "paint", true), purple = vkMat(0x4b2f98), cream = vkMat(0xe9e2d0, "seat", true), tealSeat = vkMat(0x1a8a96, "seat"),
+    liner = vkMat(0xcfcdc6, "plastic", true), dark = vkMat(0x26282c, "plastic"), tower = vkMat(0x2a2d33, "metal"), rubber = vkMat(0x18191b, "rubber"), chrome = vkMat(0xd0d4d8, "chrome"), teak = vkMat(0xa8744a, "plastic"),
+    lampG = new THREE.MeshBasicMaterial({ color: 0x40ff60 }), lampR = new THREE.MeshBasicMaterial({ color: 0xff3a3a }), screen = new THREE.MeshBasicMaterial({ color: 0x5ab4e8 }),
+    glass = new THREE.MeshPhongMaterial({ color: 0x8ab8d0, transparent: true, opacity: .38, side: THREE.DoubleSide, depthWrite: false, shininess: 90, specular: 0x999999 });
   const add = (geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, par = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); par.add(o); return o; };
-  const Z0 = -3.0, Z1 = 2.6, tz = z => (z - Z0) / (Z1 - Z0), hw = t => 1.06 * (1 - Math.pow(1 - Math.min(1, t / .62), 2.2)) * (1 - .04 * Math.max(0, (t - .8) / .2) ** 2) + .001;
-  const kbf = t => Math.max(0, (.42 - t) / .42), yGf = t => .98 + .24 * kbf(t) ** 2, out = [], lin = [];
-  for (let i = 0; i <= 40; i++) { const t = i / 40, z = Z0 + (Z1 - Z0) * t, w = hw(t), kb = kbf(t), yK = .02 + 1.0 * kb * kb, yC = .3 + .62 * kb * kb, yG = yGf(t), wi = Math.max(0, w - .13);
-    const yF = Math.min(yG - .03, .45 + Math.max(0, (.3 - t) / .2) * (yG - .45));
-    out.push({ z, half: [[wi, yG], [w - .06, yG + .015], [w - .012, yG - .005], [w, yG - .06], [w * 1.004, (yG + yC) / 2], [w * .985, yC + .04], [w * .965, yC], [w * .965, yC], [w * .5, yK + (yC - yK) * .42], [0, yK]] });
-    lin.push({ z, half: [[wi, yG], [wi, yG - .03], [wi * .99, yF + .06], [wi * .9, yF], [0, yF]] }); }
-  add(vkLoft(out, false, true), white); add(vkLoft(lin, false, false), liner);
-  for (const s of [-1, 1]) { const rub = [], str = []; for (let i = 1; i <= 39; i++) { const t = i / 40, z = Z0 + (Z1 - Z0) * t, w = hw(t), kb = kbf(t), yC = .3 + .62 * kb * kb, yG = yGf(t);
-      rub.push([s * (w + .02), yG - .035, z]); str.push([s * (w * 1.004 + .012), yC + (yG - yC) * .42, z]); }
-    add(vkTube(rub, .035, 6, 80), dark); add(vkTube(str, .022, 5, 80), teal); }                              // the rub rail, the stripe
-  const seatAt = (x, z, w) => { add(vkRBox(w * .78, .3, .42, .05), white, x, .6, z); add(vkRBox(w, .14, .55, .06), cream, x, .8, z); add(vkRBox(w, .5, .13, .06), cream, x, 1.08, z + .3, -.15); };
-  seatAt(.45, -.5, .6); seatAt(-.45, -.5, .6);                                                               // the two front seats
-  add(vkRBox(1.36, .32, .5, .05), white, 0, .6, .87); add(vkRBox(1.72, .14, .56, .06), cream, 0, .8, .85); add(vkRBox(1.72, .5, .14, .06), cream, 0, 1.08, 1.17, -.12);   // the back bench
-  for (const s of [-1, 1]) add(vkRBox(.28, .12, .8, .05), cream, s * .34, .8, -1.95, 0, s * .3, 0);         // bow seats
-  for (const s of [-1, 1]) { add(vkRBox(.72, .52, .62, .09), white, s * .46, .72, -1.15); add(vkRBox(.66, .05, .46, .02), dark, s * .46, .99, -1.2, -.2); }   // the consoles, their dash tops
-  for (const s of [-1, 1]) { const w = add(vkBent(.8, .34, -.1), glass, s * .47, 1.18, -1.38, -.55); w.renderOrder = 3;
-    add(vkTube([[s * .08, 1.33, -1.44], [s * .45, 1.34, -1.48], [s * .86, 1.3, -1.36]], .012, 5), chrome); }  // the windshield
-  for (const x of [.33, .55]) add(new THREE.CylinderGeometry(.035, .035, .01, 16).rotateX(-.2 + Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xcfe8ff }), x, 1.02, -1.23).userData.keep = true;   // gauges
-  add(vkTube([[.82, .98, -1.02], [.84, 1.08, -.98], [.84, 1.13, -.96]], .01, 5), chrome); add(new THREE.SphereGeometry(.025, 10, 8), dark, .84, 1.14, -.96);   // the throttle lever
-  add(new THREE.CylinderGeometry(.025, .025, .3, 8), dark, BT_WHEEL.x, .92, -1.08, -.9);                     // the steering column
-  { const rail = [], post = []; for (const z of [-1.65, -2.1, -2.5, -2.8]) { const t = tz(z); rail.push([hw(t) * .86, yGf(t) + .26, z]); post.push([hw(t) * .86, yGf(t), z]); }
-    add(vkTube([...rail.map(p => [-p[0], p[1], p[2]]), [0, yGf(.02) + .24, -2.93], ...rail.slice().reverse()], .017, 6, 70), chrome);
-    for (const p of post) for (const s of [-1, 1]) add(vkRod([s * p[0], p[1], p[2]], [s * p[0], p[1] + .26, p[2]], .012, 5), chrome); }   // bow rails
-  for (const [x, z] of [[.8, -1.7], [-.8, -1.7], [.85, 2.3], [-.85, 2.3]]) add(vkRBox(.05, .03, .16, .01), chrome, x, yGf(tz(z)) + .02, z);   // cleats
-  add(new THREE.SphereGeometry(.03, 10, 8), lampR, -.12, yGf(.02) + .04, -2.86).userData.keep = true; add(new THREE.SphereGeometry(.03, 10, 8), lampG, .12, yGf(.02) + .04, -2.86).userData.keep = true;   // bow lights
-  for (const s of [-1, 1]) add(vkRBox(.6, .05, .42, .02), cream, s * .62, .42, 2.8);                         // swim platforms
-  add(vkRBox(.26, .32, .16, .03), dark, 0, .95, 2.68);                                                       // the motor: bracket,
-  add(vkRBox(.42, .44, .6, .15), dark, 0, 1.22, 2.95); add(vkRBox(.4, .08, .52, .04), purple, 0, 1.44, 2.96); // cowling and its purple cap,
-  add(vkRBox(.2, .6, .28, .06), dark, 0, .85, 2.98); add(vkRBox(.36, .02, .42, .01), dark, 0, .5, 3.0);     // the midsection, the cavitation plate,
-  add(vkRBox(.12, .4, .34, .05), dark, 0, .33, 3.0); add(vkSide([[2.95, .16], [3.12, .16], [3.05, .02]], .03, .005), dark);   // the lower unit and skeg,
-  for (let i = 0; i < 3; i++) add(vkRBox(.02, .18, .07, .01), chrome, 0, .3, 3.2, 0, 0, i / 3 * Math.PI * 2).position.set(Math.sin(i / 3 * Math.PI * 2) * .08, .3 + Math.cos(i / 3 * Math.PI * 2) * .08, 3.2);   // the prop
-  add(new THREE.CylinderGeometry(.035, .035, BT_TOW.y - .5, 10), chrome, BT_TOW.x, (BT_TOW.y + .5) / 2, BT_TOW.z); add(new THREE.TorusGeometry(.07, .02, 8, 16), chrome, BT_TOW.x, BT_TOW.y, BT_TOW.z, Math.PI / 2);   // the tow pylon
+  const Z0 = -3.6, Z1 = 3.4, tz = z => (z - Z0) / (Z1 - Z0), hw = t => 1.3 * (1 - Math.pow(1 - Math.min(1, t / .5), 2.6)) * (1 - .03 * Math.max(0, (t - .85) / .15) ** 2) + .001;
+  const kbf = t => Math.max(0, (.4 - t) / .4), yGf = t => 1.45 + .2 * kbf(t) ** 2, yCf = t => .32 + .72 * kbf(t) ** 2, yMf = t => yCf(t) + (yGf(t) - yCf(t)) * .42;
+  const upper = [], lower = [], lin = [];
+  for (let i = 0; i <= 44; i++) { const t = i / 44, z = Z0 + (Z1 - Z0) * t, w = hw(t), kb = kbf(t), yK = 1.08 * kb * kb, yC = yCf(t), yG = yGf(t), yM = yMf(t), wi = Math.max(0, w - .16);
+    const yF = Math.min(yG - .05, .62 + Math.max(0, (.13 - t) / .13) * (yG - .62));
+    upper.push({ z, half: [[wi, yG], [w - .08, yG + .02], [w - .015, yG - .005], [w, yG - .07], [w * 1.004, (yG + yM) / 2], [w * 1.004, yM]] });
+    lower.push({ z, half: [[w * 1.004, yM], [w * .99, yC + .06], [w * .97, yC], [w * .97, yC], [w * .5, yK + (yC - yK) * .42], [0, yK]] });
+    lin.push({ z, half: [[wi, yG], [wi, yG - .03], [wi * .99, yF + .08], [wi * .92, yF], [0, yF]] }); }
+  const strip = st => { const pos = [], idx = [], M = st[0].half.length; for (const sd of [1, -1]) { const b = pos.length / 3; st.forEach(s => s.half.forEach(([x, y]) => pos.push(sd * x, y, s.z)));
+      for (let i = 0; i < st.length - 1; i++) for (let j = 0; j < M - 1; j++) { const a = b + i * M + j, c = a + M; idx.push(a, a + 1, c, a + 1, c + 1, c); } }
+    const G = new THREE.BufferGeometry(); G.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); G.setIndex(idx); G.computeVertexNormals(); return G; };   // the two sides, not joined in the middle
+  add(strip(upper), white); add(vkLoft(lower, false, false), teal); add(vkLoft(lin, false, false), liner);
+  { const R = [...upper[44].half, ...lower[44].half.slice(1)], ring = [...R, ...R.slice(0, -1).reverse().map(([x, y]) => [-x, y])].filter((p, k, A) => k === 0 || Math.hypot(p[0] - A[k - 1][0], p[1] - A[k - 1][1]) > 1e-4);
+    const sh = new THREE.Shape(ring.map(([x, y]) => new THREE.Vector2(x, y))); add(new THREE.ShapeGeometry(sh), white, 0, 0, Z1).material = white; }   // the transom
+  for (const s of [-1, 1]) { const rub = [], str = []; for (let i = 1; i <= 43; i++) { const t = i / 44, z = Z0 + (Z1 - Z0) * t, w = hw(t); rub.push([s * (w + .02), yGf(t) - .04, z]); str.push([s * (w * 1.004 + .01), yMf(t) + .04, z]); }
+    add(vkTube(rub, .04, 6, 90), dark); add(vkTube(str, .02, 5, 90), purple); }                                // the rub rail, a purple pinstripe
+  // seats: driver and observer, the bow, the back lounge (ten places to sit; BT_SEATS)
+  const bucket = (x, z, m) => { add(vkRBox(.42, .32, .42, .05), white, x, .78, z); add(vkRBox(.62, .16, .6, .07), m, x, .97, z); add(vkRBox(.62, .62, .15, .07), m, x, 1.32, z + .3, -.12); };
+  bucket(.62, -.55, cream); bucket(-.62, -.55, cream);
+  for (const s of [-1, 1]) { const wi = z => hw(tz(z)) - .16, a = Math.atan2(wi(-1.7) - wi(-2.8), 1.1);   // the bow U, following the hull in
+    add(vkRBox(.46, .16, 1.0, .07), cream, s * (wi(-2.25) - .28), .9, -2.25, 0, s * a, 0); add(vkRBox(.1, .4, .95, .04), tealSeat, s * (wi(-2.25) - .07), 1.2, -2.25, 0, s * a, 0); }
+  { const w = 2 * (hw(tz(-2.95)) - .2); add(vkRBox(w, .16, .38, .07), cream, 0, .98, -2.95); }
+  for (const s of [-1, 1]) { add(vkRBox(.5, .3, 1.55, .05), white, s * .86, .76, 1.25); add(vkRBox(.56, .16, 1.6, .07), cream, s * .84, .95, 1.25); add(vkRBox(.12, .46, 1.6, .05), tealSeat, s * 1.1, 1.26, 1.25); }   // side benches
+  add(vkRBox(2.0, .3, .58, .05), white, 0, .76, 2.6); add(vkRBox(2.2, .16, .62, .07), cream, 0, .95, 2.6); add(vkRBox(2.2, .52, .15, .07), tealSeat, 0, 1.27, 2.95, -.14);   // the stern bench
+  // the two consoles, the dash, a screen, the walk-through windshield
+  for (const s of [-1, 1]) { add(vkRBox(.86, .7, .72, .12), white, s * .62, .97, -1.3); add(vkRBox(.8, .06, .5, .025), dark, s * .62, 1.33, -1.36, -.22); }
+  add(vkRBox(.34, .2, .02, .01), screen, .62, 1.42, -1.53, -.5).userData.keep = true;
+  for (const x of [.42, .82]) add(new THREE.CylinderGeometry(.04, .04, .01, 16).rotateX(-.22 + Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xcfe8ff }), x, 1.37, -1.3).userData.keep = true;
+  add(vkTube([[1.0, 1.32, -1.1], [1.02, 1.45, -1.06], [1.02, 1.5, -1.04]], .012, 5), chrome); add(new THREE.SphereGeometry(.03, 10, 8), dark, 1.02, 1.52, -1.04);   // the throttle
+  add(new THREE.CylinderGeometry(.03, .03, .3, 8), dark, BT_WHEEL.x, BT_WHEEL.y - .1, BT_WHEEL.z - .08, -.85);
+  for (const s of [-1, 1]) { const w = add(vkBent(1.0, .42, -.14), glass, s * .64, 1.55, -1.62, -.6); w.renderOrder = 3; add(vkTube([[s * .14, 1.74, -1.72], [s * .64, 1.76, -1.78], [s * 1.12, 1.68, -1.6]], .014, 5), chrome); }
+  // the wakeboard tower: front legs off the gunwales, swept back, a bar across with the tow point on top; back legs; speakers
+  const tw = [[-1.12, 1.45, -.25], [-1.08, 2.0, -.02], [-.96, 2.42, .2], [-.66, 2.6, .3], [0, 2.63, .33], [.66, 2.6, .3], [.96, 2.42, .2], [1.08, 2.0, -.02], [1.12, 1.45, -.25]];
+  add(vkTube(tw, .048, 10, 120), tower);
+  for (const s of [-1, 1]) { add(vkTube([[s * 1.12, 1.45, .9], [s * 1.06, 1.95, .62], [s * .98, 2.38, .3]], .04, 10, 30), tower);
+    const sp = add(new THREE.CylinderGeometry(.11, .09, .26, 18).rotateX(Math.PI / 2), dark, s * .7, 2.42, .42, -.25); add(new THREE.TorusGeometry(.1, .012, 6, 18), chrome, s * .7, 2.39, .55, -.25); }   // speakers, facing the rider
+  add(vkRBox(.16, .08, .16, .03), tower, BT_TOW.x, BT_TOW.y - .06, BT_TOW.z); add(new THREE.TorusGeometry(.065, .018, 8, 16), chrome, BT_TOW.x, BT_TOW.y + .02, BT_TOW.z, Math.PI / 2);   // the tow point
+  // the stern: a teak swim platform, a ladder; the bow: cleats and lights
+  add(vkRBox(2.4, .08, .85, .03), teak, 0, .62, 3.82); for (const x of [-.95, -.8]) add(vkTube([[x, .66, 4.15], [x, .7, 4.28], [x, .3, 4.3]], .014, 5), chrome);
+  for (const [x, z] of [[.9, -2.9], [-.9, -2.9], [1.15, 3.0], [-1.15, 3.0]]) add(vkRBox(.05, .035, .18, .01), chrome, x * Math.min(1, hw(tz(z)) / 1.2), yGf(tz(z)) + .02, z);
+  add(new THREE.SphereGeometry(.035, 10, 8), lampR, -.14, yGf(.02) + .05, -3.45).userData.keep = true; add(new THREE.SphereGeometry(.035, 10, 8), lampG, .14, yGf(.02) + .05, -3.45).userData.keep = true;
+  add(vkRBox(.08, .4, .5, .02), dark, 0, .1, 2.9); add(vkRBox(.02, .12, .3, .01), chrome, 0, -.05, 3.1);       // rudder, prop (under the water)
   vkBake(g);
-  const wheel = new THREE.Group(); wheel.name = "wheel"; wheel.position.copy(BT_WHEEL); wheel.rotation.x = -.9; g.add(wheel);
-  add(new THREE.TorusGeometry(.18, .018, 10, 32), rubber, 0, 0, 0, 0, 0, 0, wheel);
-  for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 + Math.PI / 2; add(vkRod([0, 0, 0], [Math.cos(a) * .17, Math.sin(a) * .17, 0], .011), chrome, 0, 0, 0, 0, 0, 0, wheel); }
-  add(new THREE.CylinderGeometry(.04, .04, .04, 16).rotateX(Math.PI / 2), dark, 0, 0, 0, 0, 0, 0, wheel); vkBake(wheel);
+  const wheel = new THREE.Group(); wheel.name = "wheel"; wheel.position.copy(BT_WHEEL); wheel.rotation.x = -.85; g.add(wheel);
+  add(new THREE.TorusGeometry(.19, .02, 10, 32), rubber, 0, 0, 0, 0, 0, 0, wheel);
+  for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 + Math.PI / 2; add(vkRod([0, 0, 0], [Math.cos(a) * .18, Math.sin(a) * .18, 0], .012), chrome, 0, 0, 0, 0, 0, 0, wheel); }
+  add(new THREE.CylinderGeometry(.045, .045, .04, 16).rotateX(Math.PI / 2), dark, 0, 0, 0, 0, 0, 0, wheel); vkBake(wheel);
   g.userData = { wheel, mats: [white, teal] };
   return g;
 }
@@ -6440,8 +6451,8 @@ function btGlow(o, on) { if (o) for (const m of o.userData.mats) m.emissive.setH
 function btTakeOut() {
   const g = H(P.x, P.z);
   if (!(g < water - .15) || !geoSalty(P) || (ENDLESS && enIcedAt(P.x, P.z))) { vrBanner("Wade into the sea first (your feet in the water)", 2, 0); return false; }
-  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), x = P.x + fx * 4, z = P.z + fz * 4;
-  if (H(x, z) > water - .6) { vrBanner("Too shallow here: wade out a bit further", 2, 0); return false; }
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), x = P.x + fx * 5.5, z = P.z + fz * 5.5;
+  if (H(x, z) > water - .9) { vrBanner("Too shallow here: wade out a bit further", 2, 0); return false; }
   if (BT.ride || (BT.ski && BT.ski.own === "me")) return false;
   const V = BT.me || (BT.me = { x: 0, z: 0, yaw: 0, obj: null, sp: 0, steer: 0, t: 0, auto: false });
   V.x = x; V.z = z; V.yaw = P.yaw; V.sp = 0; V.steer = 0; V.hy = undefined; if (!V.obj) { V.obj = boatModel(); scene.add(V.obj); }
@@ -6451,7 +6462,7 @@ function btTakeOut() {
 function btFloat(V, dt) {                                        // the hull on the swells: bow up as it gets going, a lean into turns
   const o = V.obj, t = performance.now() / 1000, fx = -Math.sin(V.yaw), fz = -Math.cos(V.yaw), sk = Math.min(1, Math.abs(V.sp) / 20);
   const sw = jetSwell(V.x, V.z, t) * .6, front = jetSwell(V.x + fx * 2, V.z + fz * 2, t), back = jetSwell(V.x - fx * 2, V.z - fz * 2, t);
-  const rest = water + sw - .12 + .1 * sk; V.hy = V.hy === undefined ? rest : V.hy + (rest - V.hy) * Math.min(1, dt * 4);
+  const rest = water + sw - .42 + .12 * sk; V.hy = V.hy === undefined ? rest : V.hy + (rest - V.hy) * Math.min(1, dt * 4);
   const plane = .1 * Math.max(0, Math.sin(Math.min(1, sk * 1.6) * Math.PI)) + .03 * sk;   // the bow rises getting onto the plane, then settles
   V.pitch = (V.pitch || 0) + ((front - back) * .12 + plane - (V.pitch || 0)) * Math.min(1, dt * 3);
   V.roll = (V.roll || 0) + (-V.steer * .14 * sk + .02 * Math.sin(t * .7) - (V.roll || 0)) * Math.min(1, dt * 2.5);
@@ -6462,7 +6473,7 @@ function btMove(V, dt, want, steer) {                            // speed, steer
   const turn = -V.steer * (.15 + .5 * Math.min(1, Math.abs(V.sp) / 8)) * TUNE.jetTurn * dt * (Math.abs(V.sp) > .3 ? Math.sign(V.sp) : 0);
   V.yaw += turn; let mv = V.sp * dt; const fx = -Math.sin(V.yaw), fz = -Math.cos(V.yaw);
   if (mv !== 0) { const d = Math.sign(mv), nx = V.x + fx * (BT_LEN + Math.abs(mv)) * d, nz = V.z + fz * (BT_LEN + Math.abs(mv)) * d;
-    if (H(nx, nz) > water - .7 || rockAround(nx, nz, 1, water, 1.4, .05) > water + .2) { if ((V.bumpT || 0) <= 0) { V.bumpT = .6; gunFoley([[0, 120, .35, .25], [.03, 380, .15, .12]]); if (BT.ride && BT.ride.V === V) { buzz("L", .9, 120); buzz("R", .9, 120); vrBanner("Too shallow for the boat", 2, 0); } } V.sp = -Math.min(2, Math.abs(V.sp) * .25) * d; mv = 0; } }
+    if (H(nx, nz) > water - .9 || rockAround(nx, nz, 1.3, water, 1.4, .05) > water + .2) { if ((V.bumpT || 0) <= 0) { V.bumpT = .6; gunFoley([[0, 120, .35, .25], [.03, 380, .15, .12]]); if (BT.ride && BT.ride.V === V) { buzz("L", .9, 120); buzz("R", .9, 120); vrBanner("Too shallow for the boat", 2, 0); } } V.sp = -Math.min(2, Math.abs(V.sp) * .25) * d; mv = 0; } }
   V.bumpT = (V.bumpT || 0) - dt;
   V.x += fx * mv; V.z += fz * mv; btFloat(V, dt);
   return turn;
@@ -6480,7 +6491,7 @@ function btWake(id, V, sp, dt) {                                     // the wake
     const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: true, side: THREE.DoubleSide }));
     m.frustumCulled = false; m.renderOrder = 2; scene.add(m); W = { m, pts: [], t: 0, N }; BT.wakes.set(id, W); }
   W.clk = (W.clk || 0) + (dt || 0); const now = W.clk, fx = -Math.sin(V.yaw), fz = -Math.cos(V.yaw);   // (game time)
-  if (now - W.t > .12) { W.t = now; W.pts.unshift({ x: V.x - fx * 2.6, z: V.z - fz * 2.6, yaw: V.yaw, sp: Math.abs(sp), t: now }); if (W.pts.length > W.N) W.pts.length = W.N; }
+  if (now - W.t > .12) { W.t = now; W.pts.unshift({ x: V.x - fx * BT_STERN, z: V.z - fz * BT_STERN, yaw: V.yaw, sp: Math.abs(sp), t: now }); if (W.pts.length > W.N) W.pts.length = W.N; }
   const pa = W.m.geometry.attributes.position, ca = W.m.geometry.attributes.color; let n = 0;
   for (const q of W.pts) { const a = now - q.t, k = Math.max(0, 1 - a / 6) * Math.min(1, q.sp / 8), rx = Math.cos(q.yaw), rz = -Math.sin(q.yaw), hw = Math.min(16, .9 + a * q.sp * .36), bw = .35 + a * .45, y = water + .05;
     const set = (j, d, c) => { pa.setXYZ(n * 6 + j, q.x + rx * d, y, q.z + rz * d); ca.setXYZ(n * 6 + j, c, c, c); };
@@ -6489,10 +6500,10 @@ function btWake(id, V, sp, dt) {                                     // the wake
   W.m.geometry.setDrawRange(0, Math.max(0, n - 1) * 18); pa.needsUpdate = ca.needsUpdate = true; W.m.visible = n > 1;
 }
 function btWakeH(V, sp, x, z) {                                  // how high the wake lifts the water here (two ridges in a V behind the boat)
-  const fx = -Math.sin(V.yaw), fz = -Math.cos(V.yaw), rx = Math.cos(V.yaw), rz = -Math.sin(V.yaw), dx = x - (V.x - fx * 2.6), dz = z - (V.z - fz * 2.6);
+  const fx = -Math.sin(V.yaw), fz = -Math.cos(V.yaw), rx = Math.cos(V.yaw), rz = -Math.sin(V.yaw), dx = x - (V.x - fx * BT_STERN), dz = z - (V.z - fz * BT_STERN);
   const along = -(dx * fx + dz * fz), lat = Math.abs(dx * rx + dz * rz); if (along < 1) return 0;
   const ridge = .9 + along * .36, k = Math.min(1, Math.abs(sp) / 12) * Math.exp(-along / 45);
-  return .55 * k * Math.exp(-Math.pow((lat - ridge) / 1.1, 2)) - .12 * k * Math.exp(-Math.pow(lat / 1.4, 2));
+  return .72 * k * Math.exp(-Math.pow((lat - ridge) / 1.3, 2)) - .14 * k * Math.exp(-Math.pow(lat / 1.6, 2));   // (3.53: a wake boat's wake: bigger)
 }
 function btOtherPose(id) {                                       // someone else's boat, as I'm drawing it: { x, z, yaw, sp, obj }
   const B = BT.others.get(id); return B && B.obj && B.obj.visible ? B : null;
@@ -6551,7 +6562,7 @@ function btAimTick(I, main, off) {
   if (h && !GEO.packOpen && !GEO.held) {
     const o = h.rayPos, d = _v1.set(0, 0, -1).applyQuaternion(h.rayQ);
     for (const [id, B] of btTargets()) { const fx = -Math.sin(B.yaw), fz = -Math.cos(B.yaw);
-      for (const [what, px, pz, r, rng] of [["on", B.x, B.z, 2.4, 10]]) {   // (3.51: water skiing starts from inside the boat: point at the tow pole)
+      for (const [what, px, pz, r, rng] of [["on", B.x, B.z, 3.4, 12]]) {   // (3.51: water skiing starts from inside the boat: point at the tow pole)
         if (Math.hypot(px - P.x, pz - P.z) > rng + r) continue; const c = _v2.set(px, water + .8, pz), toC = c.clone().sub(o), t = toC.dot(d);
         if (t > 0 && toC.lengthSq() - t * t < r * r) { best = { id, B, what }; break; } }
       if (best) break; }
@@ -6567,7 +6578,7 @@ function btSeatPose(B, k) { const s = BT_SEATS[k]; return B.obj.localToWorld(new
 function btCommonOn() { BT.towAim = false; geoHeld(null); vr.gunOut = false; vr.nadeMode = vr.bowMode = vr.flareMode = vr.gpsMode = false; vr.binos = vr.scoped = false; P.vy = 0; P.onGround = true; P.gliding = false; vr.cl = null; vr.climbing = false; vr.goodX = undefined; }
 function btDrive() {
   const V = BT.me; if (!V || !V.obj) return; btSkiEnd(); btCommonOn();
-  BT.ride = { V, grab: { L: false, R: false }, eng: false, said: false, eyeOff: 1.72 - Math.max(1, Math.min(1.9, vr.headLocalY || 1.6)) };   // (seated: your eyes 1.72 m above the hull's bottom)
+  BT.ride = { V, grab: { L: false, R: false }, eng: false, said: false, eyeOff: BT_SEATS[0][1] + BT_EYE - Math.max(1, Math.min(1.9, vr.headLocalY || 1.6)) };   // (seated: your eyes this far above the hull's bottom)
   let d = V.yaw - P.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; BT.ride.turn0 = d;
   const s = btSeatPose(V, 0); P.x = s.x; P.z = s.z; P.y = V.hy + BT.ride.eyeOff;
   gunFoley([[0, 400, .2, .12]]); vrBanner("Both hands on the wheel and squeeze to start", 3, 1);
@@ -6575,8 +6586,8 @@ function btDrive() {
 function btSit(id) {
   const B = BT.others.get(id); if (!B) return;
   const taken = new Set(mpOpen().filter(L => Array.isArray(L.bo) && L.bo[0] === id).map(L => L.bo[1]));
-  const k = [1, 2, 3].find(q => !taken.has(q)); if (!k) { vrBanner("No seats left on that boat", 2, 0); return; }
-  btSkiEnd(); btCommonOn(); BT.pass = { id, seat: k, eyeOff: 1.72 - Math.max(1, Math.min(1.9, vr.headLocalY || 1.6)) };
+  const k = [1, 2, 3, 4, 5, 6, 7, 8, 9].find(q => !taken.has(q)); if (!k) { vrBanner("No seats left on that boat", 2, 0); return; }
+  btSkiEnd(); btCommonOn(); BT.pass = { id, seat: k, eyeOff: BT_SEATS[k][1] + BT_EYE - Math.max(1, Math.min(1.9, vr.headLocalY || 1.6)) };
   let d = B.yaw - P.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; BT.pass.turn0 = d;
   gunFoley([[0, 400, .2, .12]]); vrBanner("Aboard! Hands free and point at the water or land to hop off", 3, 1);
 }
@@ -6627,7 +6638,7 @@ function btHandsTick(I, main) {                                   // on the boat
     if (B && B.obj) { const T = B.obj.localToWorld(BT_TOW.clone()).sub(o), t = T.dot(d); tow = t > 0 && t < 5 && T.lengthSq() - t * t < .35 * .35; }   // (3.51: pointing at the tow pole)
     if (tow !== !!BT.towAim) { BT.towAim = tow; if (tow) { buzz(set.hand === "right" ? "R" : "L", .2, 20); vrBanner("Pull the trigger to go water skiing", 2, 1); } }
     const ht = tow ? {} : castShot(o, d.clone(), 14);
-    if (ht.p && B && Math.hypot(ht.p.x - B.x, ht.p.z - B.z) > 3.2 && (H(ht.p.x, ht.p.z) < water - .5 || slopeNy(ht.p.x, ht.p.z) > .7)) spot = ht.p; }
+    if (ht.p && B && Math.hypot(ht.p.x - B.x, ht.p.z - B.z) > 4.2 && (H(ht.p.x, ht.p.z) < water - .5 || slopeNy(ht.p.x, ht.p.z) > .7)) spot = ht.p; }
   if (!BT.ring) { BT.ring = new THREE.Mesh(new THREE.RingGeometry(.35, .5, 24), new THREE.MeshBasicMaterial({ color: 0xffd65a, transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide, fog: false })); BT.ring.rotation.x = -Math.PI / 2; BT.ring.renderOrder = 5; scene.add(BT.ring); }
   BT.ring.visible = !!spot; if (spot) BT.ring.position.set(spot.x, Math.max(water, groundAt(spot.x, spot.z)) + .06, spot.z);
   if (main && edge("btOff", main.trig)) {
@@ -17949,7 +17960,7 @@ function mpRecv(o, L) {
   if (o.t === "s" && ENDLESS && !GLOBE && o.h) { const dx = Math.round((o.h[0] - P.x) / EN_P) * EN_P, dz = Math.round((o.h[2] - P.z) / EN_P) * EN_P;   // the 25 km loop
     if (dx || dz) for (const a of [o.h, o.l, o.r, o.g && o.g.p]) if (a) { a[0] -= dx; a[2] -= dz; } }
   if (o.t === "fj") { fishJumpSee(o); return; }
-  if (o.t === "s") { L.tc = (o.tc | 0) & 3; L.bt = Array.isArray(o.bt) && o.bt.length === 8 && o.bt.every(v => typeof v === "number" && isFinite(v)) ? o.bt : null; L.bo = Array.isArray(o.bo) && o.bo.length === 2 && typeof o.bo[0] === "string" && [-2, -1, 1, 2, 3].includes(o.bo[1]) ? o.bo : null; L.js = Array.isArray(o.js) ? o.js : null; L.lv = Array.isArray(o.lv) && o.lv.every(v => typeof v === "number" && isFinite(v)) ? o.lv : null; L.cl = o.cl | 0; L.cbw = !!o.cbw; L.co = !!o.co; L.gh = Array.isArray(o.gh) ? o.gh : null; if (L.gh) L.ghT = performance.now(); L.k = o.k || 0; L.dd = o.dd || 0; L.pts = o.pts || 0; L.dm = o.dm || 0; L.sr = o.sr || 0; L.hi = !!o.hi; L.rd = !!o.rd; L.rx.push(Object.assign(o, { at: mpStamp(L, o) })); if (L.rx.length > 40) L.rx.shift(); return; }
+  if (o.t === "s") { L.tc = (o.tc | 0) & 3; L.bt = Array.isArray(o.bt) && o.bt.length === 8 && o.bt.every(v => typeof v === "number" && isFinite(v)) ? o.bt : null; L.bo = Array.isArray(o.bo) && o.bo.length === 2 && typeof o.bo[0] === "string" && [-2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9].includes(o.bo[1]) ? o.bo : null; L.js = Array.isArray(o.js) ? o.js : null; L.lv = Array.isArray(o.lv) && o.lv.every(v => typeof v === "number" && isFinite(v)) ? o.lv : null; L.cl = o.cl | 0; L.cbw = !!o.cbw; L.co = !!o.co; L.gh = Array.isArray(o.gh) ? o.gh : null; if (L.gh) L.ghT = performance.now(); L.k = o.k || 0; L.dd = o.dd || 0; L.pts = o.pts || 0; L.dm = o.dm || 0; L.sr = o.sr || 0; L.hi = !!o.hi; L.rd = !!o.rd; L.rx.push(Object.assign(o, { at: mpStamp(L, o) })); if (L.rx.length > 40) L.rx.shift(); return; }
   if (o.t === "f") { o.by = L.id; mpRemoteShot(o); L.shotAt = performance.now() / 1000; if (MP.host && Array.isArray(o.o)) vbHeard({ x: o.o[0], y: o.o[1], z: o.o[2] }, o.k, L.id); return; }   // (the bots hear it)
   if (o.t === "hit") { MP.lastHitBy = o.b !== undefined && o.b !== null ? vbId(o.b) : L.id; mpTakeHit(o.d, o.hd); return; }   // (or the host's bot)
   if (o.t === "die") { if (Array.isArray(o.dd) && o.dd.length === 4) dropDead(String(o.dd[0]), +o.dd[1], +o.dd[2], +o.dd[3]); if (MP.host) vbCredit(o.by); L.dieBy = o.by; L.dieHead = !!o.hd; if (o.by && o.by === mpMyId()) { MP.kills++; downChime(MP.lastDmg); vr.wristT = 0; vrBanner("You got " + (L.tag || "them"), 2.5, 1); } return; }
