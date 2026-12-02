@@ -306,7 +306,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.51";              // Just Trees
+const VERSION = "3.52";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -5724,6 +5724,114 @@ function jetFindBeach(x0, z0) {                                // a sandy beach 
   }
   return null;
 }
+/* ---- (3.52) the vehicle kit: smooth shapes for the jet ski, the dirt bike, snowmobile and dune buggy, and the boat. Hulls are lofted from
+   cross-sections (a deep V, flared sides, a crease at the chine), frames and cages are bent tubes, panels are rounded, tires are proper tires
+   with tread, rims have spokes. Each vehicle is built once and copied after that (its glow colours are its own); parts that don't move are
+   merged by colour, so a whole vehicle is a handful of draws. ---- */
+const VK = { tpl: {} };
+function vkMat(color, kind, dbl) {                               // paint is glossy, plastic a little, rubber hardly at all
+  const P = { paint: [55, 0x404040], plastic: [16, 0x1e1e1e], rubber: [3, 0x0a0a0a], metal: [60, 0x707070], chrome: [100, 0xb0b0b0], seat: [8, 0x181818] }[kind || "paint"];
+  const m = new THREE.MeshPhongMaterial({ color, shininess: P[0], specular: P[1] }); if (dbl) m.side = THREE.DoubleSide; return m;
+}
+function vkI(zs, vs, z) {                                         // a smooth curve through key values along the length (no flat spots at the keys)
+  const n = zs.length; if (z <= zs[0]) return vs[0]; if (z >= zs[n - 1]) return vs[n - 1];
+  const m = k => k <= 0 ? (vs[1] - vs[0]) / (zs[1] - zs[0]) : k >= n - 1 ? (vs[n - 1] - vs[n - 2]) / (zs[n - 1] - zs[n - 2]) : (vs[k + 1] - vs[k - 1]) / (zs[k + 1] - zs[k - 1]);
+  let i = 1; while (z > zs[i]) i++; const h = zs[i] - zs[i - 1], t = (z - zs[i - 1]) / h, t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * vs[i - 1] + (t3 - 2 * t2 + t) * h * m(i - 1) + (-2 * t3 + 3 * t2) * vs[i] + (t3 - t2) * h * m(i);
+}
+function vkSmooth(g, deg = 48) {                                  // smooth shading across gentle bends, a crisp edge where it folds more than deg
+  if (g.index) g = g.toNonIndexed(); const P = g.attributes.position, n = P.count, fn = new Float32Array(n * 3), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i + 2 < n; i += 3) { a.fromBufferAttribute(P, i); b.fromBufferAttribute(P, i + 1).sub(a); c.fromBufferAttribute(P, i + 2).sub(a); b.cross(c); const L = b.length() || 1; for (let k = 0; k < 3; k++) { fn[(i + k) * 3] = b.x / L; fn[(i + k) * 3 + 1] = b.y / L; fn[(i + k) * 3 + 2] = b.z / L; } }
+  const key = i => Math.round(P.getX(i) * 1e4) + "," + Math.round(P.getY(i) * 1e4) + "," + Math.round(P.getZ(i) * 1e4), B = new Map();
+  for (let i = 0; i < n; i++) { const k = key(i); let L = B.get(k); if (!L) B.set(k, L = []); L.push(i); }
+  const nor = new Float32Array(n * 3), ct = Math.cos(deg * Math.PI / 180);
+  for (let i = 0; i < n; i++) { let x = 0, y = 0, z = 0; for (const j of B.get(key(i))) { const d = fn[i * 3] * fn[j * 3] + fn[i * 3 + 1] * fn[j * 3 + 1] + fn[i * 3 + 2] * fn[j * 3 + 2]; if (d >= ct) { x += fn[j * 3]; y += fn[j * 3 + 1]; z += fn[j * 3 + 2]; } }
+    const L = Math.hypot(x, y, z) || 1; nor[i * 3] = x / L; nor[i * 3 + 1] = y / L; nor[i * 3 + 2] = z / L; }
+  g.setAttribute("normal", new THREE.BufferAttribute(nor, 3)); return g;
+}
+function vkLoft(st, closed, caps) {                               // a skin through cross-sections: st = [{ z, half: [[x, y], ...] }] (the right half, ending on the middle; mirrored for the left)
+  const rings = st.map(s => { const h = s.half, R = h.slice(); for (let i = h.length - 2; i >= (closed ? 1 : 0); i--) R.push([-h[i][0], h[i][1]]); return R; });
+  const M = rings[0].length, S = rings.length, pos = [], idx = [];
+  rings.forEach((R, i) => R.forEach(([x, y]) => pos.push(x, y, st[i].z)));
+  const J = closed ? M : M - 1;
+  for (let i = 0; i < S - 1; i++) for (let j = 0; j < J; j++) { const a = i * M + j, b = i * M + (j + 1) % M, c = a + M, d = b + M; idx.push(a, b, c, b, d, c); }
+  if (caps) for (const i of [0, S - 1]) {                         // the ends (a transom, the back of a seat)
+    const R = rings[i].filter((p, k, A) => k === 0 || Math.hypot(p[0] - A[k - 1][0], p[1] - A[k - 1][1]) > 1e-4); let span = 0; R.forEach(([x]) => span = Math.max(span, Math.abs(x))); if (span < .01 || R.length < 3) continue;
+    const base = pos.length / 3; R.forEach(([x, y]) => pos.push(x, y, st[i].z));
+    THREE.ShapeUtils.triangulateShape(R.map(([x, y]) => new THREE.Vector2(x, y)), []).forEach(([a, b, c]) => idx.push(base + a, base + b, base + c)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+function vkRBox(w, h, d, r) {                                     // a box with rounded edges and corners
+  r = Math.max(0, Math.min(r, w / 2 - .002, h / 2 - .002, d / 2 - .002)); const a = Math.max(.001, w / 2 - r), b = Math.max(.001, h / 2 - r), c = Math.min(a, b) * .5, s = new THREE.Shape();
+  s.moveTo(-a + c, -b); s.lineTo(a - c, -b); s.quadraticCurveTo(a, -b, a, -b + c); s.lineTo(a, b - c); s.quadraticCurveTo(a, b, a - c, b); s.lineTo(-a + c, b); s.quadraticCurveTo(-a, b, -a, b - c); s.lineTo(-a, -b + c); s.quadraticCurveTo(-a, -b, -a + c, -b);
+  const dd = Math.max(.001, d - 2 * r), g = new THREE.ExtrudeGeometry(s, { depth: dd, bevelEnabled: r > 0, bevelThickness: r, bevelSize: r, bevelSegments: 3, curveSegments: 4 }); g.translate(0, 0, -dd / 2); return vkSmooth(g);
+}
+function vkSide(pts, thick, bev = .01, smooth = true) {           // a panel cut out from the side view (pts: [z, y], z forward negative), thick across
+  const s = new THREE.Shape(); pts.forEach(([z, y], i) => i ? s.lineTo(z, y) : s.moveTo(z, y));
+  const dd = Math.max(.001, thick - 2 * bev), g = new THREE.ExtrudeGeometry(s, { depth: dd, bevelEnabled: bev > 0, bevelThickness: bev, bevelSize: bev, bevelSegments: 2, curveSegments: 6 });
+  g.rotateY(-Math.PI / 2); g.translate(dd / 2, 0, 0); return smooth ? vkSmooth(g, 40) : g;
+}
+function vkCurve(pts) { return new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])), false, "centripetal"); }
+function vkTube(pts, r, rs = 8, segs) { return new THREE.TubeGeometry(vkCurve(pts), segs || Math.max(10, pts.length * 12), r, rs, false); }
+function vkRod(A, B, r, rs = 6) {                                  // a straight rod from A to B
+  const a = new THREE.Vector3(...A), b = new THREE.Vector3(...B), g = new THREE.CylinderGeometry(r, r, a.distanceTo(b), rs, 1);
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); g.applyQuaternion(q); g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); return g;
+}
+function vkHelix(A, B, R, turns, r) {                             // a coil spring from A to B
+  const a = new THREE.Vector3(...A), b = new THREE.Vector3(...B), ax = b.clone().sub(a), u = new THREE.Vector3().crossVectors(ax, Math.abs(ax.y) < .9 * ax.length() ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)).normalize(), v = new THREE.Vector3().crossVectors(ax.clone().normalize(), u), pts = [], N = Math.round(turns * 14);
+  for (let k = 0; k <= N; k++) { const t = k / N, an = t * turns * Math.PI * 2; pts.push(a.clone().addScaledVector(ax, t).addScaledVector(u, Math.cos(an) * R).addScaledVector(v, Math.sin(an) * R)); }
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), N * 2, r, 5, false);
+}
+function vkBent(w, h, cv, sx = 10, sy = 3) {                       // a curved pane (a windshield): bent back at the sides
+  const g = new THREE.PlaneGeometry(w, h, sx, sy), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i) / (w / 2); P.setZ(i, cv * x * x); } g.computeVertexNormals(); return g;
+}
+function vkTire(r, w, type) {                                      // a tire: rounded shoulders and sidewalls, tread blocks (knobby: tall and spaced out; blocks: wide paddles)
+  const sh = type === "knobby" ? Math.min(w * .9, r * .3) : Math.min(w * .7, r * .34), ri = r - sh;
+  const pr = [[ri, -w * .36], [ri + sh * .3, -w * .48], [ri + sh * .7, -w * .5], [r - sh * .1, -w * .45], [r - sh * .02, -w * .34], [r, -w * .18], [r, w * .18], [r - sh * .02, w * .34], [r - sh * .1, w * .45], [ri + sh * .7, w * .5], [ri + sh * .3, w * .48], [ri, w * .36]];
+  const lathe = new THREE.LatheGeometry(pr.map(([a, b]) => new THREE.Vector2(a, b)), 40); lathe.rotateZ(-Math.PI / 2);
+  const parts = [lathe], N = Math.round(Math.PI * 2 * r / (type === "knobby" ? .055 : .09)), kh = type === "knobby" ? .016 : .022;
+  for (let i = 0; i < N; i++) for (const row of type === "knobby" ? [-1, 1, 0] : [-1, 1]) {
+    if (type === "knobby" && row === 0 && i % 2) continue;
+    const an = (i + (row > 0 ? .5 : 0)) / N * Math.PI * 2, bx = type === "knobby" ? w * (row ? .26 : .22) : w * .4, bz = type === "knobby" ? .028 : .05;
+    const k = new THREE.BoxGeometry(bx, kh, bz); k.translate(row * w * (type === "knobby" ? .27 : .23), r + kh / 2 - .005, 0); k.rotateX(an); parts.push(k); }
+  return mergeGeos(parts);
+}
+function vkRim(r, w, sh, type, out = 1) {                                   // a rim, hub and spokes: thin crossed wire spokes (bikes) or six wide ones (the buggy)
+  const rr = r - sh + .004, parts = [];
+  const pr = [[rr * .9, -w * .32], [rr, -w * .36], [rr, -w * .28], [rr * .96, -w * .2], [rr * .96, w * .2], [rr, w * .28], [rr, w * .36], [rr * .9, w * .32]];
+  const L = new THREE.LatheGeometry(pr.map(([a, b]) => new THREE.Vector2(a, b)), 32); L.rotateZ(-Math.PI / 2); parts.push(L);
+  if (type === "knobby") {
+    const hb = new THREE.CylinderGeometry(.04, .04, w * .9, 12); hb.rotateZ(Math.PI / 2); parts.push(hb);
+    for (let i = 0; i < 24; i++) { const a0 = i / 24 * Math.PI * 2, side = i % 2 ? 1 : -1, a1 = a0 + side * .5;
+      parts.push(vkRod([side * w * .38, Math.cos(a0) * .035, Math.sin(a0) * .035], [side * w * .1, Math.cos(a1) * rr * .92, Math.sin(a1) * rr * .92], .0035, 3)); }
+  } else {
+    const hb = new THREE.CylinderGeometry(.08, .08, w * .5, 16); hb.rotateZ(Math.PI / 2); parts.push(hb);
+    const dish = new THREE.CylinderGeometry(rr * .96, rr * .96, .02, 28); dish.rotateZ(Math.PI / 2); dish.translate(out * w * .3, 0, 0); parts.push(dish);
+    for (let i = 0; i < 6; i++) { const k = new THREE.BoxGeometry(.05, rr * .7, .07); k.translate(out * w * .33, rr * .5, 0); k.rotateX(i / 6 * Math.PI * 2); parts.push(k); }
+  }
+  return mergeGeos(parts);
+}
+function vkWheel(r, w, type, tireM, rimM, out = 1) {                       // a wheel that turns about its own x axis
+  const wg = new THREE.Group(), sh = type === "knobby" ? Math.min(w * .9, r * .3) : Math.min(w * .7, r * .34);
+  wg.add(new THREE.Mesh(vkTire(r, w, type), tireM)); wg.add(new THREE.Mesh(vkRim(r, w, sh, type, out), rimM));
+  return wg;
+}
+function vkBake(par) {                                            // merge the still parts of par by colour (moving parts are their own groups and stay)
+  const by = new Map();
+  for (const o of [...par.children]) { if (!o.isMesh || o.material.map || o.material.transparent || o.userData.keep) continue;
+    o.updateMatrix(); const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrix);
+    if (!g.attributes.normal) g.computeVertexNormals(); let L = by.get(o.material); if (!L) by.set(o.material, L = []); L.push(g); par.remove(o); }
+  for (const [m, L] of by) par.add(new THREE.Mesh(mergeGeos(L), m));
+}
+function vkCopy(kind, make) {                                     // built once; a copy each time after that, with its own glow colours
+  let T = VK.tpl[kind]; if (!T) { T = VK.tpl[kind] = make(); T.updateMatrixWorld(true); }
+  const ud = T.userData; T.userData = {}; const o = T.clone(true); T.userData = ud;
+  const named = n => o.getObjectByName(n), mats = new Map(ud.mats.map(m => [m, m.clone()]));
+  o.traverse(m => { if (m.isMesh && mats.has(m.material)) m.material = mats.get(m.material); });
+  const map = v => Array.isArray(v) ? v.map(map) : v && v.isObject3D ? named(v.name) : v && v.isMaterial ? (mats.get(v) || v) : v;
+  for (const k in ud) o.userData[k] = map(ud[k]);
+  return o;
+}
 function jetDecal() {                                          // the side graphic: an orange-and-pink splash with purple bits (made up, no lettering)
   if (JET.decal) return JET.decal; const cv = document.createElement("canvas"); cv.width = 512; cv.height = 128; const x = cv.getContext("2d");
   x.clearRect(0, 0, 512, 128);
@@ -5733,30 +5841,43 @@ function jetDecal() {                                          // the side graph
   x.strokeStyle = "#2a1a5a"; x.lineWidth = 3; x.beginPath(); x.moveTo(60, 70); x.quadraticCurveTo(120, 30, 170, 52); x.stroke();
   const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; return JET.decal = t;
 }
-function jetModel() {
-  const g = new THREE.Group(), hull = new THREE.MeshLambertMaterial({ color: 0xf2f2ee }), teal = new THREE.MeshLambertMaterial({ color: 0x1fa2b0 }), purple = new THREE.MeshLambertMaterial({ color: 0x5a3aa8 }),
-    grip = new THREE.MeshLambertMaterial({ color: 0x3a2a6a }), dark = new THREE.MeshLambertMaterial({ color: 0x2a2d32 }), red = new THREE.MeshBasicMaterial({ color: 0xff3a2a });
-  const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o; };
-  const hullG = (w, len, d) => { const sh = new THREE.Shape(); sh.moveTo(0, -len); sh.quadraticCurveTo(w * .9, -len * .55, w, -len * .25); sh.lineTo(w, len * .55); sh.quadraticCurveTo(w, len * .7, w * .8, len * .7); sh.lineTo(-w * .8, len * .7);
-    sh.quadraticCurveTo(-w, len * .7, -w, len * .55); sh.lineTo(-w, -len * .25); sh.quadraticCurveTo(-w * .9, -len * .55, 0, -len);
-    const g = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: true, bevelThickness: .05, bevelSize: .05, bevelSegments: 2, curveSegments: 8 }); g.rotateX(Math.PI / 2); g.translate(0, d, 0); return g; };
-  add(hullG(.48, 1.66, .16), hull, 0, -.08, 0);                                           // the white hull
-  add(hullG(.52, 1.7, .05), purple, 0, .07, 0);                                           // the purple rail round the waterline
-  add(hullG(.49, 1.6, .2), hull, 0, .12, 0);                                              // the white deck
-  const hood = add(new THREE.SphereGeometry(.5, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), teal, 0, .36, -.72); hood.scale.set(.82, .5, 1.25);   // the teal hood, a rounded cowl
-  add(new THREE.BoxGeometry(.5, .05, .5), teal, 0, .38, -.12);                            // the deck in front of the seat
-  const base = add(new THREE.BoxGeometry(.46, .14, 1.0), hull, 0, .42, .45);               // the seat's white base
-  const seat = add(new THREE.CapsuleGeometry(.2, .78, 4, 12), teal, 0, .54, .46, Math.PI / 2); seat.scale.set(1.15, 1, .5);   // the teal seat (you sit on top of it)
-  add(new THREE.BoxGeometry(.5, .04, .26), purple, 0, .13, 1.2);                          // the step at the back
-  add(new THREE.BoxGeometry(.18, .06, .03), red, 0, .34, 1.16);                           // the tail light
-  add(new THREE.BoxGeometry(.13, .46, .1), teal, 0, .6, -.47, .5);                       // the steering column, leaning back up to the bars
-  const bars = new THREE.Group(); bars.position.set(0, .8, -.36); g.add(bars);
-  const bar = new THREE.Mesh(new THREE.CylinderGeometry(.017, .017, .6, 8), dark); bar.rotation.z = Math.PI / 2; bar.position.set(0, .08, 0); bars.add(bar);
-  const hub = new THREE.Mesh(new THREE.BoxGeometry(.16, .07, .1), teal); hub.position.set(0, .06, 0); bars.add(hub);
-  for (const sd of [-1, 1]) { const gr = new THREE.Mesh(new THREE.CylinderGeometry(.026, .026, .14, 10), grip); gr.rotation.z = Math.PI / 2; gr.position.set(sd * .33, .08, 0); bars.add(gr); }
+function jetModel() { return vkCopy("jet", jetBuild); }
+function jetBuild() {                                              // 3.3 m long, 1.2 m wide: a deep-V hull, a sculpted hood flowing into the steering, a saddle seat, footwells either side
+  const g = new THREE.Group(), white = vkMat(0xf1f1ec, "paint", true), teal = vkMat(0x14909e, "paint", true), purple = vkMat(0x4b2f98), seatM = vkMat(0x26292e, "seat", true),
+    dark = vkMat(0x1d1f23, "plastic"), grip = vkMat(0x2e2350, "rubber"), metal = vkMat(0xb4bac0, "chrome"), red = new THREE.MeshBasicMaterial({ color: 0xff3a2a });
+  const add = (geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, par = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); par.add(o); return o; };
+  const Z0 = -1.75, Z1 = 1.45, hw = t => .6 * Math.pow(Math.min(1, t / .42), .55) * (1 - .1 * Math.max(0, (t - .75) / .25)) + .001;
+  const hull = [];
+  for (let i = 0; i <= 30; i++) { const t = i / 30, z = Z0 + (Z1 - Z0) * t, w = hw(t), kb = Math.max(0, (.3 - t) / .3), yK = -.12 + .36 * kb * kb, yC = .02 + .16 * kb * kb, yG = .3 + .1 * kb;
+    hull.push({ z, half: [[0, yG], [w * .5, yG + .005], [w * .86, yG - .005], [w * .97, yG - .04], [w, yG - .1], [w * .99, yC + .05], [w * .96, yC], [w * .96, yC], [w * .55, yK + (yC - yK) * .35], [0, yK]] }); }
+  add(vkLoft(hull, true, true), white);
+  for (const s of [-1, 1]) { const pts = []; for (let i = 2; i <= 29; i++) { const t = i / 30, kb = Math.max(0, (.3 - t) / .3); pts.push([s * (hw(t) + .012), .2 + .1 * kb, Z0 + (Z1 - Z0) * t]); } add(vkTube(pts, .028, 6, 60), purple); }   // the rub rail
+  // the hood and console: wide over the bow, rising to the steering, narrowing to the seat's pedestal
+  const zs = [-1.48, -1.25, -.95, -.65, -.42, -.22, 0, .6, .95, 1.06], cw = [.16, .4, .5, .47, .34, .24, .23, .23, .21, .12], ch = [.36, .54, .62, .67, .71, .52, .49, .49, .47, .4], con = [];
+  for (let i = 0; i <= 26; i++) { const z = zs[0] + (zs[zs.length - 1] - zs[0]) * i / 26, w = vkI(zs, cw, z), h = vkI(zs, ch, z);
+    con.push({ z, half: [[0, h], [w * .55, h - .012], [w * .88, h - .05], [w, Math.max(.32, h - .14)], [w * 1.03, .29], [0, .29]] }); }
+  add(vkLoft(con, true, true), teal);
+  // the saddle
+  const sz = [-.3, -.2, -.05, .3, .7, .93, 1.02], sw = [.1, .19, .23, .23, .22, .18, .1], stp = [.6, .655, .67, .665, .66, .64, .58], seat = [];
+  for (let i = 0; i <= 18; i++) { const z = sz[0] + (sz[sz.length - 1] - sz[0]) * i / 18, w = vkI(sz, sw, z), h = vkI(sz, stp, z);
+    seat.push({ z, half: [[0, h], [w * .6, h - .008], [w * .92, h - .04], [w, h - .1], [w * .97, .47], [0, .47]] }); }
+  add(vkLoft(seat, true, true), seatM);
+  for (const s of [-1, 1]) add(vkRBox(.2, .02, 1.05, .008), dark, s * .4, .3, .35);                         // the footwell mats
+  add(vkTube([[0, .6, -.62], [0, .7, -.5], [0, .78, -.39]], .04, 8), dark);                                 // the steering column, up out of the hood
+  add(vkRBox(.24, .1, .2, .04), teal, 0, .73, -.5, .55);                                                    // the pod over it
+  add(vkRBox(.13, .015, .08, .006), dark, 0, .785, -.53, .55);                                              // the little screen
+  for (const s of [-1, 1]) { add(vkTube([[s * .2, .66, -.66], [s * .28, .72, -.68], [s * .32, .74, -.7]], .01, 5), dark); const m = add(new THREE.SphereGeometry(.05, 12, 8), dark, s * .35, .755, -.7); m.scale.set(1.2, .7, .4); }   // mirrors
+  add(vkRBox(.86, .05, .26, .02), purple, 0, .1, 1.5);                                                      // the step at the back
+  add(new THREE.CylinderGeometry(.08, .1, .2, 14).rotateX(Math.PI / 2), dark, 0, .02, 1.52);               // the jet nozzle
+  add(vkRBox(.14, .03, .02, .008), red, 0, .5, 1.035);                                                      // the tail light
+  const bars = new THREE.Group(); bars.name = "bars"; bars.position.set(0, .8, -.36); g.add(bars);
+  add(vkTube([[-.4, .084, .004], [-.33, .08, 0], [-.18, .07, -.012], [0, .066, -.018], [.18, .07, -.012], [.33, .08, 0], [.4, .084, .004]], .014, 8), metal, 0, 0, 0, 0, 0, 0, bars);
+  add(vkRBox(.2, .06, .1, .025), teal, 0, .06, -.01, 0, 0, 0, bars);
+  for (const s of [-1, 1]) add(new THREE.CylinderGeometry(.026, .026, .13, 12).rotateZ(Math.PI / 2), grip, s * .335, .08, 0, 0, 0, 0, bars);
+  vkBake(bars); vkBake(g);
   const dm = new THREE.MeshBasicMaterial({ map: jetDecal(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide });
-  for (const sd of [-1, 1]) { const d = add(new THREE.PlaneGeometry(1.5, .36), dm, sd * .545, .24, -.15, 0, sd * Math.PI / 2); if (sd < 0) d.scale.x = -1; }   // the splash on both sides
-  g.userData = { bars, mats: [hull, teal] }; g.traverse(m => { if (m.isMesh && m.material !== dm) m.castShadow = true; });
+  for (const sd of [-1, 1]) { const d = add(new THREE.PlaneGeometry(1.2, .22), dm, sd * .607, .17, .25, 0, sd * Math.PI / 2); if (sd < 0) d.scale.x = -1; }   // the splash on both sides
+  g.userData = { bars, mats: [white, teal] };
   return g;
 }
 function jetGlow(J, on) { if (!J.obj) return; for (const m of J.obj.userData.mats) m.emissive.setHex(on ? 0x5a4410 : 0x000000); }
@@ -5961,69 +6082,127 @@ const LV = { list: [], ride: null, aim: null, ring: null, snd: null, others: new
 const lvOn = () => GEO.on && !!GLOBE;   // (3.44: live)
 const lvG = (x, z) => (ENDLESS && enIcedAt(x, z)) ? Math.max(H(x, z), water) : H(x, z);   // the ground a vehicle rolls on (a frozen lake counts)
 function lvSnowy(x, z) { const b = ENDLESS && ENDLESS.here && ENDLESS.here.b; return b === "polar" || !!(footEnv && footEnv.snow) || (footEnv && footEnv.snowLine < 1e8 && H(x, z) > footEnv.snowLine) || !!(ENDLESS && enIcedAt(x, z)); }
-function lvModel(kind) {
-  const g = new THREE.Group(), white = new THREE.MeshLambertMaterial({ color: 0xf2f2ee }), teal = new THREE.MeshLambertMaterial({ color: 0x1fa2b0 }), purple = new THREE.MeshLambertMaterial({ color: 0x5a3aa8 }),
-    dark = new THREE.MeshLambertMaterial({ color: 0x24262a }), metal = new THREE.MeshLambertMaterial({ color: 0x9aa0a6 }), grip = new THREE.MeshLambertMaterial({ color: 0x3a2a6a }), red = new THREE.MeshBasicMaterial({ color: 0xff3a2a }), lamp = new THREE.MeshBasicMaterial({ color: 0xfff4c8 });
-  const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0, par = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); par.add(o); return o; };
-  const tube = (a, b, r, m, par = g) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), L = A.distanceTo(B), o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 8), m);
-    o.position.copy(A).add(B).multiplyScalar(.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); par.add(o); return o; };
-  const wheelM = (r, w, par, x, y, z) => { const wg = new THREE.Group(); wg.position.set(x, y, z); par.add(wg);
-    const t = new THREE.Mesh(new THREE.TorusGeometry(r - w * .5, w * .5, 8, 20), dark); t.rotation.y = Math.PI / 2; wg.add(t);
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * .45, r * .45, w * .7, 12), metal); hub.rotation.z = Math.PI / 2; wg.add(hub);
-    for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(w * .3, r * 1.3, .03), metal); s.rotation.x = i * Math.PI / 3; wg.add(s); }   // spokes, so you see it turn
-    return wg; };
-  const bars = new THREE.Group(), wheels = [];
-  if (kind === "dirtbike") {
-    const steer = new THREE.Group(); steer.position.set(0, .98, -.5); g.add(steer);
-    wheels.push(wheelM(.36, .11, steer, 0, -.62, -.22)); wheels.push(wheelM(.37, .14, g, 0, .37, .68));   // front (turns with the bars), back
-    for (const s of [-1, 1]) tube([s * .08, 0, 0], [s * .08, -.62, -.22], .025, metal, steer);                  // the forks
-    add(new THREE.BoxGeometry(.2, .04, .5), white, 0, -.2, -.2, -.35, 0, 0, steer);                             // the front mudguard
-    add(new THREE.BoxGeometry(.2, .22, .03), teal, 0, -.05, -.07, -.2, 0, 0, steer);                            // the number plate
-    tube([0, .98, -.5], [0, .52, .12], .035, purple); tube([0, .98, -.5], [0, .62, -.05], .035, purple); tube([0, .52, .12], [0, .37, .68], .03, metal);   // frame, swingarm
-    const tank = add(new THREE.SphereGeometry(.2, 14, 10), teal, 0, .9, -.22); tank.scale.set(1, .7, 1.5);
-    add(new THREE.BoxGeometry(.3, .26, .3), dark, 0, .52, -.08);                                                 // the engine
-    const seat = add(new THREE.CapsuleGeometry(.11, .62, 4, 10), dark, 0, .86, .25, Math.PI / 2); seat.scale.set(1.25, 1, .55);
-    add(new THREE.BoxGeometry(.26, .05, .62), white, 0, .82, .45, .12);                                         // the back mudguard / side panels
-    tube([.14, .5, .05], [.14, .78, .7], .035, metal);                                                           // the exhaust, up under the seat
-    add(new THREE.BoxGeometry(.12, .04, .03), red, 0, .84, .78);
+function lvModel(kind) { return vkCopy("lv_" + kind, () => lvBuild(kind)); }
+function lvBuild(kind) {
+  const g = new THREE.Group(), white = vkMat(0xf2f2ee, "plastic", true), teal = vkMat(0x14909e, "paint", true), purple = vkMat(0x4b2f98), dark = vkMat(0x1d1f23, "plastic", true),
+    seatM = vkMat(0x222428, "seat", true), metal = vkMat(0xb8bec4, "metal"), chrome = vkMat(0xd0d4d8, "chrome"), gun = vkMat(0x3a3e45, "metal"), gold = vkMat(0xc89a3a, "metal"),
+    rubber = vkMat(0x18191b, "rubber"), grip = vkMat(0x2e2350, "rubber"), red = new THREE.MeshBasicMaterial({ color: 0xff3a2a }), lamp = new THREE.MeshBasicMaterial({ color: 0xfff4c8 });
+  const add = (geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, par = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); par.add(o); return o; };
+  const bars = new THREE.Group(); bars.name = "bars"; const wheels = [];
+  if (kind === "dirtbike") {                                       // a tall, slim motocross bike: 1.48 m between the wheels, a long flat seat, high fenders, knobby tires
+    const steer = new THREE.Group(); steer.name = "steer"; steer.position.set(0, .98, -.5); g.add(steer);
+    const fw = vkWheel(.36, .095, "knobby", rubber, chrome); fw.name = "w0"; fw.position.set(0, -.62, -.22); steer.add(fw); wheels.push(fw);
+    const rw = vkWheel(.37, .125, "knobby", rubber, chrome); rw.name = "w1"; rw.position.set(0, .37, .68); g.add(rw); wheels.push(rw);
+    const ax = new THREE.Vector3(0, -.62, -.22).normalize(), at = t => [0, ax.y * t, ax.z * t], rk = Math.atan2(.22, .62);
+    for (const s of [-1, 1]) { const A = at(.04), B = at(.36), C = at(.34), D = at(.658);
+      add(vkRod([s * .075, A[1], A[2]], [s * .075, B[1], B[2]], .03, 10), dark, 0, 0, 0, 0, 0, 0, steer);     // the fork: fat black uppers,
+      add(vkRod([s * .075, C[1], C[2]], [s * .075, D[1], D[2]], .022, 10), gold, 0, 0, 0, 0, 0, 0, steer); }  // gold sliders down to the axle
+    for (const t of [.03, .15]) { const p = at(t); add(vkRBox(.24, .045, .085, .015), metal, 0, p[1], p[2], -rk, 0, 0, steer); }   // the triple clamps
+    { const cz = -.22, cy = -.62, pts = []; for (let i = 0; i <= 14; i++) { const a = (12 + i * 7.5) * Math.PI / 180; pts.push([cz - Math.cos(a) * .475, cy + Math.sin(a) * .475]); }
+      for (let i = 14; i >= 0; i--) { const a = (12 + i * 7.5) * Math.PI / 180; pts.push([cz - Math.cos(a) * .445, cy + Math.sin(a) * .445]); }
+      add(vkSide(pts, .16, .008), white, 0, 0, 0, 0, 0, 0, steer); }                                         // the front fender, up high
+    add(vkRBox(.25, .21, .02, .01), teal, 0, -.03, -.085, -rk, 0, 0, steer);                                // the number plate
     steer.add(bars); bars.position.set(0, .06, .04);
-    tube([-.38, 0, 0], [.38, 0, 0], .014, dark, bars);
-    for (const s of [-1, 1]) { const gr = add(new THREE.CylinderGeometry(.022, .022, .13, 10), grip, s * .33, 0, 0, 0, 0, Math.PI / 2, bars); }
+    add(vkTube([[-.4, .006, .01], [-.33, 0, 0], [-.2, -.02, -.02], [-.07, -.036, -.03], [.07, -.036, -.03], [.2, -.02, -.02], [.33, 0, 0], [.4, .006, .01]], .012, 8), metal, 0, 0, 0, 0, 0, 0, bars);
+    add(vkRBox(.18, .035, .035, .012), purple, 0, -.01, -.03, 0, 0, 0, bars);                                // the bar pad
+    for (const s of [-1, 1]) { add(new THREE.CylinderGeometry(.022, .022, .13, 12).rotateZ(Math.PI / 2), grip, s * .33, 0, 0, 0, 0, 0, bars); add(vkRBox(.07, .1, .02, .01), teal, s * .43, .01, -.05, 0, s * .3, 0, bars); }   // grips, hand guards
+    add(new THREE.CylinderGeometry(.034, .034, .2, 12), metal, 0, .94, -.49, -rk);                           // the steering head
+    for (const s of [-1, 1]) {
+      add(vkTube([[s * .035, .95, -.46], [s * .07, .87, -.26], [s * .08, .78, -.03], [s * .085, .63, .1], [s * .085, .48, .12]], .022, 7), metal);   // the frame spars
+      add(vkTube([[0, .9, -.48], [s * .02, .64, -.43], [s * .055, .32, -.27], [s * .07, .21, -.06], [s * .08, .29, .12], [s * .085, .47, .12]], .018, 7), metal);   // the cradle under the engine
+      add(vkTube([[s * .075, .78, -.02], [s * .07, .84, .45], [s * .06, .87, .8]], .013, 6), metal); add(vkTube([[s * .085, .5, .13], [s * .07, .76, .55]], .012, 6), metal);   // the subframe
+      add(vkSide([[.1, .54], [.4, .49], [.68, .415], [.7, .36], [.68, .33], [.4, .42], [.1, .45]], .03, .008), metal, s * .085, 0, 0);   // the swingarm
+      add(vkSide([[-.52, .99], [-.3, .97], [-.08, .9], [-.05, .84], [-.16, .66], [-.34, .58], [-.46, .7], [-.53, .86]], .025, .008), white, s * .165, 0, 0);   // the radiator shrouds
+      add(vkSide([[-.46, .93], [-.3, .92], [-.14, .87], [-.24, .7], [-.38, .65], [-.46, .76]], .02, .006), teal, s * .182, 0, 0);
+      add(vkSide([[.12, .87], [.62, .91], [.74, .87], [.56, .63], [.26, .6], [.12, .7]], .02, .006), white, s * .135, 0, 0);   // the side number panels
+      add(vkRBox(.05, .2, .16, .012), dark, s * .12, .72, -.3);                                              // radiators
+      add(vkRBox(.12, .025, .05, .01), dark, s * .2, .4, .12); }                                             // footpegs
+    add(vkRBox(.26, .18, .36, .07), teal, 0, .88, -.22);                                                     // the tank
+    add(vkSide([[-.26, .9], [0, .935], [.6, .945], [.78, .935], [.8, .89], [.02, .87], [-.22, .84]], .22, .045), seatM);   // the seat
+    add(vkSide([[.55, .925], [.82, .945], [1.05, 1.0], [1.09, .975], [.82, .885], [.56, .87]], .2, .02), white);   // the rear fender, swept up
+    add(vkRBox(.08, .025, .02, .008), red, 0, .965, 1.06);
+    add(vkRBox(.26, .24, .34, .06), gun, 0, .36, -.05);                                                      // the engine: cases,
+    const cyl = new THREE.Group(); cyl.position.set(0, .58, -.17); cyl.rotation.x = -.3; g.add(cyl);
+    add(vkRBox(.17, .26, .17, .03), gun, 0, 0, 0, 0, 0, 0, cyl); for (let i = 0; i < 5; i++) add(vkRBox(.24, .012, .22, .005), metal, 0, -.09 + i * .045, 0, 0, 0, 0, cyl);   // the finned barrel,
+    add(vkRBox(.2, .08, .2, .03), gun, 0, .16, 0, 0, 0, 0, cyl); vkBake(cyl);                                // the head
+    add(new THREE.CylinderGeometry(.1, .1, .04, 20).rotateZ(Math.PI / 2), metal, .14, .37, -.03);           // the clutch cover
+    add(vkRod([0, .81, .06], [0, .46, .27], .018, 8), metal); add(vkHelix([0, .76, .09], [0, .52, .23], .042, 8, .007), purple);   // the shock and its spring
+    add(vkTube([[.05, .63, -.3], [.12, .54, -.36], [.16, .42, -.22], [.15, .5, .02], [.14, .68, .26], [.15, .76, .4]], .022, 8, 50), chrome);   // the exhaust
+    add(vkTube([[.15, .76, .38], [.16, .86, .8]], .055, 14, 4), dark); add(new THREE.CylinderGeometry(.03, .03, .03, 10), metal, .162, .87, .82, -Math.atan2(.42, .1) + Math.PI / 2);
+    vkBake(steer); vkBake(bars);
     g.userData = { bars: steer, wheels, spin: [.36, .37], mats: [white, teal] };
-  } else if (kind === "snowmobile") {
-    for (const s of [-1, 1]) {                                                                                  // two skis, turning with the bars
-      const sk = new THREE.Group(); sk.position.set(s * .42, .06, -.9); g.add(sk);
-      add(new THREE.BoxGeometry(.13, .03, 1.0), dark, 0, 0, 0, 0, 0, 0, sk); add(new THREE.BoxGeometry(.13, .03, .22), dark, 0, .06, -.56, .55, 0, 0, sk);   // ski and its curled tip
-      tube([0, 0, 0], [-s * .12, .36, .1], .025, metal, sk); wheels.push(sk);
-    }
-    add(new THREE.BoxGeometry(.48, .3, 1.1), dark, 0, .2, .55);                                                 // the track
-    for (let i = 0; i < 7; i++) add(new THREE.BoxGeometry(.5, .04, .05), metal, 0, .05, .05 + i * .16);           // its lugs
-    const hood = add(new THREE.SphereGeometry(.5, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), teal, 0, .36, -.62); hood.scale.set(.95, .75, 1.35);
-    add(new THREE.BoxGeometry(.86, .2, 1.0), white, 0, .38, -.3); add(new THREE.BoxGeometry(.6, .18, 1.1), purple, 0, .45, .55);   // body, under the seat
-    const seat = add(new THREE.CapsuleGeometry(.18, .8, 4, 10), dark, 0, .66, .55, Math.PI / 2); seat.scale.set(1.2, 1, .55);
-    const ws = add(new THREE.PlaneGeometry(.6, .32), new THREE.MeshLambertMaterial({ color: 0x9ac8e0, transparent: true, opacity: .45, side: THREE.DoubleSide, depthWrite: false }), 0, .86, -.62, -.6);
-    add(new THREE.BoxGeometry(.24, .07, .03), lamp, 0, .5, -1.24); add(new THREE.BoxGeometry(.3, .05, .03), red, 0, .52, 1.12);
-    tube([0, .5, -.48], [0, .9, -.4], .04, teal);
-    bars.position.set(0, .96, -.38); g.add(bars); tube([-.42, 0, 0], [.42, 0, 0], .016, dark, bars);
-    for (const s of [-1, 1]) add(new THREE.CylinderGeometry(.024, .024, .14, 10), grip, s * .36, 0, 0, 0, 0, Math.PI / 2, bars);
+  } else if (kind === "snowmobile") {                               // 3.1 m long: skis out front on long arms, a sculpted hood, a long seat over the track
+    for (const s of [-1, 1]) {
+      const sk = new THREE.Group(); sk.name = "ski" + (s > 0 ? "R" : "L"); sk.position.set(s * .48, .02, -1.0); g.add(sk);
+      add(vkSide([[.5, 0], [-.38, 0], [-.52, .04], [-.62, .13], [-.62, .2], [-.58, .19], [-.55, .12], [-.45, .05], [-.36, .035], [.5, .035]], .11, .012), dark, 0, 0, 0, 0, 0, 0, sk);   // the ski, its tip curled up
+      add(vkRBox(.05, .08, .2, .015), gun, 0, .07, 0, 0, 0, 0, sk); add(vkRod([0, .08, 0], [-s * .05, .34, .03], .022, 8), metal, 0, 0, 0, 0, 0, 0, sk);   // the spindle
+      vkBake(sk); wheels.push(sk);
+      add(vkRod([s * .44, .3, -.98], [s * .16, .27, -.82], .015), purple); add(vkRod([s * .44, .3, -.98], [s * .16, .27, -1.12], .015), purple); add(vkRod([s * .43, .38, -.98], [s * .17, .43, -.95], .015), purple);   // the A-arms
+      add(vkRod([s * .42, .32, -.97], [s * .26, .46, -.88], .016), metal); add(vkHelix([s * .41, .34, -.965], [s * .3, .44, -.9], .03, 4, .006), teal);   // the shock (tucked under the hood)
+      add(vkRBox(.17, .02, 1.0, .006), metal, s * .35, .33, .35); }                                          // running boards
+    const tr = new THREE.Shape(); tr.moveTo(-.15, .02); tr.lineTo(1.3, .02); tr.quadraticCurveTo(1.47, .02, 1.47, .19); tr.quadraticCurveTo(1.47, .36, 1.3, .36); tr.lineTo(-.15, .36); tr.quadraticCurveTo(-.32, .36, -.32, .19); tr.quadraticCurveTo(-.32, .02, -.15, .02);
+    const trG = new THREE.ExtrudeGeometry(tr, { depth: .4, bevelEnabled: false, curveSegments: 8 }); trG.rotateY(-Math.PI / 2); trG.translate(.2, 0, 0); add(trG, rubber);   // the track
+    for (let z = -.15; z < 1.32; z += .09) add(new THREE.BoxGeometry(.42, .025, .03), rubber, 0, .015, z);   // its lugs
+    for (const s of [-1, 1]) for (const z of [-.15, 1.3]) add(new THREE.CylinderGeometry(.09, .09, .03, 18).rotateZ(Math.PI / 2), metal, s * .215, .19, z);   // idler wheels
+    add(vkRBox(.52, .14, 1.78, .03), dark, 0, .43, .57);                                                     // the tunnel
+    const zs = [-1.4, -1.25, -1.05, -.8, -.55, -.35, -.18], hw = [.05, .25, .4, .47, .48, .44, .38], ht = [.33, .41, .5, .61, .76, .84, .7], hood = [];
+    for (let i = 0; i <= 22; i++) { const z = zs[0] + (zs[zs.length - 1] - zs[0]) * i / 22, w = vkI(zs, hw, z), h = vkI(zs, ht, z);
+      hood.push({ z, half: [[0, h], [w * .55, h - .02], [w * .88, h - .08], [w, h - .2], [w * .98, .36], [w * .9, .27], [w * .7, .23], [0, .22]] }); }
+    add(vkLoft(hood, true, true), teal);
+    add(vkRBox(.74, .12, .86, .05), white, 0, .26, -.7);                                                     // the belly pan
+    for (const s of [-1, 1]) add(vkSide([[-.25, .36], [.1, .38], [1.15, .45], [1.2, .66], [.1, .68], [-.25, .74]], .025, .008), white, s * .27, 0, 0);   // side panels under the seat
+    add(vkSide([[-.2, .82], [0, .855], [.9, .845], [1.08, .875], [1.13, .83], [1.0, .66], [-.1, .66], [-.24, .72]], .44, .06), seatM);   // the seat
+    add(vkTube([[-.24, .6, 1.28], [-.24, .66, 1.48], [-.1, .69, 1.55], [.1, .69, 1.55], [.24, .66, 1.48], [.24, .6, 1.28]], .02, 7), chrome);   // the grab bar
+    add(vkRBox(.2, .04, .02, .008), red, 0, .6, 1.42); add(vkRBox(.42, .26, .012, .004), rubber, 0, .2, 1.5);   // tail light, snow flap
+    for (const s of [-1, 1]) { const z = -1.1, y = vkI(zs, ht, z) - .035, x = s * vkI(zs, hw, z) * .42;   // headlights, slanted into the hood's slope
+      const l = add(new THREE.SphereGeometry(.07, 16, 10), lamp, x, y + .01, z, -.45, s * .3, 0); l.scale.set(1.7, .32, .62); l.userData.keep = true; }
+    add(vkRBox(.2, .08, .1, .03), dark, 0, .87, -.46);                                                       // the gauge pod
+    add(vkTube([[0, .76, -.5], [0, .88, -.43], [0, .94, -.39]], .028, 8), dark);                              // the riser
+    bars.position.set(0, .96, -.38); g.add(bars);
+    add(vkTube([[-.44, .03, .02], [-.36, 0, 0], [-.2, -.012, 0], [0, -.016, 0], [.2, -.012, 0], [.36, 0, 0], [.44, .03, .02]], .014, 8), metal, 0, 0, 0, 0, 0, 0, bars);
+    for (const s of [-1, 1]) { add(new THREE.CylinderGeometry(.024, .024, .14, 12).rotateZ(Math.PI / 2), grip, s * .36, 0, 0, 0, 0, 0, bars); add(vkRBox(.07, .11, .15, .025), teal, s * .44, .03, -.06, 0, 0, 0, bars); }
+    vkBake(bars);
+    const ws = add(vkBent(.66, .36, .09), new THREE.MeshPhongMaterial({ color: 0x8ab8d0, transparent: true, opacity: .42, side: THREE.DoubleSide, depthWrite: false, shininess: 90, specular: 0x999999 }), 0, .95, -.58, -.6);   // the windshield
+    ws.renderOrder = 3;
     g.userData = { bars, wheels: [], skis: wheels, spin: [], mats: [white, teal] };
-  } else {                                                                                                     // the dune buggy
-    add(new THREE.BoxGeometry(1.1, .16, 2.2), dark, 0, .38, 0);                                                 // the floor pan
-    add(new THREE.BoxGeometry(1.0, .3, .6), teal, 0, .5, -.95); add(new THREE.BoxGeometry(.9, .32, .55), purple, 0, .55, 1.0);   // nose, engine box
-    for (const [x, z, r] of [[-.72, -.82, .4], [.72, -.82, .4], [-.74, .86, .44], [.74, .86, .44]]) { const w = wheelM(r, .26, g, x, r, z); wheels.push(w); if (z < 0) w.userData.front = true; }
-    const cage = [[-.5, .44, -.55], [.5, .44, -.55], [-.5, .44, .62], [.5, .44, .62]], top = [[-.42, 1.45, -.2], [.42, 1.45, -.2], [-.42, 1.45, .55], [.42, 1.45, .55]];
-    for (let i = 0; i < 4; i++) tube(cage[i], top[i], .03, white);
-    tube(top[0], top[1], .03, white); tube(top[2], top[3], .03, white); tube(top[0], top[2], .03, white); tube(top[1], top[3], .03, white);
-    tube([-.5, .44, -.55], [-.5, .44, .62], .03, white); tube([.5, .44, -.55], [.5, .44, .62], .03, white);
-    add(new THREE.BoxGeometry(.5, .1, .5), dark, 0, .5, .2); add(new THREE.BoxGeometry(.5, .6, .1), dark, 0, .8, .45, -.15);   // the bucket seat
-    for (const s of [-1, 1]) add(new THREE.BoxGeometry(.14, .07, .03), lamp, s * .32, .62, -1.26);
-    tube([0, .55, -.75], [0, .86, -.46], .02, metal);                                                            // the steering column
-    bars.position.set(0, .9, -.43); bars.rotation.x = -1.0; g.add(bars);                                         // the wheel, tilted toward you
-    const sw = new THREE.Mesh(new THREE.TorusGeometry(.19, .02, 8, 22), dark); bars.add(sw);
-    const hubS = new THREE.Mesh(new THREE.BoxGeometry(.36, .03, .02), dark); bars.add(hubS);
-    g.userData = { bars, wheels, spin: [.4, .4, .44, .44], mats: [teal, purple], steerWheel: true };
+  } else {                                                          // the dune buggy: 3.1 m long, 1.9 m wide, a tube cage, long-travel arms, paddle-block tires
+    for (const [x, z, r, w, nm] of [[-.8, -1.05, .42, .3, "w0"], [.8, -1.05, .42, .3, "w1"], [-.82, 1.0, .46, .36, "w2"], [.82, 1.0, .46, .36, "w3"]]) {
+      const wg = vkWheel(r, w, "blocks", rubber, metal, Math.sign(x)); wg.name = nm; wg.position.set(x, r, z); g.add(wg);   // (rims dished outward on both sides)
+      if (z < 0) wg.userData.front = true; wheels.push(wg); }
+    add(vkRBox(1.0, .05, 2.3, .02), dark, 0, .3, 0);                                                         // the floor pan
+    const cage = [
+      [[-.5, .33, -.66], [-.48, .8, -.58], [-.4, 1.32, -.24], [-.26, 1.42, -.14], [.26, 1.42, -.14], [.4, 1.32, -.24], [.48, .8, -.58], [.5, .33, -.66]],      // the front hoop
+      [[-.5, .33, .55], [-.47, 1.05, .5], [-.42, 1.37, .44], [-.28, 1.46, .42], [.28, 1.46, .42], [.42, 1.37, .44], [.47, 1.05, .5], [.5, .33, .55]],        // the main hoop behind you
+      [[-.33, 1.43, -.14], [-.34, 1.47, .14], [-.32, 1.46, .42]], [[.33, 1.43, -.14], [.34, 1.47, .14], [.32, 1.46, .42]],                                 // roof rails
+      [[-.47, 1.02, .5], [.42, 1.37, .44]],                                                                                                                // a brace
+      [[-.38, .38, -1.42], [-.32, .3, -1.52], [.32, .3, -1.52], [.38, .38, -1.42]]];                                                                        // the front bumper
+    for (const s of [-1, 1]) cage.push([[s * .48, .32, -1.3], [s * .5, .32, -.6], [s * .5, .32, .7], [s * .44, .38, 1.4]], [[s * .48, .8, -.58], [s * .36, .56, -1.32], [s * .32, .36, -1.4]],
+      [[s * .47, 1.0, .5], [s * .41, .76, 1.2], [s * .38, .45, 1.42]], [[s * .44, .38, 1.4], [s * .38, .45, 1.42], [-s * .38, .45, 1.42]]);
+    for (const c of cage) add(c.length === 2 ? vkRod(c[0], c[1], .026, 8) : vkTube(c, .026, 8), dark);
+    add(vkSide([[-1.46, .33], [-1.46, .47], [-1.2, .56], [-.62, .8], [-.55, .79], [-.55, .33]], .9, .05), teal);   // the nose
+    for (const s of [-1, 1]) { add(vkSide([[-.58, .33], [-.58, .6], [.52, .56], [.52, .33]], .03, .01), white, s * .51, 0, 0);   // side panels
+      add(vkTube([[s * .52, .5, -.58], [s * .53, .5, .52]], .018, 6, 6), purple); }
+    add(vkRBox(.9, .17, .16, .04), dark, 0, .78, -.58);                                                      // the dash
+    add(vkTube([[0, .7, -.64], [0, .84, -.49], [0, .885, -.445]], .02, 8), metal);                            // the steering column
+    add(vkRBox(.5, .1, .5, .04), seatM, 0, .48, .18); add(vkRBox(.5, .62, .1, .04), seatM, 0, .8, .45, -.15);   // the bucket seat,
+    for (const s of [-1, 1]) { add(vkRBox(.07, .16, .48, .03), seatM, s * .23, .56, .18); add(vkRBox(.07, .46, .12, .03), seatM, s * .23, .84, .42, -.15); }   // its bolsters
+    add(vkRBox(.5, .3, .42, .05), gun, 0, .55, 1.05); for (const s of [-1, 1]) add(vkRBox(.18, .12, .32, .03), metal, s * .13, .74, 1.05);   // the engine
+    add(new THREE.CylinderGeometry(.1, .1, .26, 18).rotateZ(Math.PI / 2), teal, 0, .84, .82);               // its air filter
+    add(vkTube([[.22, .55, 1.22], [.3, .62, 1.35], [.3, .85, 1.42], [.28, 1.0, 1.38]], .025, 8), chrome); add(vkTube([[.28, .98, 1.38], [.27, 1.16, 1.33]], .045, 12, 3), dark);   // the exhaust
+    for (const s of [-1, 1]) {                                     // long-travel arms and coil-over shocks
+      add(vkRod([s * .64, .38, -1.05], [s * .3, .32, -1.18], .02), metal); add(vkRod([s * .64, .38, -1.05], [s * .3, .32, -.9], .02), metal); add(vkRod([s * .64, .5, -1.05], [s * .32, .55, -1.0], .018), metal);
+      add(vkRod([s * .6, .44, -1.02], [s * .36, .82, -.86], .02), chrome); add(vkHelix([s * .58, .48, -1.0], [s * .4, .76, -.88], .045, 6, .008), purple);
+      add(vkRod([s * .64, .46, 1.0], [s * .42, .38, .4], .032), metal);
+      add(vkRod([s * .6, .5, .95], [s * .4, 1.0, .74], .02), chrome); add(vkHelix([s * .58, .55, .93], [s * .43, .92, .78], .05, 7, .009), purple); }
+    for (const s of [-1, 1]) { const l = add(new THREE.CylinderGeometry(.075, .075, .05, 18).rotateX(Math.PI / 2), lamp, s * .26, .46, -1.47); l.userData.keep = true; }   // headlights
+    add(vkRBox(.66, .06, .07, .02), dark, 0, 1.49, -.16); for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(.035, .035, .03, 14).rotateX(Math.PI / 2), lamp, -.24 + i * .16, 1.49, -.2);   // the roof light bar
+    bars.position.set(0, .9, -.43); bars.rotation.x = -1.0; g.add(bars);                                    // the wheel, tilted toward you
+    add(new THREE.TorusGeometry(.19, .02, 10, 32), rubber, 0, 0, 0, 0, 0, 0, bars);
+    for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 + Math.PI / 2; add(vkRod([0, 0, 0], [Math.cos(a) * .18, Math.sin(a) * .18, 0], .012), metal, 0, 0, 0, 0, 0, 0, bars); }
+    add(new THREE.CylinderGeometry(.045, .045, .04, 16).rotateX(Math.PI / 2), dark, 0, 0, 0, 0, 0, 0, bars); vkBake(bars);
+    g.userData = { bars, wheels, spin: [.42, .42, .46, .46], mats: [teal, white], steerWheel: true };
   }
-  g.traverse(m => { if (m.isMesh) m.castShadow = true; });
+  vkBake(g);
   return g;
 }
 function lvGlow(V, on) { if (V.obj) for (const m of V.obj.userData.mats) m.emissive.setHex(on ? 0x5a4410 : 0x000000); }
@@ -6211,33 +6390,50 @@ const BT = { me: null, ride: null, pass: null, ski: null, aim: null, ring: null,
 const BT_SEATS = [[.45, .55, -.5], [-.45, .55, -.5], [.45, .55, .85], [-.45, .55, .85]];   // x, seat height, z: the driver's (0), then 3 for friends
 const BT_WHEEL = new THREE.Vector3(.45, 1.02, -1.0), BT_TOW = new THREE.Vector3(0, 1.45, 1.55), BT_ROPE = 16, BT_LEN = 2.9;
 const btOn = () => GEO.on && !!GLOBE && geoHas("boat");
-function boatModel() {
-  const g = new THREE.Group(), white = new THREE.MeshLambertMaterial({ color: 0xf4f4f0 }), teal = new THREE.MeshLambertMaterial({ color: 0x1fa2b0 }), purple = new THREE.MeshLambertMaterial({ color: 0x5a3aa8 }),
-    cream = new THREE.MeshLambertMaterial({ color: 0xe8dcc0 }), dark = new THREE.MeshLambertMaterial({ color: 0x26282c }), metal = new THREE.MeshLambertMaterial({ color: 0xa8aeb4 }),
-    glass = new THREE.MeshLambertMaterial({ color: 0x8ab8d0, transparent: true, opacity: .4, side: THREE.DoubleSide, depthWrite: false });
-  const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o; };
-  // the hull: its outline from above (pointed bow at -z), pushed down into a deep V
-  const sh = new THREE.Shape(); sh.moveTo(-1.0, 2.6); sh.lineTo(1.0, 2.6); sh.lineTo(1.05, .6); sh.quadraticCurveTo(1.0, -1.6, 0, -3.0); sh.quadraticCurveTo(-1.0, -1.6, -1.05, .6); sh.closePath();
-  const hullG = new THREE.ExtrudeGeometry(sh, { depth: .75, bevelEnabled: true, bevelThickness: .12, bevelSize: .1, bevelSegments: 2, curveSegments: 10 });
-  hullG.rotateX(Math.PI / 2); const pa = hullG.attributes.position;
-  for (let i = 0; i < pa.count; i++) { const y = pa.getY(i), x = pa.getX(i); if (y < -.3) pa.setX(i, x * (1 - .55 * Math.min(1, (-y - .3) / .55))); }   // narrower at the keel: a V
-  hullG.computeVertexNormals(); add(hullG, white, 0, .8, 0);
-  const stripe = new THREE.ExtrudeGeometry(sh, { depth: .12, bevelEnabled: false, curveSegments: 10 }); stripe.rotateX(Math.PI / 2); stripe.scale(1.012, 1, 1.004); add(stripe, teal, 0, .62, 0);
-  const deckS = new THREE.Shape(); deckS.moveTo(-.88, 2.45); deckS.lineTo(.88, 2.45); deckS.lineTo(.92, .6); deckS.quadraticCurveTo(.86, -1.4, 0, -2.6); deckS.quadraticCurveTo(-.86, -1.4, -.92, .6); deckS.closePath();
-  const deck = new THREE.Mesh(new THREE.ShapeGeometry(deckS, 10), new THREE.MeshLambertMaterial({ color: 0xe8dcc0, side: THREE.DoubleSide })); deck.rotation.x = Math.PI / 2; deck.position.y = .82; g.add(deck);
-  for (const [x, , z] of BT_SEATS) { add(new THREE.BoxGeometry(.6, .16, .55), cream, x, .5 + .3, z); add(new THREE.BoxGeometry(.6, .5, .12), cream, x, 1.08, z + .3, -.15); }   // seats with backs
-  add(new THREE.BoxGeometry(1.7, .5, .5), white, 0, 1.0, -1.2);                                                // the dash
-  const ws = add(new THREE.PlaneGeometry(1.8, .45), glass, 0, 1.42, -1.38, -.5); ws.renderOrder = 3;            // the windshield
-  add(new THREE.BoxGeometry(1.84, .05, .05), dark, 0, 1.64, -1.5, -.5);
-  const col = add(new THREE.CylinderGeometry(.025, .025, .3, 8), dark, BT_WHEEL.x, .92, -1.08, -.9);
-  const wheel = new THREE.Group(); wheel.position.copy(BT_WHEEL); wheel.rotation.x = -.9; g.add(wheel);
-  wheel.add(new THREE.Mesh(new THREE.TorusGeometry(.18, .018, 8, 22), dark)); wheel.add(new THREE.Mesh(new THREE.BoxGeometry(.34, .025, .02), dark));
-  add(new THREE.BoxGeometry(.5, .5, .4), dark, 0, .95, 2.75); add(new THREE.BoxGeometry(.18, .7, .18), dark, 0, .45, 2.85);   // the outboard motor
-  add(new THREE.BoxGeometry(.36, .2, .3), purple, 0, 1.25, 2.75);
-  add(new THREE.CylinderGeometry(.04, .05, .7, 8), metal, BT_TOW.x, 1.12, BT_TOW.z); add(new THREE.TorusGeometry(.07, .02, 6, 12), metal, BT_TOW.x, BT_TOW.y, BT_TOW.z, Math.PI / 2);   // the tow pylon
-  add(new THREE.BoxGeometry(.06, .5, .06), metal, .95, 1.15, -2.2); add(new THREE.BoxGeometry(.06, .5, .06), metal, -.95, 1.15, -2.2);   // bow rails
+function boatModel() { return vkCopy("boat", boatBuild); }
+function boatBuild() {                                              // a 5.6 m bowrider: a lofted deep-V hull with a rising bow, an open cockpit, two consoles and a walk-through windshield, an outboard
+  const g = new THREE.Group(), white = vkMat(0xf4f4f0, "paint", true), teal = vkMat(0x14909e, "paint"), purple = vkMat(0x4b2f98), cream = vkMat(0xe6dcc4, "seat", true), liner = vkMat(0xd8d6ce, "plastic", true),
+    dark = vkMat(0x26282c, "plastic"), rubber = vkMat(0x18191b, "rubber"), chrome = vkMat(0xd0d4d8, "chrome"), lampG = new THREE.MeshBasicMaterial({ color: 0x40ff60 }), lampR = new THREE.MeshBasicMaterial({ color: 0xff3a3a }),
+    glass = new THREE.MeshPhongMaterial({ color: 0x8ab8d0, transparent: true, opacity: .4, side: THREE.DoubleSide, depthWrite: false, shininess: 90, specular: 0x999999 });
+  const add = (geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, par = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); par.add(o); return o; };
+  const Z0 = -3.0, Z1 = 2.6, tz = z => (z - Z0) / (Z1 - Z0), hw = t => 1.06 * (1 - Math.pow(1 - Math.min(1, t / .62), 2.2)) * (1 - .04 * Math.max(0, (t - .8) / .2) ** 2) + .001;
+  const kbf = t => Math.max(0, (.42 - t) / .42), yGf = t => .98 + .24 * kbf(t) ** 2, out = [], lin = [];
+  for (let i = 0; i <= 40; i++) { const t = i / 40, z = Z0 + (Z1 - Z0) * t, w = hw(t), kb = kbf(t), yK = .02 + 1.0 * kb * kb, yC = .3 + .62 * kb * kb, yG = yGf(t), wi = Math.max(0, w - .13);
+    const yF = Math.min(yG - .03, .45 + Math.max(0, (.3 - t) / .2) * (yG - .45));
+    out.push({ z, half: [[wi, yG], [w - .06, yG + .015], [w - .012, yG - .005], [w, yG - .06], [w * 1.004, (yG + yC) / 2], [w * .985, yC + .04], [w * .965, yC], [w * .965, yC], [w * .5, yK + (yC - yK) * .42], [0, yK]] });
+    lin.push({ z, half: [[wi, yG], [wi, yG - .03], [wi * .99, yF + .06], [wi * .9, yF], [0, yF]] }); }
+  add(vkLoft(out, false, true), white); add(vkLoft(lin, false, false), liner);
+  for (const s of [-1, 1]) { const rub = [], str = []; for (let i = 1; i <= 39; i++) { const t = i / 40, z = Z0 + (Z1 - Z0) * t, w = hw(t), kb = kbf(t), yC = .3 + .62 * kb * kb, yG = yGf(t);
+      rub.push([s * (w + .02), yG - .035, z]); str.push([s * (w * 1.004 + .012), yC + (yG - yC) * .42, z]); }
+    add(vkTube(rub, .035, 6, 80), dark); add(vkTube(str, .022, 5, 80), teal); }                              // the rub rail, the stripe
+  const seatAt = (x, z, w) => { add(vkRBox(w * .78, .3, .42, .05), white, x, .6, z); add(vkRBox(w, .14, .55, .06), cream, x, .8, z); add(vkRBox(w, .5, .13, .06), cream, x, 1.08, z + .3, -.15); };
+  seatAt(.45, -.5, .6); seatAt(-.45, -.5, .6);                                                               // the two front seats
+  add(vkRBox(1.36, .32, .5, .05), white, 0, .6, .87); add(vkRBox(1.72, .14, .56, .06), cream, 0, .8, .85); add(vkRBox(1.72, .5, .14, .06), cream, 0, 1.08, 1.17, -.12);   // the back bench
+  for (const s of [-1, 1]) add(vkRBox(.28, .12, .8, .05), cream, s * .34, .8, -1.95, 0, s * .3, 0);         // bow seats
+  for (const s of [-1, 1]) { add(vkRBox(.72, .52, .62, .09), white, s * .46, .72, -1.15); add(vkRBox(.66, .05, .46, .02), dark, s * .46, .99, -1.2, -.2); }   // the consoles, their dash tops
+  for (const s of [-1, 1]) { const w = add(vkBent(.8, .34, -.1), glass, s * .47, 1.18, -1.38, -.55); w.renderOrder = 3;
+    add(vkTube([[s * .08, 1.33, -1.44], [s * .45, 1.34, -1.48], [s * .86, 1.3, -1.36]], .012, 5), chrome); }  // the windshield
+  for (const x of [.33, .55]) add(new THREE.CylinderGeometry(.035, .035, .01, 16).rotateX(-.2 + Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xcfe8ff }), x, 1.02, -1.23).userData.keep = true;   // gauges
+  add(vkTube([[.82, .98, -1.02], [.84, 1.08, -.98], [.84, 1.13, -.96]], .01, 5), chrome); add(new THREE.SphereGeometry(.025, 10, 8), dark, .84, 1.14, -.96);   // the throttle lever
+  add(new THREE.CylinderGeometry(.025, .025, .3, 8), dark, BT_WHEEL.x, .92, -1.08, -.9);                     // the steering column
+  { const rail = [], post = []; for (const z of [-1.65, -2.1, -2.5, -2.8]) { const t = tz(z); rail.push([hw(t) * .86, yGf(t) + .26, z]); post.push([hw(t) * .86, yGf(t), z]); }
+    add(vkTube([...rail.map(p => [-p[0], p[1], p[2]]), [0, yGf(.02) + .24, -2.93], ...rail.slice().reverse()], .017, 6, 70), chrome);
+    for (const p of post) for (const s of [-1, 1]) add(vkRod([s * p[0], p[1], p[2]], [s * p[0], p[1] + .26, p[2]], .012, 5), chrome); }   // bow rails
+  for (const [x, z] of [[.8, -1.7], [-.8, -1.7], [.85, 2.3], [-.85, 2.3]]) add(vkRBox(.05, .03, .16, .01), chrome, x, yGf(tz(z)) + .02, z);   // cleats
+  add(new THREE.SphereGeometry(.03, 10, 8), lampR, -.12, yGf(.02) + .04, -2.86).userData.keep = true; add(new THREE.SphereGeometry(.03, 10, 8), lampG, .12, yGf(.02) + .04, -2.86).userData.keep = true;   // bow lights
+  for (const s of [-1, 1]) add(vkRBox(.6, .05, .42, .02), cream, s * .62, .42, 2.8);                         // swim platforms
+  add(vkRBox(.26, .32, .16, .03), dark, 0, .95, 2.68);                                                       // the motor: bracket,
+  add(vkRBox(.42, .44, .6, .15), dark, 0, 1.22, 2.95); add(vkRBox(.4, .08, .52, .04), purple, 0, 1.44, 2.96); // cowling and its purple cap,
+  add(vkRBox(.2, .6, .28, .06), dark, 0, .85, 2.98); add(vkRBox(.36, .02, .42, .01), dark, 0, .5, 3.0);     // the midsection, the cavitation plate,
+  add(vkRBox(.12, .4, .34, .05), dark, 0, .33, 3.0); add(vkSide([[2.95, .16], [3.12, .16], [3.05, .02]], .03, .005), dark);   // the lower unit and skeg,
+  for (let i = 0; i < 3; i++) add(vkRBox(.02, .18, .07, .01), chrome, 0, .3, 3.2, 0, 0, i / 3 * Math.PI * 2).position.set(Math.sin(i / 3 * Math.PI * 2) * .08, .3 + Math.cos(i / 3 * Math.PI * 2) * .08, 3.2);   // the prop
+  add(new THREE.CylinderGeometry(.035, .035, BT_TOW.y - .5, 10), chrome, BT_TOW.x, (BT_TOW.y + .5) / 2, BT_TOW.z); add(new THREE.TorusGeometry(.07, .02, 8, 16), chrome, BT_TOW.x, BT_TOW.y, BT_TOW.z, Math.PI / 2);   // the tow pylon
+  vkBake(g);
+  const wheel = new THREE.Group(); wheel.name = "wheel"; wheel.position.copy(BT_WHEEL); wheel.rotation.x = -.9; g.add(wheel);
+  add(new THREE.TorusGeometry(.18, .018, 10, 32), rubber, 0, 0, 0, 0, 0, 0, wheel);
+  for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 + Math.PI / 2; add(vkRod([0, 0, 0], [Math.cos(a) * .17, Math.sin(a) * .17, 0], .011), chrome, 0, 0, 0, 0, 0, 0, wheel); }
+  add(new THREE.CylinderGeometry(.04, .04, .04, 16).rotateX(Math.PI / 2), dark, 0, 0, 0, 0, 0, 0, wheel); vkBake(wheel);
   g.userData = { wheel, mats: [white, teal] };
-  g.traverse(m => { if (m.isMesh) m.castShadow = true; });
   return g;
 }
 function btGlow(o, on) { if (o) for (const m of o.userData.mats) m.emissive.setHex(on ? 0x5a4410 : 0x000000); }
@@ -6325,9 +6521,10 @@ function btTick(dt) {                                            // (in geoTick)
     S.rope.visible = !!(Bo && Bo.obj); if (S.rope.visible) { const T = Bo.obj.localToWorld(BT_TOW.clone()), p = S.rope.geometry.attributes.position; p.setXYZ(0, h.x, h.y - .55, h.z); p.setXYZ(1, T.x, T.y, T.z); p.needsUpdate = true; } }
 }
 function btRopeLine() { const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3)); const ln = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xf0e0a0 })); ln.frustumCulled = false; scene.add(ln); return ln; }
-function btSkiModel() {
-  const g = new THREE.Group(), m = new THREE.MeshLambertMaterial({ color: 0xffb030 });
-  for (const s of [-1, 1]) { const k = new THREE.Mesh(new THREE.BoxGeometry(.13, .03, 1.5), m); k.position.set(s * .14, 0, -.1); g.add(k); const tip = new THREE.Mesh(new THREE.BoxGeometry(.13, .03, .2), m); tip.position.set(s * .14, .05, -.9); tip.rotation.x = .5; g.add(tip); }
+function btSkiModel() {                                          // (3.52) two water skis: a curled-up tip, a rubber binding on each
+  const g = new THREE.Group(), m = vkMat(0xffb030, "paint"), b = vkMat(0x26282c, "rubber");
+  for (const s of [-1, 1]) { g.add(new THREE.Mesh(vkSide([[.62, 0], [-.6, 0], [-.76, .05], [-.86, .14], [-.84, .17], [-.72, .08], [-.6, .03], [.62, .03]], .15, .012), m)); g.children[g.children.length - 1].position.x = s * .14;
+    const k = new THREE.Mesh(vkRBox(.11, .09, .22, .03), b); k.position.set(s * .14, .07, -.05); g.add(k); }
   return g;
 }
 function btEngine(on, k, thr, vol = 1) {                          // a deeper motor than the jet ski: a low burble that rises with speed, and the hull slapping the water
