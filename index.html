@@ -306,7 +306,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.49";              // Just Trees
+const VERSION = "3.50";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -6305,7 +6305,7 @@ function btTick(dt) {                                            // (in geoTick)
   const V = BT.me;
   if (V && V.obj) {
     if (!btOn() || Math.hypot(V.x - P.x, V.z - P.z) > 900) { scene.remove(V.obj); V.obj = null; }
-    else if (!BT.ride) { const auto = BT.ski && BT.ski.own === "me"; V.auto = auto; btMove(V, dt, auto ? 13 : 0, auto ? btAutoSteer(V) : 0); if (auto) btEngine(true, Math.min(1, V.sp / 20), .6, .45); else if (BT.snd && !BT.ride) btEngine(false); }
+    else if (!BT.ride) { const auto = BT.ski && BT.ski.own === "me", go = auto && !BT.ski.wait; V.auto = auto; btMove(V, dt, go ? 13 : 0, go ? btAutoSteer(V) : 0); if (auto) btEngine(true, Math.min(1, V.sp / 20), .6, .45); else if (BT.snd && !BT.ride) btEngine(false); }
     if (V.obj) btWake("me", V, V.sp, dt);
   }
   for (const L of mpOpen()) { let B = BT.others.get(L.id); const a = L.bt, ok = Array.isArray(a) && a.length === 8 && L.R && L.R.alive;
@@ -6387,14 +6387,14 @@ function btSkiStart(own) {
   const B = own === "me" ? BT.me : BT.others.get(own); if (!B || !B.obj) return;
   btOffBoat(); btCommonOn();
   const fx = -Math.sin(B.yaw), fz = -Math.cos(B.yaw), T = B.obj.localToWorld(BT_TOW.clone());
-  BT.ski = { own, x: T.x - fx * (BT_ROPE - 2), z: T.z - fz * (BT_ROPE - 2), lat: 0, hy: water, vy: 0, air: false, crouchT: 9, stand: vr.headLocalY || 1.6, hl0: vr.headLocalY || 1.6, slowT: 0, said: false, surf0: water };
+  BT.ski = { own, x: T.x - fx * (BT_ROPE - 2), z: T.z - fz * (BT_ROPE - 2), lat: 0, hy: water, vy: 0, air: false, crouchT: 9, stand: vr.headLocalY || 1.6, hl0: vr.headLocalY || 1.6, slowT: 0, said: false, surf0: water, wait: true, waitT: 0, yaw0: B.yaw };   // (3.50: you float there until you squeeze a grip; the boat waits too)
   let d = B.yaw - P.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; BT.ski.turn0 = d;
   P.x = BT.ski.x; P.z = BT.ski.z; P.y = water;
   if (!BT.skis) { BT.skis = btSkiModel(); scene.add(BT.skis); }
   if (!BT.rope) BT.rope = btRopeLine();
   if (!BT.handle) { BT.handle = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .36, 8), new THREE.MeshLambertMaterial({ color: 0x2a2a2a })); BT.handle.rotation.z = Math.PI / 2; scene.add(BT.handle); }
   BT.skis.visible = BT.rope.visible = BT.handle.visible = true;
-  vrBanner(own === "me" ? "Hold the handle (a grip). Look where you want to go. Crouch, then stand up fast at the wake to jump." : "Hold the handle (a grip). Look where you want to go. Crouch, then stand up fast at the wake to jump.", 5, 1);
+  vrBanner("Squeeze a grip to grab the handle and go", 4, 1);
 }
 function btSkiEnd(fell) {
   if (!BT.ski) return; BT.ski = null; if (BT.skis) BT.skis.visible = false; if (BT.rope) BT.rope.visible = false; if (BT.handle) BT.handle.visible = false;
@@ -6407,7 +6407,9 @@ function btOffBoat(x, z) {                                        // off the boa
 }
 function btHandsTick(I, main) {                                   // on the boat: the wheel (driving), and hopping off; skiing: the handle
   if (BT.ski) { const S = BT.ski, L = I.hands.left, R = I.hands.right, held = (L && L.grip > .5) || (R && R.grip > .5);
-    if (!held && (S.heldT = (S.heldT || 0) + 1 / 60) > .25) btSkiEnd(true); else if (held) S.heldT = 0; return; }
+    if (S.wait) { if (held) { S.wait = false; S.heldT = 0; buzz("L", .5, 60); buzz("R", .5, 60); vrBanner("Hit it! Look where you want to go. Crouch, then stand up fast at the wake to jump.", 4, 1); }
+      else if ((S.waitT += 1 / 60) > 12) { btSkiEnd(); vrBanner("You let the rope go", 2, 0); } return; }   // (3.50: no wipeout before you've even grabbed it)
+    if (!held && (S.heldT = (S.heldT || 0) + 1 / 60) > .35) btSkiEnd(true); else if (held) S.heldT = 0; return; }
   if (BT.ride) { const Rd = BT.ride, U = Rd.V.obj.userData;
     for (const [s, hn] of [["L", "left"], ["R", "right"]]) { const h = I.hands[hn], gp = btWheelGrip(s);
       if (!Rd.grab[s] && h && gp && h.grip > .6 && h.pos.distanceTo(gp) < .3) { Rd.grab[s] = true; buzz(s, .3, 30); }
@@ -6441,6 +6443,14 @@ function btSkiRide(dt, I) {                                       // water skiin
   const S = BT.ski, B = S.own === "me" ? BT.me : btOtherPose(S.own);
   if (!B || !B.obj) { btSkiEnd(true); return; }
   const sp = B.sp || 0, bf = [-Math.sin(B.yaw), -Math.cos(B.yaw)], br = [Math.cos(B.yaw), -Math.sin(B.yaw)], T = B.obj.localToWorld(BT_TOW.clone());
+  let dYaw = B.yaw - (S.yaw0 === undefined ? B.yaw : S.yaw0); while (dYaw > Math.PI) dYaw -= 2 * Math.PI; while (dYaw < -Math.PI) dYaw += 2 * Math.PI; S.yaw0 = B.yaw;   // (3.50: you turn with the boat, so looking straight ahead means straight behind it)
+  if (S.wait) {                                                   // not holding on yet: floating on your skis behind the boat
+    S.x = T.x - bf[0] * (BT_ROPE - 2); S.z = T.z - bf[1] * (BT_ROPE - 2); S.lat = 0; S.slowT = 0; S.hy = water + jetSwell(S.x, S.z, performance.now() / 1000) * .4; S.surf0 = S.hy; S.hl0 = S.stand = vr.headLocalY || 1.6;
+    P.x = S.x; P.z = S.z; P.y = S.hy + .03; P.vy = 0; P.onGround = true; P.crouch = false; vr.pendTurn = dYaw + (S.turn0 || 0); S.turn0 = 0;
+    BT.skis.position.set(S.x, S.hy + .02, S.z); BT.skis.rotation.set(0, B.yaw, 0);
+    const hp = new THREE.Vector3(P.x, P.y + 1.0, P.z).addScaledVector(_v1.set(bf[0], 0, bf[1]), .45); BT.handle.position.copy(hp); BT.handle.rotation.set(0, B.yaw, Math.PI / 2);
+    const p = BT.rope.geometry.attributes.position; p.setXYZ(0, hp.x, hp.y, hp.z); p.setXYZ(1, T.x, T.y, T.z); p.needsUpdate = true; return;
+  }
   if (sp < 4) { if ((S.slowT += dt) > 1.6) { btSkiEnd("slow"); return; } } else S.slowT = 0;
   // steering: the way your head faces, against the boat's heading
   const hq = I ? I.headQ : null; let a = 0;
@@ -6468,7 +6478,7 @@ function btSkiRide(dt, I) {                                       // water skiin
       if (hit > 3 && !S.said) { S.said = true; vrBanner("Nice jump!", 1.5, 2); } }
   }
   if (!S.air && Math.abs(S.lat) > 4 && (S.sprT = (S.sprT || 0) - dt) <= 0) { S.sprT = .12; geoPop(new THREE.Vector3(S.x - bf[0] * .8, water, S.z - bf[1] * .8), 0xd8f0ff, 3, "splash"); }   // spray as you carve
-  P.x = S.x; P.z = S.z; P.y = S.hy + .03; P.vy = 0; P.onGround = true; P.crouch = false; vr.pendTurn = S.turn0 || 0; S.turn0 = 0;
+  P.x = S.x; P.z = S.z; P.y = S.hy + .03; P.vy = 0; P.onGround = true; P.crouch = false; vr.pendTurn = dYaw + (S.turn0 || 0); S.turn0 = 0;
   // the skis under you, the handle in your hands, the rope to the boat
   BT.skis.position.set(S.x, S.hy + .02, S.z); BT.skis.rotation.set(0, B.yaw + Math.atan2(-S.lat, Math.max(4, sp)) * .8, -S.lat * .02);
   const L = I && I.hands.left, R = I && I.hands.right, hp = L && R ? L.pos.clone().add(R.pos).multiplyScalar(.5) : new THREE.Vector3(P.x, P.y + 1.1, P.z);

@@ -38,8 +38,10 @@ async def main():
           o.wake = D.BT.wakes.get('me').pts.length > 10 && D.BT.wakes.get('me').m.visible;
           o.wakeH = +D.btWakeH(V, V.sp, V.x + Math.sin(V.yaw) * 20 + Math.cos(V.yaw) * (0.9 + 17.4 * .36), V.z + Math.cos(V.yaw) * 20 - Math.sin(V.yaw) * (0.9 + 17.4 * .36)).toFixed(2);
           // ski behind your own boat: it drives itself
-          R.trig = 0; L.grip = R.grip = 0; D.btOffBoat(V.x + 6, V.z); D.btSkiStart('me'); o.ski = !!D.BT.ski; R.grip = 1;
+          R.trig = 0; L.grip = R.grip = 0; D.btOffBoat(V.x + 6, V.z); D.btSkiStart('me'); o.ski = !!D.BT.ski;
           const S = D.BT.ski, step = n => { for (let i = 0; i < n; i++) { D.btHandsTick(I, R); D.btTick(1 / 30); D.btRide(1 / 30); L.pos.set(P.x - .2, P.y + 1.1, P.z); R.pos.set(P.x + .2, P.y + 1.1, P.z); } };
+          const sp0 = V.sp; step(60); o.waits = [!!D.BT.ski, S.wait, V.sp <= sp0 + .01];   /* (3.50: two seconds without grabbing: still there, waiting, the boat waits too) */
+          R.grip = 1; step(1); o.waits.push(!S.wait);
           D.vr.headLocalY = 1.6; hq.setFromEuler(new T.Euler(0, V.yaw, 0)); step(150);
           const rope = () => { const Tw = V.obj.localToWorld(new T.Vector3(0, 1.45, 1.55)); return +Math.hypot(S.x - Tw.x, S.z - Tw.z).toFixed(1); };
           o.towed = [+V.sp.toFixed(1), rope(), V.auto];
@@ -50,14 +52,14 @@ async def main():
           let air = false; for (let i = 0; i < 10; i++) { D.vr.headLocalY = 1.6 - .04 * i; step(1); } for (let i = 0; i < 6; i++) { D.vr.headLocalY = 1.25 + .07 * i; step(1); if (S.air) air = true; }
           let landed = false; for (let i = 0; i < 90; i++) { step(1); if (S.air) air = true; else if (air) landed = true; } o.jump = [air, landed, !!D.BT.ski];
           // let go: in the water
-          R.grip = 0; step(20); o.letGo = !D.BT.ski;
+          R.grip = 0; step(30); o.letGo = !D.BT.ski;
           D.btClear(); o.cleared = !D.BT.me && !D.BT.ride;
           return o; }""")
         print(json.dumps(r))
         ok = r["prizes"] == ["jetski", "dirtbike", "bblock", "snowmobile", "buggy", "fglass", "boat", "refill", "pistol6", "hunt6", "refill", "refill"] \
              and r["gear"] == [True, False, True, True, True] and r["tier6"][0] == 7 and r["caches"] >= 150 and r["more"] >= 170 and r["boatItem"][0] and r["boatItem"][1] and r["boatItem"][3] == 24 \
              and r.get("spot") and r["out"] and r["placed"] and r["driving"] and r["engine"] and r["drove"][0] > 40 and r["drove"][1] > 12 and r["drove"][2] < 2.5 and r["wake"] and r["wakeH"] > .1 \
-             and r["ski"] and r["towed"][0] > 9 and 14 < r["towed"][1] <= 16.1 and r["towed"][2] and r["carve"][0] > 2 and r["carve"][1] < -2 and r["jump"][0] and r["jump"][1] and r["letGo"] and r["cleared"]
+             and r["ski"] and r["waits"] == [True, True, True, True] and r["towed"][0] > 9 and 14 < r["towed"][1] <= 16.1 and r["towed"][2] and r["carve"][0] > 2 and r["carve"][1] < -2 and r["jump"][0] and r["jump"][1] and r["letGo"] and r["cleared"]
         print("PASS" if ok and not errs else "FAIL", errs[:5]); print("errors: none" if not errs else "errors: " + str(errs[:5])); await b.close()
         if not ok or errs: sys.exit(1)
 asyncio.run(main())
