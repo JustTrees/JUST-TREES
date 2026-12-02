@@ -306,7 +306,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.54";              // Just Trees
+const VERSION = "3.55";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -4797,7 +4797,7 @@ function geoSave() {
   if (!GEO.on || !GLOBE || GEO.lab || GEO.full || set.comp) return;   // (Competitive: a fresh start each game, nothing saved) (the labs and Full level never save over your character)
   try { localStorage.setItem(geoCharKey, JSON.stringify({ n: GEO.found.size, score: +hunt.score.toFixed(1), kills: hunt.kills })); } catch (_) {}
 }
-function geoRestart() { try { localStorage.setItem(geoCharKey, JSON.stringify({ n: 0, score: 0, kills: 0 })); localStorage.removeItem(geoKey); } catch (_) {} }   // start over at level 0
+function geoRestart() { try { localStorage.setItem(geoCharKey, JSON.stringify({ n: 0, score: 0, kills: 0 })); localStorage.removeItem(geoKey); localStorage.removeItem("jt-wreck2"); } catch (_) {} WRK.loaded = false; }   // start over at level 0
 const GEO_ASK = { k: "", t: 0 };                                // the restart buttons ask for a second tap
 function geoAsk(k, go) { const now = performance.now(); if (GEO_ASK.k === k && now - GEO_ASK.t < 4000) { GEO_ASK.k = ""; go(); return; } GEO_ASK.k = k; GEO_ASK.t = now; }
 const geoAsking = k => GEO_ASK.k === k && performance.now() - GEO_ASK.t < 4000;
@@ -4934,7 +4934,7 @@ function geoTick(dt) {
           if (geoCacheClear(x, z)) { c.p = glToSphere(x, z, [0, 0, 0]); const ll = glLatLon(c.p); c.lat = ll[0]; c.lon = ll[1]; out[0] = x; out[1] = z; break; } } }
       o.position.set(out[0], groundAt(out[0], out[1]), out[1]); c.x = out[0]; c.z = out[1];
     }
-    jetsTick(dt); lvTick(dt); btTick(dt); geoDinoIsleTick(); wrkTick(dt, vr.I, vr.I && (set.hand === "right" ? vr.I.hands.right : vr.I.hands.left)); wrkKeepTick();
+    jetsTick(dt); lvTick(dt); btTick(dt); geoDinoIsleTick(); wrkTick(dt, vr.I, vr.I && (set.hand === "right" ? vr.I.hands.right : vr.I.hands.left));
     GEO.reAt = false;
   }
   for (const [id, o] of GEO.objs) {
@@ -5008,8 +5008,9 @@ function geoMapDraw(cv) {
   const toMap = p => { const t = [p[0] - glDot(p, G.p) * G.p[0], p[1] - glDot(p, G.p) * G.p[1], p[2] - glDot(p, G.p) * G.p[2]], a = glArc(p, G.p), l = Math.hypot(t[0], t[1], t[2]) || 1, r = a * G.R; return [W / 2 + glDot(t, G.ax) / l * r / span * W, W / 2 + glDot(t, G.az) / l * r / span * W, a]; };
   if (jetOn()) for (const J of JET.list) { if (J.dead) continue; const [mx, my, a] = toMap(J.p); if (a > Math.PI * .8 || mx < 0 || my < 0 || mx > W || my > W) continue;   // the jet skis
     g.fillStyle = "#3ad0ff"; g.strokeStyle = "#002030"; g.lineWidth = 2; g.beginPath(); g.moveTo(mx, my - 7); g.lineTo(mx + 5, my + 6); g.lineTo(mx - 5, my + 6); g.closePath(); g.fill(); g.stroke(); }
-  if (wrkOn() && WRK.p) { const [mx, my, a] = toMap(WRK.p); if (a < Math.PI * .8) { const x = Math.max(8, Math.min(W - 8, mx)), y = Math.max(8, Math.min(W - 8, my)), s = W / 34;   // (3.54) the shipwreck: a dive flag
-      g.fillStyle = "#d81e1e"; g.fillRect(x - s, y - s * .7, s * 2, s * 1.4); g.strokeStyle = "#fff"; g.lineWidth = s * .35; g.beginPath(); g.moveTo(x - s, y - s * .7); g.lineTo(x + s, y + s * .7); g.stroke(); g.lineWidth = 2; g.strokeStyle = "#000"; g.strokeRect(x - s, y - s * .7, s * 2, s * 1.4); } }
+  if (wrkOn() && WRK.sites) for (const S of WRK.sites) { const [mx, my, a] = toMap(S.p), tg = S === WRK.target, op = WRK.opened.has(S.id); if (a > Math.PI * .8 || (!tg && (mx < 0 || my < 0 || mx > W || my > W))) continue;   // (3.55) the shipwrecks: dive flags
+      const x = Math.max(8, Math.min(W - 8, mx)), y = Math.max(8, Math.min(W - 8, my)), s = W / (tg ? 30 : 60);
+      g.fillStyle = op ? "#777" : "#d81e1e"; g.fillRect(x - s, y - s * .7, s * 2, s * 1.4); g.strokeStyle = "#fff"; g.lineWidth = s * .35; g.beginPath(); g.moveTo(x - s, y - s * .7); g.lineTo(x + s, y + s * .7); g.stroke(); g.lineWidth = tg ? 2 : 1; g.strokeStyle = "#000"; g.strokeRect(x - s, y - s * .7, s * 2, s * 1.4); }
   for (const c of geoMapCaches()) { const [mx, my, a] = toMap(c.p); if (a > Math.PI * .8 || mx < 0 || my < 0 || mx > W || my > W) continue; g.fillStyle = c === GEO.target ? "#ffd65a" : "rgba(255,214,90,.6)"; g.beginPath(); g.arc(mx, my, c === GEO.target ? 7 : 4, 0, 6.283); g.fill(); }
   if (COMP.on && COMP.planet && COMP.beam) { const [mx, my] = toMap(COMP.beam.p), rr = (COMP.bR || 0) / span * W;   // Competitive: the beam and the zone round it
     if (rr < W * 40) { g.strokeStyle = "rgba(255,60,40,.85)"; g.lineWidth = 3; g.beginPath(); g.arc(mx, my, rr, 0, 6.283); g.stroke(); }
@@ -5075,6 +5076,7 @@ const GI_LIST = [
   ["snowmobile", "Snowmobile", "Take it out and climb on: fast on snow and ice, slow anywhere else", 1],
   ["buggy", "Dune buggy", "Take it out on dry land and climb on: steady, quick on sand", 1],
   ["boat", "Boat", "Wade into the sea and take it out: drive it, take friends aboard, and pull a water skier behind it", 1],   // (3.48: the level-60 prize)
+  ["speargun", "Spear gun", "Yours on your first dive: under water it's in your hand. Two spears stop a shark; spear a fish to catch it", 1],   // (3.55)
   ["diveship", "Dive ship", "Wade into the sea and take it out: drive out to the shipwreck's buoy, point at the dive ladder to scuba dive, and find the treasure", 1],   // (3.54: the level-72 prize)
   ["torch", "Torch", "Light it and carry it in your other hand: a warm glow round you, for nights, caves and the dinosaur island", 1],   // (3.46: everyone has one)
   
@@ -5641,6 +5643,7 @@ function geoPackTick(I, main, off, dt) {
     const k = L[sel]; if (!k) return;
     if (k === "jetski") { if (jetTakeOut()) { GEO.packOpen = false; m.visible = false; } return; }   // (it isn't held: it appears in the sea)
     if (LV_KINDS.includes(k)) { if (lvTakeOut(k)) { GEO.packOpen = false; m.visible = false; } return; }
+    if (k === "speargun") { vrBanner("Your spear gun is in your hand when you're scuba diving", 2.5, 1); return; }
     if (k === "boat" || k === "diveship") { if (btTakeOut(k === "diveship" ? "dive" : "boat")) { GEO.packOpen = false; m.visible = false; } return; }   // (3.48)   // (nor these: on the ground in front of you)
     if (k === "torch" || k === "headlamp") { const on = !GEO.worn.has(k); if (on) GEO.worn.add(k); else GEO.worn.delete(k); GEO.packOpen = false; m.visible = false; gunFoley(on && k === "torch" ? [[0, 900, .3, .1], [.05, 300, .4, .12]] : SFX.swap); if (on) vrBanner(k === "torch" ? "Torch lit: it's in your other hand" : "Headlamp on", 2, 1); return; }   // (3.46: lit / put away, like the glasses)
     if (k === "nvg" || k === "bblock" || k === "tglass" || k === "dglass" || k === "mvglass" || k === "hlglass" || k === "fglass") { if (GEO.worn.has(k)) GEO.worn.delete(k); else { for (const e of ["nvg", "bblock", "tglass", "dglass", "mvglass", "hlglass", "fglass"]) GEO.worn.delete(e); GEO.worn.add(k); }   /* (one pair of eyewear at a time) */ vrBanner(GI[k].name + (GEO.worn.has(k) ? " on" : " off"), 1.5, 1); geoPackDraw(sel); gunFoley(TOOL.click[GEO.worn.has(k) ? "on" : "off"]); return; }
@@ -6540,10 +6543,12 @@ function diveStart(own) {
   const K = btK(B), at = B.obj.localToWorld(K.ladder.clone().add(new THREE.Vector3(0, 0, 1.1)));
   P.x = at.x; P.z = at.z; P.y = water - (vr.headLocalY || 1.6) + .1; DIVE.v.set(0, 0, 0); DIVE.on = true; DIVE.own = own; DIVE.air = 1; DIVE.saidLow = false;
   geoPop(new THREE.Vector3(P.x, water, P.z), 0xd8f0ff, 30, "splash"); gunFoley([[0, 150, .4, .22], [.05, 600, .3, .12]]); buzz("L", .6, 120); buzz("R", .6, 120);
-  vrBanner("Scuba on. Left stick: swim where you look (run kicks harder). Your air and depth are on your left wrist. Back to the ladder to climb aboard.", 6, 1);
+  if (!WRK.spear) { wrkLoad(); WRK.spear = true; wrkSave(); GEO.items.add("speargun");
+    vrBanner("Your first dive: you got a spear gun! It's in your hand down there. Trigger shoots; two spears stop a shark. Left stick swims where you look; air and depth on your left wrist.", 8, 3); }
+  else vrBanner("Scuba on. Left stick: swim where you look (run kicks harder). Your air and depth are on your left wrist. Back to the ladder to climb aboard.", 6, 1);
 }
 function diveEnd() {
-  if (!DIVE.on) return; DIVE.on = false; DIVE.own = null; if (DIVE.hud) DIVE.hud.visible = false;
+  if (!DIVE.on) return; DIVE.on = false; DIVE.own = null; if (DIVE.hud) DIVE.hud.visible = false; spearClear(); fishClear();
   P.vy = 0; P.y = Math.max(P.y, groundAt(P.x, P.z));
 }
 function diveLadder() {                                            // the ladder of the ship you dived from, in the world, or null
@@ -6568,6 +6573,7 @@ function diveRide(dt, I) {
   if ((DIVE.bubT -= dt) <= 0 && depth > .5) { DIVE.bubT = 3 + Math.random() * 1.5; diveBubbles(I ? I.head : new THREE.Vector3(P.x, headY, P.z)); gunFoley([[0, 120, .18, .05], [.12, 90, .2, .04]]); }
   diveBubTick(dt);
   diveHud(I, depth, dt);
+  const mh = I && (set.hand === "right" ? I.hands.right : I.hands.left); spearTick(dt, I, mh, !DIVE.ladderAim && WRK.aim === null); fishTick(dt, I);   // (3.55)
   // back aboard: at the surface by the ladder
   const Ld = diveLadder(); let near = false;
   if (Ld) near = Math.hypot(Ld.p.x - P.x, Ld.p.z - P.z) < 2.6 && depth < 1.4;
@@ -6606,25 +6612,32 @@ function diveWater(under) {                                        // (from uwTi
   const Wm = typeof E !== "undefined" && E.water ? E.water.material : null; if (Wm) { const s = under && DIVE.on ? THREE.DoubleSide : THREE.FrontSide; if (Wm.side !== s) { Wm.side = s; Wm.needsUpdate = true; } }
   if (!under || !DIVE.on) return;
   const d = Math.max(0, water - (P.y + (vr.headLocalY || 1.6))), k = Math.min(1, d / 40);
-  scene.fog.color.setRGB(.04 * (1 - k), .2 * (1 - k) + .035 * k, .26 * (1 - k) + .09 * k); scene.fog.near = 1; scene.fog.far = Math.max(26, 60 - d * .8);
+  scene.fog.color.setRGB(.04 * (1 - k), .2 * (1 - k) + .035 * k, .26 * (1 - k) + .09 * k); scene.fog.near = -18; scene.fog.far = Math.max(26, 55 - d * .7);   // (blue even close up)
 }
 
-/* ---- (3.54) the shipwreck dives: once you have the dive ship, a wreck lies somewhere off the coast, 16-34 m down on flat sea bed and well away
-   from the shore, marked at the surface by an orange buoy flying the dive flag (and on your map). Dive it, find the treasure chest inside the hull,
-   pull the trigger at it: it opens, and the next wreck is out there somewhere, a little deeper each time. Saved on this device (how many you've found,
-   and where the current one lies, as a point on the planet). Built so more can hang off it later: WRK.list of kinds, rewards per wreck. ---- */
-const WRK = { n: 0, p: null, x: 0, z: 0, y: 0, obj: null, buoy: null, chest: null, open: false, job: null, saidT: 0, aim: false, loaded: false, tries: 0 };
+/* ---- (3.55) the shipwrecks, shared: the planet has its own set of wrecks, the same spots for everyone on it (worked out from the planet's seed,
+   like the caches: 16-40 m down, flat sea bed, no shore within 60 m, at least 1.2 km apart). Each wreck has a chest for every player: you open
+   your own (saved on this device as the wreck's number), so a team dives the same wreck and each comes up with their own treasure. Your next
+   wreck is the nearest one you haven't opened: its buoy blinks, it's the one on your map. Wrecks within 3 km show their buoys, within 1.2 km
+   the wreck itself, with sharks circling it and fish about. ---- */
+const WRK = { sites: null, job: null, opened: new Set(), spear: false, loaded: false, objs: new Map(), buoys: new Map(), target: null, saidT: 0, aim: null, keySeed: null };
 const wrkOn = () => GEO.on && !!GLOBE && geoHas("diveship") && !COMP.on;
-function wrkLoad() { if (WRK.loaded) return; WRK.loaded = true; try { const s = JSON.parse(localStorage.getItem("jt-wreck") || "null"); if (s) { WRK.n = s.n | 0; WRK.p = Array.isArray(s.p) && s.p.length === 3 ? s.p : null; WRK.open = false; } } catch (_) {} }
-function wrkSave() { try { localStorage.setItem("jt-wreck", JSON.stringify({ n: WRK.n, p: WRK.p })); } catch (_) {} }
-function* wrkSearch() {                                            // looking for a good spot, a few tries a frame: deep enough, flat, and well off the shore
-  const dmin = 16 + Math.min(12, WRK.n * 2), dmax = dmin + 18;
-  for (const relax of [0, 1]) for (const r of [250, 400, 600, 900, 1300, 1800, 2500, 3500, 5000]) for (let k = 0; k < 40; k++) {
-    if (k % 8 === 0) yield;
-    const a = Math.random() * Math.PI * 2, x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r, d = water - H(x, z), lo = relax ? 10 : dmin, hi = relax ? 60 : dmax;
-    if (d < lo || d > hi) continue; let mn = 1e9, mx = -1e9; for (const [ox, oz] of [[14, 0], [-14, 0], [0, 14], [0, -14], [10, 10], [-10, -10]]) { const h = H(x + ox, z + oz); mn = Math.min(mn, h); mx = Math.max(mx, h); }
-    if (mx - mn > 5) continue; let shore = false; for (let i = 0; i < 8 && !shore; i++) { const b = i / 8 * Math.PI * 2; if (H(x + Math.cos(b) * 60, z + Math.sin(b) * 60) > water - 6) shore = true; } if (shore) continue;
-    WRK.p = glToSphere(x, z, [0, 0, 0]); wrkSave(); return; }
+function wrkLoad() {
+  if (WRK.loaded && WRK.keySeed === seed) return; WRK.loaded = true; WRK.keySeed = seed; WRK.opened = new Set(); WRK.spear = false; WRK.sites = null; WRK.job = null;
+  try { const s = JSON.parse(localStorage.getItem("jt-wreck2") || "null"); if (s) { WRK.spear = !!s.spear; if (s.seed === seed && Array.isArray(s.opened)) WRK.opened = new Set(s.opened.filter(Number.isInteger)); } } catch (_) {}
+}
+function wrkSave() { try { localStorage.setItem("jt-wreck2", JSON.stringify({ seed, opened: [...WRK.opened], spear: WRK.spear })); } catch (_) {} }
+function* wrkSites() {                                             // the planet's wrecks: the same list for everyone (a few hundred tries a frame)
+  const G = GLOBE, R = G.R, rr = mulberry32(seed * 131 + 11), L = [], off = (p, u, v, a, m) => glNorm([p[0] + (u[0] * Math.cos(a) + v[0] * Math.sin(a)) * m / R, p[1] + (u[1] * Math.cos(a) + v[1] * Math.sin(a)) * m / R, p[2] + (u[2] * Math.cos(a) + v[2] * Math.sin(a)) * m / R]);
+  for (let t = 0; t < 60000 && L.length < 72; t++) {
+    if (t % 250 === 0) yield;
+    const p = glNorm([rr() * 2 - 1, rr() * 2 - 1, rr() * 2 - 1]), d = -G.landAt(p); if (d < 16 || d > 40 || Math.abs(p[1]) > .95) continue;
+    const u = glNorm(Math.abs(p[1]) < .9 ? [p[2], 0, -p[0]] : [1, 0, 0]), v = [p[1] * u[2] - p[2] * u[1], p[2] * u[0] - p[0] * u[2], p[0] * u[1] - p[1] * u[0]];
+    let mn = 1e9, mx = -1e9; for (let i = 0; i < 6; i++) { const h = G.landAt(off(p, u, v, i / 6 * Math.PI * 2, 14)); mn = Math.min(mn, h); mx = Math.max(mx, h); } if (mx - mn > 5) continue;
+    let shore = false; for (let i = 0; i < 8 && !shore; i++) if (G.landAt(off(p, u, v, i / 8 * Math.PI * 2, 60)) > -6) shore = true; if (shore) continue;
+    if (L.some(s => glArc(s.p, p) * R < 1200)) continue;
+    L.push({ id: L.length, p, d, rot: rr() * Math.PI * 2 }); }
+  WRK.sites = L;
 }
 function wrkBuoyModel() {                                          // an orange buoy with a pole, the dive flag and a little light on top
   const g = new THREE.Group(), o = vkMat(0xff6a1a, "paint"), w = vkMat(0xf2f2ee, "paint"), lamp = new THREE.MeshBasicMaterial({ color: 0xfff0a0 });
@@ -6638,28 +6651,26 @@ function wreckModel() {                                            // an old woo
   const g = new THREE.Group(), wood = vkMat(0x4a3a28, "plastic", true), dark = vkMat(0x2c241a, "plastic", true), moss = vkMat(0x3d4a2e, "plastic", true), iron = vkMat(0x2e3236, "metal"), sand = vkMat(0x9a8a62, "plastic"),
     weed = new THREE.MeshLambertMaterial({ color: 0x2f6a3a, side: THREE.DoubleSide }), coral = vkMat(0xd8704a, "plastic"), coral2 = vkMat(0x8a5ab0, "plastic");
   const add = (geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, par = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); par.add(o); return o; };
-  const hull = new THREE.Group(); hull.rotation.set(.05, 0, .32); hull.position.y = -.6; g.add(hull);   // listing over, half sunk in the sand
+  const hull = new THREE.Group(); hull.rotation.set(.05, 0, .32); hull.position.y = -.6; g.add(hull);
   const Z0 = -8, Z1 = 8, hw = t => 2.6 * Math.sin(Math.min(1, t * 1.15) * Math.PI * .5) * (1 - .25 * Math.max(0, (t - .75) / .25)) + .001, st = [], lo = [];
   for (let i = 0; i <= 30; i++) { const t = i / 30, z = Z0 + (Z1 - Z0) * t, w = hw(t), kb = Math.max(0, (.3 - t) / .3), yG = 3.2 + .9 * kb * kb + .6 * Math.max(0, (t - .8) / .2), yK = .2 + 1.4 * kb * kb, broken = t > .72 ? (t - .72) / .28 : 0;
-    const top = yG - broken * 2.2 * (1 + .4 * Math.sin(i * 2.3));   // the stern end torn away, the edge ragged
+    const top = yG - broken * 2.2 * (1 + .4 * Math.sin(i * 2.3));
     st.push({ z, half: [[w * .96, top], [w, top - .25], [w * 1.02, (top + 1.2) / 2], [w * .95, 1.2], [w * .95, 1.2], [w * .5, yK + .3], [0, yK]] });
     lo.push({ z, half: [[w * .95, 1.2], [w * .5, yK + .3], [0, yK]] }); }
-  const hg = vkLoft(st, false, false); add(hg, wood, 0, 0, 0, 0, 0, 0, hull); add(vkLoft(lo.map(s => ({ z: s.z, half: s.half.map(([x, y]) => [x * 1.01, y]) })), false, false), moss, 0, 0, 0, 0, 0, 0, hull);
-  for (let i = 0; i < 9; i++) { const z = 2.2 + i * .6, t = (z - Z0) / (Z1 - Z0), w = hw(t) * .97; add(vkTube([[-w, 2.9 - i * .15, z], [-w * .98, 1.3, z], [-w * .5, .5, z], [0, .3, z], [w * .5, .5, z], [w * .98, 1.3, z], [w, 2.9 - i * .15, z]], .07, 5, 30), dark, 0, 0, 0, 0, 0, 0, hull); }   // ribs where the planks have gone
-  add(vkRBox(4.2, .12, 9, .04), dark, 0, 2.6, -2.5, 0, 0, 0, hull);                                         // what's left of the deck
-  add(vkTube([[0, 2.6, -3.5], [.1, 6.5, -3.4], [.25, 9.0, -3.3]], .16, 8, 10), wood, 0, 0, 0, 0, 0, 0, hull);   // the foremast, snapped
-  add(vkTube([[0, 2.6, 1.0], [0, 4.2, 1.0]], .18, 8, 3), wood, 0, 0, 0, 0, 0, 0, hull);                     // the mainmast stump
-  add(vkTube([[4.5, .1, -1.0], [8.5, .25, 2.0], [12.5, .4, 4.6]], .17, 8, 10), wood);                      // the mainmast, lying on the sand
-  add(vkRod([6.2, .3, -2.5], [7.4, .5, 4.5], .1), wood);                                                    // a spar
-  for (const [x, z, a] of [[-1.6, -4.5, .2], [1.4, -1.0, -.1], [-1.2, 1.8, .5]]) { const c = add(new THREE.CylinderGeometry(.13, .17, 1.6, 12).rotateX(Math.PI / 2), iron, x, 2.85, z, 0, a, 0, hull); }   // cannons on the deck
-  for (const [x, z] of [[3.8, 5.5], [4.6, 6.2], [-3.2, 7.0], [5.4, 4.0]]) add(new THREE.CylinderGeometry(.32, .3, .8, 14).rotateZ(Math.PI / 2), dark, x, .3, z, 0, x * 1.3, 0);   // barrels spilled out
-  for (let i = 0; i < 14; i++) { const a = i * 2.4, r = 3 + (i % 5) * 1.6, x = Math.cos(a) * r * 1.3, z = Math.sin(a) * r * 2; add(vkRBox(.25, .08, 1.6 + (i % 3) * .5, .02), wood, x, .05, z, 0, a, .1); }   // planks on the bottom
+  add(vkLoft(st, false, false), wood, 0, 0, 0, 0, 0, 0, hull); add(vkLoft(lo.map(s => ({ z: s.z, half: s.half.map(([x, y]) => [x * 1.01, y]) })), false, false), moss, 0, 0, 0, 0, 0, 0, hull);
+  for (let i = 0; i < 9; i++) { const z = 2.2 + i * .6, t = (z - Z0) / (Z1 - Z0), w = hw(t) * .97; add(vkTube([[-w, 2.9 - i * .15, z], [-w * .98, 1.3, z], [-w * .5, .5, z], [0, .3, z], [w * .5, .5, z], [w * .98, 1.3, z], [w, 2.9 - i * .15, z]], .07, 5, 30), dark, 0, 0, 0, 0, 0, 0, hull); }
+  add(vkRBox(4.2, .12, 9, .04), dark, 0, 2.6, -2.5, 0, 0, 0, hull);
+  add(vkTube([[0, 2.6, -3.5], [.1, 6.5, -3.4], [.25, 9.0, -3.3]], .16, 8, 10), wood, 0, 0, 0, 0, 0, 0, hull);
+  add(vkTube([[0, 2.6, 1.0], [0, 4.2, 1.0]], .18, 8, 3), wood, 0, 0, 0, 0, 0, 0, hull);
+  add(vkTube([[4.5, .1, -1.0], [8.5, .25, 2.0], [12.5, .4, 4.6]], .17, 8, 10), wood);
+  add(vkRod([6.2, .3, -2.5], [7.4, .5, 4.5], .1), wood);
+  for (const [x, z, a] of [[-1.6, -4.5, .2], [1.4, -1.0, -.1], [-1.2, 1.8, .5]]) add(new THREE.CylinderGeometry(.13, .17, 1.6, 12).rotateX(Math.PI / 2), iron, x, 2.85, z, 0, a, 0, hull);
+  for (const [x, z] of [[3.8, 5.5], [4.6, 6.2], [-3.2, 7.0], [5.4, 4.0]]) add(new THREE.CylinderGeometry(.32, .3, .8, 14).rotateZ(Math.PI / 2), dark, x, .3, z, 0, x * 1.3, 0);
+  for (let i = 0; i < 14; i++) { const a = i * 2.4, r = 3 + (i % 5) * 1.6, x = Math.cos(a) * r * 1.3, z = Math.sin(a) * r * 2; add(vkRBox(.25, .08, 1.6 + (i % 3) * .5, .02), wood, x, .05, z, 0, a, .1); }
   for (let i = 0; i < 18; i++) { const a = i * 1.7, r = 2.5 + (i % 6) * 1.4, x = Math.cos(a) * r * 1.5, z = Math.sin(a) * r * 2.2, h = 1.2 + (i % 4) * .6, w = new THREE.PlaneGeometry(.18, h, 1, 4), p = w.attributes.position;
-    for (let k = 0; k < p.count; k++) p.setX(k, p.getX(k) + Math.sin((p.getY(k) + h / 2) * 2.2) * .12); add(w, weed, x, h / 2, z, 0, a, 0); }   // seaweed
-  for (let i = 0; i < 8; i++) { const a = i * 2.1, r = 2 + (i % 3), m = add(new THREE.SphereGeometry(.35 + (i % 3) * .12, 10, 8), i % 2 ? coral : coral2, Math.cos(a) * r * 2.4, .1, Math.sin(a) * r * 3, 0, 0, 0); m.scale.set(1, .6, 1); }   // coral
-  add(new THREE.CylinderGeometry(9, 11, .3, 28), sand, 0, -.12, 1.5);                                       // a sand bed round it
+    for (let k = 0; k < p.count; k++) p.setX(k, p.getX(k) + Math.sin((p.getY(k) + h / 2) * 2.2) * .12); add(w, weed, x, h / 2, z, 0, a, 0); }
+  for (let i = 0; i < 8; i++) { const a = i * 2.1, r = 2 + (i % 3), m = add(new THREE.SphereGeometry(.35 + (i % 3) * .12, 10, 8), i % 2 ? coral : coral2, Math.cos(a) * r * 2.4, .1, Math.sin(a) * r * 3, 0, 0, 0); m.scale.set(1, .6, 1); }
   vkBake(hull); vkBake(g);
-  // the chest, inside the broken stern, its lid on a hinge
   const chest = new THREE.Group(); chest.position.set(.4, 1.25, 4.2); chest.rotation.y = .4; hull.add(chest);
   const cw = vkMat(0x5a3a1a, "plastic"), gold = new THREE.MeshPhongMaterial({ color: 0xffc83a, emissive: 0x6a4a08, shininess: 90, specular: 0xffffff });
   add(vkRBox(.9, .5, .6, .04), cw, 0, .25, 0, 0, 0, 0, chest); for (const x of [-.32, .32]) add(vkRBox(.06, .52, .62, .01), gold, x, .26, 0, 0, 0, 0, chest);
@@ -6670,48 +6681,215 @@ function wreckModel() {                                            // an old woo
   g.userData = { chest, lid, coins, glow, gold };
   return g;
 }
-function wrkTick(dt, I, main) {                                     // (in geoTick) the wreck: finding a spot, the buoy, building it when you're near, the chest
-  if (!wrkOn()) { if (WRK.obj) { scene.remove(WRK.obj); WRK.obj = null; } if (WRK.buoy) WRK.buoy.visible = false; return; }
-  wrkLoad();
-  if (!WRK.p) { if (!WRK.job) WRK.job = wrkSearch(); const r = WRK.job.next(); if (r.done) { WRK.job = null; if (!WRK.p) WRK.tries++; else wrkAnnounce(); } return; }
-  const xz = glFromSphere(WRK.p, [0, 0]); WRK.x = xz[0]; WRK.z = xz[1]; WRK.y = H(WRK.x, WRK.z);
-  const d = Math.hypot(WRK.x - P.x, WRK.z - P.z), t = performance.now() / 1000;
-  if (!WRK.buoy) { WRK.buoy = wrkBuoyModel(); scene.add(WRK.buoy); }
-  WRK.buoy.visible = d < 4000; WRK.buoy.position.set(WRK.x + 6, water + jetSwell(WRK.x, WRK.z, t) * .6 - .15, WRK.z); WRK.buoy.rotation.set(Math.sin(t * .9) * .08, 0, Math.cos(t * .7) * .08);
-  WRK.buoy.userData.lamp.visible = Math.sin(t * 3) > 0;
-  if (d < 1500 && !WRK.obj) { WRK.obj = wreckModel(); WRK.obj.rotation.y = (WRK.p[0] * 977 % 1) * Math.PI * 2; scene.add(WRK.obj); WRK.chest = WRK.obj.userData.chest; WRK.open = false; }
-  if (d > 2000 && WRK.obj) { scene.remove(WRK.obj); WRK.obj = null; WRK.chest = null; }
-  if (WRK.obj) { WRK.obj.position.set(WRK.x, WRK.y, WRK.z); WRK.obj.updateMatrixWorld(true); const U = WRK.obj.userData; U.glow.material.opacity = WRK.open ? 0 : .08 + .06 * Math.sin(t * 2.5); }
-  // the chest: close by, pointing at it, the trigger
-  if (WRK.obj && !WRK.open && DIVE.on && I && main) {
-    const c = WRK.chest.getWorldPosition(new THREE.Vector3()).add(_v1.set(0, .35, 0)), near = I.head.distanceTo(c) < 4;
-    let aim = false; if (near) { const o = main.rayPos, dir = _v2.set(0, 0, -1).applyQuaternion(main.rayQ), toC = c.clone().sub(o), tt = toC.dot(dir); aim = tt > 0 && toC.lengthSq() - tt * tt < .5 * .5; }
-    if (aim !== WRK.aim) { WRK.aim = aim; if (aim) { buzz(set.hand === "right" ? "R" : "L", .3, 30); vrBanner("Pull the trigger to open the chest", 2, 1); } }
-    if (aim && edge("wrkO", main.trig)) wrkOpen(); else if (!aim) edge("wrkO", main.trig);
+function wrkMe() { return glToSphere(P.x, P.z, [0, 0, 0]); }
+function wrkTick(dt, I, main) {                                     // (in geoTick) the wrecks round you: buoys, wrecks, sharks, the chest
+  if (!(GEO.on && GLOBE)) return; wrkLoad();
+  if (WRK.spear && !GEO.items.has("speargun")) GEO.items.add("speargun");
+  if (!wrkOn()) { wrkHideAll(); return; }
+  if (!WRK.sites) { if (!WRK.job) WRK.job = wrkSites(); const t0 = performance.now(); while (performance.now() - t0 < 3) if (WRK.job.next().done) { WRK.job = null; break; } return; }
+  const me = wrkMe(), R = GLOBE.R, t = performance.now() / 1000; let tgt = null, td = 1e9;
+  const near = []; for (const S of WRK.sites) { const d = glArc(S.p, me) * R; S.dist = d; if (d < 3200) near.push(S); if (!WRK.opened.has(S.id) && d < td) { td = d; tgt = S; } }
+  if (tgt !== WRK.target) { WRK.target = tgt; WRK.saidT = Math.min(WRK.saidT, 3); }
+  // buoys (blinking on your next wreck), wrecks within 1.2 km
+  for (const [id, b] of WRK.buoys) if (!near.some(S => S.id === id)) { scene.remove(b); WRK.buoys.delete(id); }
+  for (const [id, o] of WRK.objs) { const S = WRK.sites[id]; if (S.dist > 1600) { scene.remove(o); WRK.objs.delete(id); shkDrop(id); } }
+  for (const S of near) {
+    const xz = glFromSphere(S.p, [0, 0]); S.x = xz[0]; S.z = xz[1]; S.y = H(S.x, S.z);
+    let b = WRK.buoys.get(S.id); if (!b) { b = wrkBuoyModel(); scene.add(b); WRK.buoys.set(S.id, b); }
+    b.position.set(S.x + 6, water + jetSwell(S.x, S.z, t) * .6 - .15, S.z); b.rotation.set(Math.sin(t * .9 + S.id) * .08, 0, Math.cos(t * .7 + S.id) * .08); b.userData.lamp.visible = S === tgt && Math.sin(t * 3) > 0;
+    let o = WRK.objs.get(S.id); if (!o && S.dist < 1200) { o = wreckModel(); o.rotation.y = S.rot; scene.add(o); WRK.objs.set(S.id, o); o.userData.site = S; shkSpawn(S); }
+    if (o) { o.position.set(S.x, S.y, S.z); o.updateMatrixWorld(true); const U = o.userData, op = WRK.opened.has(S.id);
+      U.glow.material.opacity = op ? 0 : .08 + .06 * Math.sin(t * 2.5); U.lid.rotation.x += ((op ? -1.9 : 0) - U.lid.rotation.x) * Math.min(1, dt * 3); U.coins.visible = !op || U.lid.rotation.x > -1.5; }
   }
-  if (WRK.open && WRK.obj) { const L = WRK.obj.userData.lid; L.rotation.x += (-1.9 - L.rotation.x) * Math.min(1, dt * 3); }
-  // now and then on the dive ship: how far, which way
-  if (BT.ride && BT.ride.V.kind === "dive" && (WRK.saidT -= dt) <= 0) { WRK.saidT = 45; wrkAnnounce(); }
+  // your chest: close by, pointing at it, the trigger
+  let aim = null;
+  if (DIVE.on && I && main) for (const [id, o] of WRK.objs) { if (WRK.opened.has(id)) continue;
+    const c = o.userData.chest.getWorldPosition(new THREE.Vector3()).add(_v1.set(0, .35, 0)); if (I.head.distanceTo(c) > 4) continue;
+    const ro = main.rayPos, dir = _v2.set(0, 0, -1).applyQuaternion(main.rayQ), toC = c.clone().sub(ro), tt = toC.dot(dir); if (tt > 0 && toC.lengthSq() - tt * tt < .5 * .5) aim = id; }
+  if (aim !== WRK.aim) { WRK.aim = aim; if (aim !== null) { buzz(set.hand === "right" ? "R" : "L", .3, 30); vrBanner("Pull the trigger to open your chest", 2, 1); } }
+  if (main && edge("wrkO", main.trig) && aim !== null) wrkOpen(WRK.sites[aim]);
+  shkTick(dt, I);
+  if (((BT.ride && BT.ride.V.kind === "dive") || (BT.pass && btOtherPose(BT.pass.id) && btOtherPose(BT.pass.id).kind === "dive")) && (WRK.saidT -= dt) <= 0) { WRK.saidT = 45; wrkAnnounce(); }
 }
+function wrkHideAll() { for (const o of WRK.objs.values()) scene.remove(o); WRK.objs.clear(); for (const b of WRK.buoys.values()) scene.remove(b); WRK.buoys.clear(); shkDrop(); }
 function wrkAnnounce() {
-  if (!WRK.p) return; const xz = glFromSphere(WRK.p, [0, 0]), dx = xz[0] - P.x, dz = xz[1] - P.z, d = Math.hypot(dx, dz);
+  const S = WRK.target; if (!S) { if (WRK.sites && WRK.sites.length) vrBanner("You've opened every shipwreck's chest on this planet!", 4, 1); return; }
+  const xz = glFromSphere(S.p, [0, 0]), dx = xz[0] - P.x, dz = xz[1] - P.z, d = Math.hypot(dx, dz);
   let a = Math.atan2(-dx, -dz) - P.yaw; while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI;
   const way = Math.abs(a) < .4 ? "straight ahead" : Math.abs(a) > 2.6 ? "behind you" : a > 0 ? (a < 1.2 ? "ahead to your left" : a < 2 ? "to your left" : "behind you to the left") : (a > -1.2 ? "ahead to your right" : a > -2 ? "to your right" : "behind you to the right");
-  vrBanner("Shipwreck #" + (WRK.n + 1) + ": " + (d >= 1000 ? (d / 1000).toFixed(1) + " km " : Math.round(d / 10) * 10 + " m ") + way + ". Look for the orange buoy, then dive.", 5, 1);
+  vrBanner("Shipwreck " + (S.id + 1) + " (" + Math.round(S.d) + " m down): " + (d >= 1000 ? (d / 1000).toFixed(1) + " km " : Math.round(d / 10) * 10 + " m ") + way + ". The blinking orange buoy marks it.", 5, 1);
 }
-function wrkOpen() {
-  WRK.open = true; WRK.aim = false; WRK.n++; const was = WRK.p; WRK.p = null; wrkSave(); WRK.keepObj = WRK.obj; WRK.obj = null;   // (the opened wreck stays where it is until you're away from it)
+function wrkOpen(S) {
+  WRK.opened.add(S.id); WRK.aim = null; wrkSave();
   gunFoley([[0, 520, .3, .14], [.12, 660, .3, .14], [.24, 880, .4, .16]]); buzz("L", .9, 250); buzz("R", .9, 250);
-  if (WRK.keepObj) { const U = WRK.keepObj.userData; U.glow.material.opacity = 0; const c = WRK.chest.getWorldPosition(new THREE.Vector3()); geoPop(c.add(_v1.set(0, .6, 0)), 0xffd65a, 40, "spark"); }
-  vrBanner("Treasure! Shipwreck #" + WRK.n + " found. Another wreck lies out there, a little deeper.", 6, 3);
-  WRK.keepP = was;
+  const o = WRK.objs.get(S.id); if (o) geoPop(o.userData.chest.getWorldPosition(new THREE.Vector3()).add(_v1.set(0, .6, 0)), 0xffd65a, 40, "spark");
+  vrBanner("Treasure! That's " + WRK.opened.size + (WRK.opened.size === 1 ? " shipwreck" : " shipwrecks") + " done. Your next wreck's buoy is blinking.", 6, 3);
 }
-function wrkKeepTick() {                                            // the opened wreck: left there, lid up, until you're 1.5 km away
-  if (!WRK.keepObj) return; const xz = glFromSphere(WRK.keepP, [0, 0]); WRK.keepObj.position.set(xz[0], H(xz[0], xz[1]), xz[1]);
-  const L = WRK.keepObj.userData.lid; L.rotation.x += (-1.9 - L.rotation.x) * .05;
-  if (Math.hypot(xz[0] - P.x, xz[1] - P.z) > 1500 || !wrkOn()) { scene.remove(WRK.keepObj); WRK.keepObj = null; }
+function wrkClear() { wrkHideAll(); WRK.job = null; WRK.loaded = false; WRK.sites = null; WRK.target = null; spearClear(); fishClear(); reefClear(); }
+
+/* ---- (3.55) the spear gun: yours on your first dive. Under water it's in your hand; the trigger fires a spear (fast, slowing in the water,
+   sinking a little); reloading takes a second. Two spears drop a shark; a spear through a fish catches it. ---- */
+const SPEAR = { gun: null, cool: 0, list: [], mat: null };
+function spearGunModel() {
+  const g = new THREE.Group(), blk = vkMat(0x1d1f23, "plastic"), grip = vkMat(0x2e2350, "rubber"), steel = vkMat(0xd0d4d8, "chrome"), band = vkMat(0xd84a2a, "rubber");
+  const add = (geo, m, x = 0, y = 0, z = 0, rx = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.x = rx; g.add(o); return o; };
+  add(new THREE.CylinderGeometry(.018, .02, .62, 12).rotateX(Math.PI / 2), blk, 0, 0, -.27); add(vkRBox(.03, .11, .05, .012), grip, 0, -.06, .02, .25); add(vkRBox(.035, .04, .1, .01), blk, 0, -.015, .0);
+  add(vkRBox(.05, .03, .04, .01), blk, 0, 0, -.57);                                                        // the muzzle
+  for (const s of [-1, 1]) add(vkTube([[s * .022, 0, -.56], [s * .03, .01, -.4], [s * .012, .022, -.28]], .006, 5, 10), band);   // the rubber bands
+  const sp = add(new THREE.CylinderGeometry(.004, .004, .8, 6).rotateX(Math.PI / 2), steel, 0, .024, -.36); const tip = add(new THREE.ConeGeometry(.01, .05, 8).rotateX(-Math.PI / 2), steel, 0, .024, -.78);
+  g.userData.spear = [sp, tip]; return g;
 }
-function wrkClear() { for (const o of [WRK.obj, WRK.keepObj, WRK.buoy]) if (o) scene.remove(o); WRK.obj = WRK.keepObj = WRK.buoy = null; WRK.job = null; WRK.loaded = false; WRK.p = null; }
+function spearTick(dt, I, main, canFire) {                          // (in diveRide) the gun in your hand, firing, the spears in the water
+  const on = DIVE.on && WRK.spear && main;
+  if (on && !SPEAR.gun) { SPEAR.gun = spearGunModel(); scene.add(SPEAR.gun); }
+  if (SPEAR.gun) SPEAR.gun.visible = !!on;
+  if (on) { SPEAR.gun.position.copy(main.rayPos); SPEAR.gun.quaternion.copy(main.rayQ); SPEAR.cool = Math.max(0, SPEAR.cool - dt); SPEAR.gun.userData.spear.forEach(m => m.visible = SPEAR.cool <= 0);
+    if (edge("spear", main.trig) && canFire && SPEAR.cool <= 0) {
+      SPEAR.cool = 1.0; const d = _v1.set(0, 0, -1).applyQuaternion(main.rayQ).clone(), o = main.rayPos.clone().addScaledVector(d, .55);
+      if (!SPEAR.mat) SPEAR.mat = vkMat(0xd0d4d8, "chrome");
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(.005, .005, .8, 6).rotateX(Math.PI / 2), SPEAR.mat); m.position.copy(o); m.quaternion.copy(main.rayQ); scene.add(m);
+      SPEAR.list.push({ m, v: d.multiplyScalar(26), life: 3, stuck: false }); gunFoley([[0, 180, .25, .2], [.02, 70, .3, .16]]); buzz(set.hand === "right" ? "R" : "L", .6, 60); } }
+  for (let i = SPEAR.list.length - 1; i >= 0; i--) { const S = SPEAR.list[i]; S.life -= dt;
+    if (S.life <= 0) { scene.remove(S.m); S.m.geometry.dispose(); SPEAR.list.splice(i, 1); continue; } if (S.stuck) continue;
+    S.v.multiplyScalar(Math.max(0, 1 - dt * .9)); S.v.y -= 1.2 * dt; const prev = S.m.position.clone(); S.m.position.addScaledVector(S.v, dt);
+    if (S.v.lengthSq() > .01) S.m.quaternion.setFromUnitVectors(_v2.set(0, 0, -1), S.v.clone().normalize());
+    const tip = S.m.position.clone().addScaledVector(S.v.clone().normalize(), .4);
+    const hitS = shkHitTest(prev, tip); if (hitS) { shkSpeared(hitS); S.stuck = true; S.life = .1; continue; }
+    if (fishHitTest(tip)) { S.stuck = true; S.life = .3; continue; }
+    if (tip.y < H(tip.x, tip.z) + .05 || S.v.lengthSq() < .5) { S.stuck = true; S.life = 4; } }
+}
+function spearClear() { for (const S of SPEAR.list) scene.remove(S.m); SPEAR.list = []; if (SPEAR.gun) SPEAR.gun.visible = false; }
+
+/* ---- (3.55) sharks: two circle each wreck you're near, out over the sand. Dive close and one comes to look: it circles you, then charges;
+   if it reaches you it bites (and swims off before coming back). A spear makes it bolt; two and it's dead (it sinks, belly up). ---- */
+const SHK = { list: [] };
+function sharkModel() {
+  const g = new THREE.Group(), grey = vkMat(0x6f7c88, "paint", true), belly = vkMat(0xe4e6e2, "paint", true), dark = vkMat(0x1a1c20, "plastic");
+  const add = (geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, par = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); par.add(o); return o; };
+  const zs = [-1.5, -1.3, -.9, -.3, .3, .9, 1.25], wv = [.02, .14, .27, .3, .25, .13, .06], hv = [.03, .15, .27, .31, .26, .14, .07], top = [], bot = [];
+  for (let i = 0; i <= 18; i++) { const z = -1.5 + 2.75 * i / 18, w = vkI(zs, wv, z), h = vkI(zs, hv, z);
+    top.push({ z, half: [[w * 1.0, -.05 * h], [w * .9, h * .45], [w * .55, h * .85], [0, h]] }); bot.push({ z, half: [[w * 1.0, -.05 * h], [w * .85, -h * .5], [w * .45, -h * .8], [0, -h * .85]] }); }
+  add(vkLoft(top, false, false), grey); add(vkLoft(bot, false, false), belly);
+  add(vkSide([[-.45, .3], [-.05, .3], [.1, .78], [-.15, .74]], .04, .01), grey);                            // the dorsal fin
+  for (const s of [-1, 1]) add(vkSide([[-.6, 0], [-.2, 0], [.15, -.05], [-.3, -.02]], .03, .008), grey, s * .42, -.12, 0, 0, 0, s * .5);   // the pectoral fins
+  for (const s of [-1, 1]) add(new THREE.SphereGeometry(.035, 8, 6), dark, s * .2, .08, -1.15);           // eyes
+  const tail = new THREE.Group(); tail.position.z = 1.2; g.add(tail); add(vkSide([[0, .05], [.55, .7], [.48, .72], [.25, .1], [.45, -.42], [.38, -.44], [0, -.05]], .035, .008), grey, 0, 0, 0, 0, 0, 0, tail);   // the tail
+  vkBake(tail); vkBake(g); g.userData.tail = tail; return g;
+}
+function shkSpawn(S) {
+  if (SHK.list.some(k => k.home === S.id)) return;
+  for (let i = 0; i < 2; i++) { const o = sharkModel(); scene.add(o);
+    SHK.list.push({ home: S.id, site: S, obj: o, a: Math.random() * 6.28 + i * 3, r: 10 + i * 5, x: S.x, y: S.y + 4, z: S.z, yaw: 0, pitch: 0, sp: 2, st: "patrol", t: 0, hp: 2, ph: Math.random() * 6, cool: 6 + i * 4 }); }
+}
+function shkDrop(id) { SHK.list = SHK.list.filter(k => { if (id === undefined || k.home === id) { scene.remove(k.obj); return false; } return true; }); }
+function shkTick(dt, I) {
+  const head = I && I.head ? I.head : new THREE.Vector3(P.x, P.y + 1.6, P.z), diving = DIVE.on;
+  for (const k of SHK.list) { const S = k.site; k.t += dt; k.cool = Math.max(0, k.cool - dt);
+    let tx, ty, tz, want = 2;
+    const dx = head.x - k.x, dy = head.y - k.y, dz = head.z - k.z, dh = Math.hypot(dx, dy, dz);
+    if (k.st === "dead") { k.y = Math.max(H(k.x, k.z) + .4, k.y - dt * .6); k.obj.rotation.z += (Math.PI - k.obj.rotation.z) * Math.min(1, dt); k.obj.position.set(k.x, k.y, k.z); if (k.t > 25) { k.hp = 2; k.st = "patrol"; k.t = 0; k.y = S.y + 4; k.obj.rotation.z = 0; } continue; }
+    if (k.st === "patrol") { k.a += dt * .16 * (k.r > 12 ? .8 : 1); tx = S.x + Math.cos(k.a) * k.r; tz = S.z + Math.sin(k.a) * k.r; ty = S.y + 4 + Math.sin(k.a * 2) * 1.5;
+      if (diving && dh < 16 && k.cool <= 0 && !SHK.list.some(q => q !== k && (q.st === "stalk" || q.st === "charge"))) { k.st = "stalk"; k.t = 0; k.sa = Math.atan2(k.z - head.z, k.x - head.x); k.secs = 4 + Math.random() * 4; } }
+    else if (k.st === "stalk") { k.sa += dt * .45; tx = head.x + Math.cos(k.sa) * 6; tz = head.z + Math.sin(k.sa) * 6; ty = head.y + Math.sin(k.t) * .8; want = 2.6;
+      if (!diving || dh > 26) { k.st = "patrol"; k.cool = 8; } else if (k.t > k.secs) { k.st = "charge"; k.t = 0; gunFoley([[0, 70, .5, .2]]); } }
+    else if (k.st === "charge") { tx = head.x; ty = head.y - .2; tz = head.z; want = 6.5;
+      if (dh < 1.3) { shkBite(k); k.st = "flee"; k.t = 0; } else if (k.t > 5 || !diving) { k.st = "patrol"; k.cool = 6; } }
+    else if (k.st === "flee") { tx = k.x - dx * 3; ty = S.y + 5; tz = k.z - dz * 3; want = 5; if (k.t > 6) { k.st = "patrol"; k.cool = 10 + Math.random() * 8; } }
+    // steer and swim: turning rate limited, speed eased, kept above the bed and under the surface
+    const ex = tx - k.x, ey = ty - k.y, ez = tz - k.z, wy = Math.atan2(-ex, -ez); let dy2 = wy - k.yaw; while (dy2 > Math.PI) dy2 -= 2 * Math.PI; while (dy2 < -Math.PI) dy2 += 2 * Math.PI;
+    k.yaw += Math.max(-1.6 * dt, Math.min(1.6 * dt, dy2)) * (k.st === "charge" ? 1.6 : 1); k.pitch += (Math.atan2(ey, Math.hypot(ex, ez) + .1) - k.pitch) * Math.min(1, dt * 2);
+    k.sp += (want - k.sp) * Math.min(1, dt * 1.5);
+    k.x += -Math.sin(k.yaw) * Math.cos(k.pitch) * k.sp * dt; k.z += -Math.cos(k.yaw) * Math.cos(k.pitch) * k.sp * dt; k.y += Math.sin(k.pitch) * k.sp * dt;
+    k.y = Math.min(water - 1.2, Math.max(H(k.x, k.z) + .9, k.y));
+    k.ph += dt * (2 + k.sp * 1.4); k.obj.position.set(k.x, k.y, k.z); k.obj.rotation.set(-k.pitch, k.yaw + Math.sin(k.ph) * .06, 0, "YXZ"); k.obj.userData.tail.rotation.y = Math.sin(k.ph + 1) * .45;
+  }
+}
+function shkBite(k) {
+  if (!DIVE.on) return; const d = Math.round(18 * TUNE.predBite); MP.hp = Math.max(0, MP.hp - d); GEO.hurt = Math.min(1, GEO.hurt + .5 + d / 60);
+  buzz("L", 1, 160); buzz("R", 1, 160); gunFoley([[0, 90, .6, .3], [.06, 60, .5, .24]]); vrBanner("A shark got you! (-" + d + ")", 2, 2);
+  if (MP.hp <= 0) { GEO.killedBy = "A shark"; diveEnd(); UW.drown = .001; UW.red = 1; vrBanner("A shark killed you", 3.5, 3); }
+}
+function shkHitTest(a, b) {                                         // did a spear (a to b) go through a shark's body?
+  for (const k of SHK.list) { if (k.st === "dead") continue; const c = new THREE.Vector3(k.x, k.y, k.z), ab = b.clone().sub(a), t = Math.max(0, Math.min(1, c.clone().sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()))), p = a.clone().addScaledVector(ab, t);
+    const fw = new THREE.Vector3(-Math.sin(k.yaw), 0, -Math.cos(k.yaw)), rel = p.sub(c), along = rel.dot(fw), side = rel.addScaledVector(fw, -along).length();
+    if (Math.abs(along) < 1.4 && side < .45) return k; }
+  return null;
+}
+function shkSpeared(k) {
+  k.hp--; gunFoley([[0, 140, .3, .2]]); geoPop(new THREE.Vector3(k.x, k.y, k.z), 0x8a1010, 14, "splash");
+  if (k.hp <= 0) { k.st = "dead"; k.t = 0; vrBanner("Shark down!", 2, 1); hunt.kills++; } else { k.st = "flee"; k.t = 0; vrBanner("Hit! It's bolting", 1.5, 1); }
+}
+
+/* ---- (3.55) fish: a few schools swim round you while you dive (and one round each wreck): silver, yellow and striped, turning together,
+   scattering when you swim at them. Spear one to catch it. ---- */
+const FISHW = { im: null, schools: [], N: 160 };
+function fishGeo() {
+  const zs = [-.13, -.08, 0, .07, .12], wv = [.004, .025, .035, .02, .006], hv = [.006, .04, .055, .035, .01], st = [];
+  for (let i = 0; i <= 8; i++) { const z = -.13 + .25 * i / 8; st.push({ z, half: [[0, vkI(zs, hv, z)], [vkI(zs, wv, z), 0], [0, -vkI(zs, hv, z)]] }); }
+  const body = vkLoft(st, true, false), tail = new THREE.BufferGeometry(); tail.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, .11, 0, .05, .19, 0, -.05, .19], 3)); tail.computeVertexNormals();
+  return mergeGeos([body.toNonIndexed(), tail]);
+}
+function fishTick(dt, I) {                                          // (in diveRide)
+  if (!FISHW.im) { const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }); FISHW.im = new THREE.InstancedMesh(fishGeo(), m, FISHW.N); FISHW.im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(FISHW.N * 3).fill(1), 3); FISHW.im.frustumCulled = false; scene.add(FISHW.im); }
+  const head = I && I.head ? I.head : new THREE.Vector3(P.x, P.y + 1.6, P.z), cols = [0xc8d4dc, 0xffd23a, 0xff8a3a, 0x6ab0ff];
+  FISHW.im.visible = DIVE.on; if (!DIVE.on) return;
+  const anchors = [{ x: head.x, z: head.z, wreck: null }]; for (const o of WRK.objs.values()) anchors.push({ x: o.position.x, z: o.position.z, wreck: o });
+  FISHW.schools = FISHW.schools.filter(S => S.n > 0 && (S.wreck ? WRK.objs.has(S.wreck.userData.site.id) : Math.hypot(S.x - head.x, S.z - head.z) < 70));
+  if (FISHW.schools.filter(S => !S.wreck).length < 3 && water - H(head.x, head.z) > 5) { const a = Math.random() * 6.28, x = head.x + Math.cos(a) * 25, z = head.z + Math.sin(a) * 25;
+    if (water - H(x, z) > 4) FISHW.schools.push(fishSchool(x, z, null, cols[Math.floor(Math.random() * cols.length)])); }
+  for (const A of anchors) if (A.wreck && !FISHW.schools.some(S => S.wreck === A.wreck)) FISHW.schools.push(fishSchool(A.x, A.z, A.wreck, cols[FISHW.schools.length % cols.length]));
+  let n = 0; const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(), t = performance.now() / 1000;
+  for (const S of FISHW.schools) {
+    const ax = S.wreck ? S.wreck.position.x : head.x, az = S.wreck ? S.wreck.position.z : head.z, away = Math.hypot(S.x - ax, S.z - az);
+    const dh = Math.hypot(S.x - head.x, S.y - head.y, S.z - head.z); let want = S.h, sp = 1.1;
+    if (dh < 4.5) { want = Math.atan2(-(S.x - head.x), -(S.z - head.z)) + Math.PI; sp = 3.2; }   // scatter from you
+    else if (away > (S.wreck ? 14 : 30)) want = Math.atan2(-(ax - S.x), -(az - S.z)); else want += Math.sin(t * .3 + S.ph) * .4 * dt;
+    let dy = want - S.h; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI; S.h += Math.max(-1.4 * dt, Math.min(1.4 * dt, dy)); S.sp += (sp - S.sp) * Math.min(1, dt * 2);
+    S.x += -Math.sin(S.h) * S.sp * dt; S.z += -Math.cos(S.h) * S.sp * dt;
+    const fl = H(S.x, S.z); S.y += ((S.wreck ? S.wreck.position.y + 3 : Math.min(water - 2, Math.max(fl + 2.5, head.y))) - S.y) * Math.min(1, dt * .5); S.y = Math.max(fl + .8, Math.min(water - 1, S.y));
+    c.setHex(S.col);
+    for (const F of S.fish) { if (F.dead || n >= FISHW.N) continue; const sc = dh < 4.5 ? 1.6 : 1, wob = Math.sin(t * 3 + F.ph);
+      e.set(0, S.h + wob * .25, 0, "YXZ"); q.setFromEuler(e); const ox = F.o[0] * sc, oy = F.o[1] * sc, oz = F.o[2] * sc, cs = Math.cos(S.h), sn = Math.sin(S.h);
+      F.x = S.x + ox * cs + oz * sn; F.y = S.y + oy + Math.sin(t * 1.3 + F.ph) * .15; F.z = S.z - ox * sn + oz * cs;
+      M.compose(_v1.set(F.x, F.y, F.z), q, _v2.setScalar(F.s)); FISHW.im.setMatrixAt(n, M); FISHW.im.setColorAt(n, c); n++; } }
+  FISHW.im.count = n; FISHW.im.instanceMatrix.needsUpdate = true; if (FISHW.im.instanceColor) FISHW.im.instanceColor.needsUpdate = true;
+}
+function fishSchool(x, z, wreck, col) {
+  const fish = [], n = 18 + Math.floor(Math.random() * 14); for (let i = 0; i < n; i++) fish.push({ o: [(Math.random() - .5) * 3, (Math.random() - .5) * 1.4, (Math.random() - .5) * 3], ph: Math.random() * 6, s: .8 + Math.random() * .5, dead: false });
+  return { x, z, y: H(x, z) + 3, h: Math.random() * 6.28, sp: 1, ph: Math.random() * 6, fish, n, wreck, col };
+}
+function fishHitTest(p) {
+  for (const S of FISHW.schools) for (const F of S.fish) if (!F.dead && F.x !== undefined && Math.hypot(F.x - p.x, F.y - p.y, F.z - p.z) < .3) { F.dead = true; S.n--; geoPop(p.clone(), 0xc8d4dc, 6, "splash"); vrBanner("Speared a fish!", 1.5, 1); return true; }
+  return false;
+}
+function fishClear() { FISHW.schools = []; if (FISHW.im) FISHW.im.visible = false; }
+
+/* ---- (3.55) the sea bed's plants: kelp swaying in the current and coral heads, round you while you're under water (each 6 m square of the bed
+   decides for itself, so it's always the same plants in the same place on this trip), 4-45 m deep. ---- */
+const REEF = { kelp: null, coral: null, cx: 1e9, cz: 1e9, u: { value: 0 } };
+function reefInit() {
+  const blade = new THREE.PlaneGeometry(.22, 1, 1, 6); blade.translate(0, .5, 0);
+  const km = new THREE.MeshLambertMaterial({ color: 0x4a7a32, side: THREE.DoubleSide });
+  km.onBeforeCompile = sh => { sh.uniforms.uReef = REEF.u; sh.vertexShader = "uniform float uReef;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  float ph = instanceMatrix[3].x * .37 + instanceMatrix[3].z * .23; float k = position.y * position.y;\n  transformed.x += sin(uReef * 1.1 + ph + position.y * 1.7) * .32 * k; transformed.z += cos(uReef * .8 + ph * 1.3) * .18 * k;"); };
+  REEF.kelp = new THREE.InstancedMesh(blade, km, 420); REEF.kelp.frustumCulled = false; REEF.kelp.count = 0; scene.add(REEF.kelp);
+  const cg = new THREE.IcosahedronGeometry(.4, 1); REEF.coral = new THREE.InstancedMesh(cg, new THREE.MeshLambertMaterial({ color: 0xffffff }), 180); REEF.coral.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(180 * 3).fill(1), 3);
+  REEF.coral.frustumCulled = false; REEF.coral.count = 0; scene.add(REEF.coral);
+}
+function reefTick(dt, headY) {                                      // (from uwTick) filled round you when you've moved 8 m
+  const under = headY < water - .3; if (!REEF.kelp) { if (!under || !GLOBE) return; reefInit(); }
+  REEF.kelp.visible = REEF.coral.visible = under; if (!under) return; REEF.u.value += dt;
+  if (Math.hypot(P.x - REEF.cx, P.z - REEF.cz) < 8) return; REEF.cx = P.x; REEF.cz = P.z;
+  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(), cols = [0xe0703a, 0x9a5ac0, 0xe85a8a, 0xf0c040, 0x50b0a0];
+  let nk = 0, nc = 0; const C = 6, gx = Math.floor(P.x / C), gz = Math.floor(P.z / C);
+  for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++) { if (i * i + j * j > 64) continue;
+    const cx = gx + i, cz = gz + j, rr = mulberry32(enHash(cx, cz, 77) >>> 0), x = (cx + rr()) * C, z = (cz + rr()) * C, d = water - H(x, z); if (d < 4 || d > 45) continue;
+    const roll = rr();
+    if (roll < .28) { const nb = 3 + Math.floor(rr() * 5); for (let b = 0; b < nb && nk < 420; b++) { const bx = x + (rr() - .5) * 1.6, bz = z + (rr() - .5) * 1.6, h = 1.5 + rr() * Math.min(5, d * .4);
+        e.set(0, rr() * 6.28, 0); q.setFromEuler(e); M.compose(_v1.set(bx, H(bx, bz) - .05, bz), q, _v2.set(1, h, 1)); REEF.kelp.setMatrixAt(nk++, M); } }
+    else if (roll < .42 && nc < 180) { const s = .5 + rr() * 1.2; e.set(0, rr() * 6.28, 0); q.setFromEuler(e); M.compose(_v1.set(x, H(x, z) + s * .15, z), q, _v2.set(s, s * (.5 + rr() * .5), s)); REEF.coral.setMatrixAt(nc, M); REEF.coral.setColorAt(nc, c.setHex(cols[Math.floor(rr() * cols.length)])); nc++; } }
+  REEF.kelp.count = nk; REEF.coral.count = nc; REEF.kelp.instanceMatrix.needsUpdate = true; REEF.coral.instanceMatrix.needsUpdate = true; if (REEF.coral.instanceColor) REEF.coral.instanceColor.needsUpdate = true;
+}
+function reefClear() { if (REEF.kelp) { REEF.kelp.visible = REEF.coral.visible = false; REEF.cx = 1e9; } }
 
 function btGlow(o, on) { if (o) for (const m of o.userData.mats) m.emissive.setHex(on ? 0x5a4410 : 0x000000); }
 function btTakeOut(kind = "boat") {
@@ -6724,7 +6902,7 @@ function btTakeOut(kind = "boat") {
   if (V.obj && V.kind !== kind) { scene.remove(V.obj); V.obj = null; } V.kind = kind;   // (one boat out at a time: the other goes back in your pack)
   V.x = x; V.z = z; V.yaw = P.yaw; V.sp = 0; V.steer = 0; V.hy = undefined; if (!V.obj) { V.obj = kind === "dive" ? diveShipModel() : boatModel(); scene.add(V.obj); }
   btFloat(V, 0); geoPop(new THREE.Vector3(x, water, z), 0xd8f0ff, 20, "splash"); gunFoley([[0, 250, .25, .14], [.06, 600, .15, .1]]);
-  vrBanner("Your " + K.name + ": point at it and pull the trigger to climb aboard", 3, 1); if (kind === "dive" && WRK.p) setTimeout(wrkAnnounce, 3500); return true;
+  vrBanner("Your " + K.name + ": point at it and pull the trigger to climb aboard", 3, 1); if (kind === "dive") setTimeout(wrkAnnounce, 3500); return true;
 }
 function btFloat(V, dt) {                                        // the hull on the swells: bow up as it gets going, a lean into turns
   const o = V.obj, t = performance.now() / 1000, fx = -Math.sin(V.yaw), fz = -Math.cos(V.yaw), sk = Math.min(1, Math.abs(V.sp) / 20);
@@ -12793,6 +12971,7 @@ function uwTick(dt, I) {                                     // runs after you'v
   ov.position.copy(I.head); ov.material.uniforms.uFwd.value.set(0, 0, -1).applyQuaternion(I.headQ);
   if (under) { scene.fog.color.setRGB(.03, .13, .15); scene.fog.near = .5; }
   diveWater(under);
+  if (GLOBE) reefTick(dt, I && I.head ? I.head.y : headY); else reefClear();   // (3.55) kelp and coral round you
   uwAudio(under, dt);
 }
 
