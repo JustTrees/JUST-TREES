@@ -313,7 +313,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.59";              // Just Trees
+const VERSION = "3.60";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -15483,7 +15483,7 @@ function pcxInputs() {                                             // the "contr
   const eyeH = (vr.stand || EYE) * (1 - .38 * PCX.crouch);
   const head = new THREE.Vector3(vr.ox, vr.oy - vr.hOff + eyeH, vr.oz), headQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(PCX.pitch, PCX.yaw + vr.yaw, 0, "YXZ"));
   const at = (x, y, z) => head.clone().add(new THREE.Vector3(x, y, z).applyQuaternion(headQ)), sg = set.hand === "right" ? 1 : -1, k = pcxDown;
-  const grabE = k("KeyE") ? 1 : 0, wh = PCX.wheel; PCX.wheel = 0; const menuP = PCX.menu > 0 ? 1 : 0; if (PCX.menu > 0) PCX.menu--;
+  const grabE = k("KeyE") ? 1 : 0, wh = PCX.wheel, menuP = PCX.menu > 0 ? 1 : 0;   // (one-frame pulses: cleared at the end of the frame in pcxTick, since the inputs are read more than once a frame)
   const main = { pos: at(sg * .17, -.24, -.34), q: headQ.clone(), rayPos: at(0, -.015, -.05), rayQ: headQ.clone(), trig: PCX.mb[0] ? 1 : 0, grip: grabE, stickBtn: 0, a: k("KeyF") ? 1 : 0, b: k("KeyV") ? 1 : 0, sx: 0, sy: wh };
   const off = { pos: at(-sg * .17, -.26, -.32), q: headQ.clone(), rayPos: at(-sg * .17, -.26, -.32), rayQ: headQ.clone(), trig: k("KeyQ") ? 1 : 0, grip: grabE, stickBtn: k("ShiftLeft") || k("ShiftRight") ? 1 : 0,
     a: k("KeyB") ? 1 : 0, b: menuP, sx: (k("KeyD") ? 1 : 0) - (k("KeyA") ? 1 : 0), sy: (k("KeyS") ? 1 : 0) - (k("KeyW") ? 1 : 0) };
@@ -15519,7 +15519,7 @@ function pcxTick(dt) {                                             // (each fram
   const want = (k("KeyD") ? 1 : 0) - (k("KeyA") ? 1 : 0); PCX.steer += (want - PCX.steer) * Math.min(1, dt * 4);
   PCX.crouch += ((k("KeyC") || k("ControlLeft") ? 1 : 0) - PCX.crouch) * Math.min(1, dt * 10);
   if (!pcxRide()) PCX.hands = true;
-  const I = pcxInputs(); camera.position.copy(I.head); camera.quaternion.copy(I.headQ);
+  const I = pcxInputs(); camera.position.copy(I.head); camera.quaternion.copy(I.headQ); PCX.wheel = 0; if (PCX.menu > 0) PCX.menu--;
   const zf = vr.scoped ? scopeFovs()[vr.zoom] : vr.binos ? (binoFovs()[vr.zoom] || 11) : vr.ads && vr.gun && vr.gun.visible ? 50 : PCX.fov, a = innerWidth / Math.max(1, innerHeight);   // (no scope: down the sights, a little closer)
   if (Math.abs(camera.fov - zf) > .01 || Math.abs(camera.aspect - a) > .001) { camera.fov = zf; camera.aspect = a; camera.updateProjectionMatrix(); }
   const scp = !!(vr.scoped || vr.binos) && state === "play", play = state === "play" && !VRUI.on;
@@ -15554,7 +15554,7 @@ function pcxWords1(t) {
 function pcxBar() {                                                // the little strip at the bottom: how to play, how to get the mouse back, the way out
   let b = $("pcxBar");
   if (!b) { b = document.createElement("div"); b.id = "pcxBar"; document.body.appendChild(b);
-    b.innerHTML = '<div class="pcxT">Click the game to play</div><div class="pcxK">Mouse: look · Left click: shoot / choose / use · Right click: aim or scope (no gun: binoculars) · Wheel or 1-9: switch weapons (scoped: zoom)<br>WASD: walk · Shift: sprint · E: grab · F: gun out / away · R: reload · B: tool (hold: backpack) · Q: map · V: mark · C: crouch · Tab: menu<br>On a vehicle: W throttle · A/D steer · S reverse · E let go (then point and click to hop off) · Esc: free the mouse</div><button class="btn secondary" id="pcxOut">Back to the PC menu</button>';
+    b.innerHTML = '<div class="pcxT">Click the game to play</div><div class="pcxK">Mouse: look · Left click: shoot / choose / use · Right click: aim or scope (no gun: binoculars) · Wheel or 1-9: switch weapons (scoped: zoom)<br>WASD: walk · Shift: sprint · E: grab · F: gun out / away · R: reload · B: tool (hold: backpack) · Q: map (hold, wheel: globe) · V: mark · C: crouch · Tab: menu<br>On a vehicle: W throttle · A/D steer · S reverse · E let go (then point and click to hop off) · Esc: free the mouse</div><button class="btn secondary" id="pcxOut">Back to the PC menu</button>';
     b.addEventListener("mousedown", e => e.stopPropagation(), true); $("pcxOut").onclick = e => { e.stopPropagation(); pcxExit(); }; }
   b.classList.toggle("hidden", !PCX.on || document.pointerLockElement === renderer.domElement);
 }
@@ -15580,7 +15580,7 @@ for (const [ev, f] of [["keydown", e => {                          // (capture: 
   ["mousemove", e => { if (!PCX.on) return; e.stopImmediatePropagation(); if (document.pointerLockElement !== renderer.domElement) return;
     const zs = camera.fov / 75; PCX.yaw -= e.movementX * .0022 * zs; PCX.pitch = Math.max(-1.5, Math.min(1.5, PCX.pitch - e.movementY * .0022 * zs)); }],
   ["wheel", e => { if (!PCX.on) return; e.stopImmediatePropagation(); if (Math.abs(e.deltaY) < 1) return;
-    if (state === "play" && !VRUI.on && !vr.scoped && !vr.binos && ARMED()) pcxGunStep(e.deltaY > 0 ? 1 : -1); else PCX.wheel = e.deltaY < 0 ? -1 : 1; }]]) addEventListener(ev, f, { capture: true, passive: ev !== "wheel" && ev !== "keydown" && ev !== "mousedown" });
+    if (state === "play" && !VRUI.on && !vr.scoped && !vr.binos && !pcxDown("KeyQ") && ARMED()) pcxGunStep(e.deltaY > 0 ? 1 : -1); else PCX.wheel = e.deltaY < 0 ? -1 : 1; }]]) addEventListener(ev, f, { capture: true, passive: ev !== "wheel" && ev !== "keydown" && ev !== "mousedown" });
 
 /* ---------------- Player ---------------- */
 let footEnv = { snow: false, sandy: false, leaves: false, snowLine: 1e9 };

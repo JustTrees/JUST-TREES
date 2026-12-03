@@ -36,6 +36,10 @@ async def main():
         o["guns"] = await pg.evaluate("""() => { const a = D.pcxGunNow(); D.pcxGunStep(1); fr(3); const b = D.pcxGunNow(); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit1' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Digit1' })); fr(3);
           return [a !== b, D.pcxGunNow() === D.pcxGunKeys()[0], D.vr.gunOut]; }""")
         o["look"] = await pg.evaluate("""() => { fr(2); const H = D.vrHandsObj; return [!!H && !H.L.g.visible && !H.R.g.visible, !(D.vr.avatar && D.vr.avatar.group.visible), document.body.classList.contains('pcxPlay'), document.body.classList.contains('pcxMenu'), !D.vr.climbing]; }""")
+        # the map: hold Q; the wheel flips it to the globe and back
+        await pg.evaluate("() => { D.PCX.k.KeyQ = true; fr(10); return 1; }")
+        g0 = await pg.evaluate("() => !!D.GEO.glOn"); await pg.mouse.wheel(0, 100); await pg.evaluate("() => { fr(3); return 1; }")
+        o["globe"] = [g0, await pg.evaluate("() => { const r = !!D.GEO.glOn; D.PCX.k.KeyQ = false; fr(5); return r; }")]
         # the menu: Tab
         o["menu"] = await pg.evaluate("() => { D.PCX.menu = 2; fr(4); const a = [D.VRUI.on, D.VRUI.stage]; window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Tab' })); fr(4); return [...a, D.VRUI.on, D.state]; }")
         # the boat: out in the sea, W drives (hands go on the wheel), A turns
@@ -63,7 +67,7 @@ async def main():
              and o["menu"][0] is True and o["menu"][2] is False and o["menu"][3] == "play" \
              and len(bt) == 9 and bt[0] and bt[1] and bt[2] and bt[3] and bt[4] > 25 and abs(bt[5]) > .3 and abs(bt[6] - bt[7]) < .6 and abs(bt[8] - bt[7]) < .6 \
              and o["guns"] == [True, True, True] and o["look"] == [True, True, True, False, True] \
-             and o["type"] == ["tag", "aB"] and o["exit"] == [False, False, False]
+             and o["type"] == ["tag", "aB"] and o["globe"] == [False, True] and o["exit"] == [False, False, False]
         print("PASS" if ok and not errs else "FAIL"); print("errors: none" if not errs else "errors: " + str(errs[:5])); await b.close()
         if not ok or errs: sys.exit(1)
 asyncio.run(main())
