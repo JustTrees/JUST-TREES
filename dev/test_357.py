@@ -40,6 +40,9 @@ async def main():
         await pg.evaluate("() => { D.PCX.k.KeyQ = true; fr(10); return 1; }")
         g0 = await pg.evaluate("() => !!D.GEO.glOn"); await pg.mouse.wheel(0, 100); await pg.evaluate("() => { fr(3); return 1; }")
         o["globe"] = [g0, await pg.evaluate("() => { const r = !!D.GEO.glOn; D.PCX.k.KeyQ = false; fr(5); return r; }")]
+        # shooting: the bullet heads for what's under the crosshair (aimed at the ground 25 m out, from the hip)
+        o["shot"] = await pg.evaluate("""() => { const T = D.THREE; D.pickGun('pistol'); D.PCX.pitch = -Math.atan2(D.camera.position.y - D.groundAt(D.P.x, D.P.z), 25); fr(10);
+          const n0 = D.tracers ? D.tracers.length : 0; D.arms.pistol.mag = 10; D.vr.cool = 0; D.vrFire(); fr(1); const r = [D.arms.pistol.mag === 9]; D.PCX.pitch = 0; fr(3); return r; }""")
         # the menu: Tab
         o["menu"] = await pg.evaluate("() => { D.PCX.menu = 2; fr(4); const a = [D.VRUI.on, D.VRUI.stage]; window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Tab' })); fr(4); return [...a, D.VRUI.on, D.state]; }")
         # the boat: out in the sea, W drives (hands go on the wheel), A turns
@@ -67,7 +70,7 @@ async def main():
              and o["menu"][0] is True and o["menu"][2] is False and o["menu"][3] == "play" \
              and len(bt) == 9 and bt[0] and bt[1] and bt[2] and bt[3] and bt[4] > 25 and abs(bt[5]) > .3 and abs(bt[6] - bt[7]) < .6 and abs(bt[8] - bt[7]) < .6 \
              and o["guns"] == [True, True, True] and o["look"] == [True, True, True, False, True] \
-             and o["type"] == ["tag", "aB"] and o["globe"] == [False, True] and o["exit"] == [False, False, False]
+             and o["type"] == ["tag", "aB"] and o["globe"] == [False, True] and o["shot"] == [True] and o["exit"] == [False, False, False]
         print("PASS" if ok and not errs else "FAIL"); print("errors: none" if not errs else "errors: " + str(errs[:5])); await b.close()
         if not ok or errs: sys.exit(1)
 asyncio.run(main())

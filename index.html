@@ -314,7 +314,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.61";              // Just Trees
+const VERSION = "3.62";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -12989,6 +12989,7 @@ function uwTick(dt, I) {                                     // runs after you'v
 const _rcF = new THREE.Vector3(), _rcA = new THREE.Vector3();
 function vrFire() {
   let late = 0; if (vr.plHover) return;                      // (pointing at the player list, not shooting)
+  const climb0 = vr.climb || 0;                                // (a PC: the climb so far, so the first shot of a burst lands dead on)
   if (state !== "play" || gameMode === "hike" || !vr.gun || !vr.gun.visible || MP.dead > 0 || COMP.out) return;   // (flying too) (out of a Competitive game: watching)
   const huntM = ARMED(), S = GUNSPOT[vr.gunKind], W = huntM ? WEAP[vr.gunKind] : null;
   if (huntM) {
@@ -13009,7 +13010,11 @@ function vrFire() {
   }
   // a real bullet: it flies at the gun's speed and drops, so far shots take time (lead a runner) and fall (aim a touch high). No spread (auto guns climb, see RECOIL).
   const from = vr.gun.localToWorld(new THREE.Vector3(...S.muzzle)), dir = new THREE.Vector3(0, 0, -1).applyQuaternion(vr.gun.quaternion);
-  if (vr.gunKind === "hunt" && !vr.two) {                     // a sniper fired from one hand goes anywhere (4–16°, any way), with a hard jolt
+  if (PCX.on) {                                               // a PC: the shot goes where the crosshair is (whatever's under it, else 200 m out), plus the climb of an automatic
+    const cf = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), ht = castShot(camera.position.clone(), cf.clone(), 400);
+    const tgt = ht && ht.p ? ht.p.clone() : camera.position.clone().addScaledVector(cf, 200); dir.copy(tgt).sub(from).normalize();
+    if (climb0) dir.applyAxisAngle(new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), climb0);
+  } else if (vr.gunKind === "hunt" && !vr.two) {                     // a sniper fired from one hand goes anywhere (4–16°, any way), with a hard jolt
     const ax = new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).cross(dir).normalize(); dir.applyAxisAngle(ax, (4 + Math.random() * 12) * Math.PI / 180);
     const ms = set.hand === "right" ? "R" : "L"; buzz(ms, 1, 120);
   }
