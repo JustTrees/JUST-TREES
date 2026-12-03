@@ -314,7 +314,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.62";              // Just Trees
+const VERSION = "3.63";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -13456,6 +13456,13 @@ function thermPrep(q, k, span = .51) {                         // (span: how far
   thermRender(T.rt, cam);
   const U = zoomOverlay().material.uniforms; U.uTherm.value = 1; U.uDepth.value = T.rt.depthTexture; U.uCol.value = T.rt.texture; U.uTime.value = performance.now() / 1000; U.uK.value = 1; U.uPx.value = 1 / N; U.uSpan.value = span;
 }
+function pcxThermRender() {                                    // a PC: the thermal scope (or binoculars) fills the screen, drawn like the headset's lens
+  const ov = zoomOverlay(), U = ov.material.uniforms, q = camera.quaternion.clone(), k = .5 / (.72 * Math.tan(camera.fov * Math.PI / 360));
+  U.uK.value = k; U.uMode.value = vr.scoped ? 0 : 1; U.uOpen.value = 1; U.uRoll.value = 0;
+  const ro = vr.scoped && vr.gunKind === "hunt", bro = !vr.scoped && vr.binos && geoHas("tbinos"); U.uTxtOn.value = ro || bro ? 1 : 0; if (ro) U.uTxt.value = scopeReadout(); else if (bro) U.uTxt.value = binoReadout(q);
+  thermPrep(q, k, vr.scoped ? .51 : .66); U.uK.value = k;   // (thermPrep sets the headset's 1)
+  camera.updateMatrixWorld(); ov.visible = true; THERM.ovScene.add(ov); renderer.render(THERM.ovScene, camera); scene.add(ov); ov.visible = false;
+}
 function vrZoomRender() {
   const xr = renderer.xr, k = vr.zoomK, q = zoomViewQ(vr.scoped && vr.gun ? vr.gun.quaternion : vr.binoQ);
   const ov = zoomOverlay(), U = ov.material.uniforms; U.uK.value = k; U.uMode.value = vr.scoped ? 0 : 1; U.uOpen.value = vr.zoomOpen;
@@ -15529,7 +15536,7 @@ function pcxTick(dt) {                                             // (each fram
   const zf = vr.scoped ? scopeFovs()[vr.zoom] : vr.binos ? (binoFovs()[vr.zoom] || 11) : vr.ads && vr.gun && vr.gun.visible ? 50 : PCX.fov, a = innerWidth / Math.max(1, innerHeight);   // (no scope: down the sights, a little closer)
   if (Math.abs(camera.fov - zf) > .01 || Math.abs(camera.aspect - a) > .001) { camera.fov = zf; camera.aspect = a; camera.updateProjectionMatrix(); }
   const scp = !!(vr.scoped || vr.binos) && state === "play", play = state === "play" && !VRUI.on;
-  document.body.classList.toggle("pcxScope", scp); document.body.classList.toggle("pcxRet", scp && !!vr.scoped); document.body.classList.toggle("pcxMenu", !play); document.body.classList.toggle("pcxPlay", play && !scp && !vr.ads);
+  const th = scp && thermalOk(); document.body.classList.toggle("pcxScope", scp && !th); document.body.classList.toggle("pcxRet", scp && !th && !!vr.scoped); document.body.classList.toggle("pcxMenu", !play); document.body.classList.toggle("pcxPlay", play && !scp && !vr.ads);
   if (vr.cross) vr.cross.visible = false;                         // (the headset's floating aim mark: the crosshair does that here)
   if (wrist) wrist.visible = false; if (watchM) watchM.visible = false;
   if (vr.scoped && state === "play") { if (vr.gun) vr.gun.visible = false; if (zoomOv) zoomOv.visible = false; }   // (looking through the scope: the whole screen is the scope, no rifle in the way)   // (no watch floating where your wrist would be)
@@ -20712,7 +20719,7 @@ function loop(now) {
     if (DEV.ok) perfApply();
     statuesBefore(); skyPaintTick(); torchStale();
     const pr0 = pf0 ? perfT() : 0;
-    if (vr.on && state === "play" && (vr.scoped || vr.binos) && renderer.xr.isPresenting) vrZoomRender(); else renderer.render(scene, camera);
+    if (vr.on && state === "play" && (vr.scoped || vr.binos) && renderer.xr.isPresenting) vrZoomRender(); else if (PCX.on && state === "play" && !VRUI.on && thermalOk()) pcxThermRender(); else renderer.render(scene, camera);
     statuesAfter(); skyPaintAfter();
     if (pf0) { perfAdd("draw", perfT() - pr0); SPD.calls = renderer.info.render.calls; SPD.tris = renderer.info.render.triangles; }
     if (PHOTO.want) { try { photoShoot(); } catch (e) { PHOTO.want = false; console.warn("photo", e); } }
