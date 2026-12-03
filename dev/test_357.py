@@ -62,6 +62,17 @@ async def main():
           D.PCX.yaw = Math.atan2(-dx, -dz) - D.vr.yaw; D.PCX.pitch = Math.atan2(tw.y - cp.y, Math.hypot(dx, dz)); fr(5); const aim = !!D.BT.towAim;
           D.PCX.mb[0] = true; fr(2); D.PCX.mb[0] = false; fr(150); const sk = D.BT.ski; r.push([aim, !!sk, !!sk && !sk.wait, +V.sp.toFixed(1)]);
           D.btClear(); return r; }""")
+        # (3.65) diving: the dive ship, E lets go of the wheel, look at the ladder, click: in the water with scuba (not straight back aboard); W looking down swims down
+        o["dive"] = await pg.evaluate("""() => { const P = D.P;
+          let spot = null; for (let k = 0; k < 40000 && !spot; k++) { const a = k * 2.4, rr = 30 + k * .6, x = P.x + Math.cos(a) * rr, z = P.z + Math.sin(a) * rr;
+            if (D.H(x, z) > D.water - 12 || !D.geoSalty({ x, z })) continue; let ok = true; for (let i = 0; i < 12 && ok; i++) { const b = i / 12 * 6.283; for (const r of [15, 30, 45]) if (D.H(x + Math.cos(b) * r, z + Math.sin(b) * r) > D.water - 5) ok = false; } if (ok) spot = [x, z]; }
+          if (!spot) return ['nospot'];
+          P.x = spot[0]; P.z = spot[1]; P.y = D.H(P.x, P.z); P.yaw = 0; D.vr.ox = P.x; D.vr.oz = P.z; D.vr.yaw = 0; D.PCX.yaw = 0; D.PCX.pitch = 0;
+          D.GEO.items.add('diveship'); D.btTakeOut('dive'); const V = D.BT.me; D.btDrive(); fr(10);
+          window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE' })); fr(5);
+          const aim = () => { const lad = V.obj.localToWorld(D.DV_LADDER.clone()), cp = D.camera.position, dx = lad.x - cp.x, dz = lad.z - cp.z; D.PCX.yaw = Math.atan2(-dx, -dz) - D.vr.yaw; D.PCX.pitch = Math.atan2(lad.y - cp.y, Math.hypot(dx, dz)); };
+          for (let i = 0; i < 5; i++) { aim(); fr(1); } const r = [!!D.BT.ladAim]; aim(); D.PCX.mb[0] = true; fr(1); D.PCX.mb[0] = false; fr(10); r.push(!!D.DIVE.on, !D.BT.ride);
+          const y0 = P.y; D.PCX.pitch = -1.2; D.PCX.k.KeyW = true; fr(120); D.PCX.k.KeyW = false; r.push(+(y0 - P.y).toFixed(1)); D.PCX.pitch = 0; D.btClear(); fr(3); return r; }""")
         # the dev key keyboard (five clicks on the title): typing on the real keyboard
         o["type"] = await pg.evaluate("""() => { D.VRUI.keyFor = 'friend'; D.vruiOpen('tag'); const k = c => window.dispatchEvent(new KeyboardEvent('keydown', { code: c.length === 1 ? 'Key' + c.toUpperCase() : c, key: c.length === 1 ? c : '' }));
           k('a'); k('B'); k('c'); k('Backspace'); const r = [D.VRUI.stage, D.VRUI.tagEdit]; D.vruiClose(); return r; }""")
@@ -76,7 +87,7 @@ async def main():
              and o["menu"][0] is True and o["menu"][2] is False and o["menu"][3] == "play" \
              and len(bt) == 10 and bt[9][:3] == [True, True, True] and bt[9][3] > 8 and bt[0] and bt[1] and bt[2] and bt[3] and bt[4] > 25 and abs(bt[5]) > .3 and abs(bt[6] - bt[7]) < .6 and abs(bt[8] - bt[7]) < .6 \
              and o["guns"] == [True, True, True] and o["look"] == [True, True, True, False, True] \
-             and o["type"] == ["tag", "aB"] and o["globe"] == [False, True] and o["shot"] == [True] and o["exit"] == [False, False, False]
+             and o["type"] == ["tag", "aB"] and o["dive"][:3] == [True, True, True] and o["dive"][3] > 2 and o["globe"] == [False, True] and o["shot"] == [True] and o["exit"] == [False, False, False]
         print("PASS" if ok and not errs else "FAIL"); print("errors: none" if not errs else "errors: " + str(errs[:5])); await b.close()
         if not ok or errs: sys.exit(1)
 asyncio.run(main())
