@@ -55,7 +55,13 @@ async def main():
           const out = D.btTakeOut(), V = D.BT.me; D.btDrive(); fr(5); const grips = !!D.pcxRide(), d0 = +Math.hypot(P.x - V.x, P.z - V.z).toFixed(2);
           const x0 = V.x, z0 = V.z, y0 = V.yaw; D.PCX.k.KeyW = true; fr(150); const d = Math.hypot(V.x - x0, V.z - z0), y1 = V.yaw, d1 = +Math.hypot(P.x - V.x, P.z - V.z).toFixed(2);
           D.PCX.k.KeyA = true; fr(60); D.PCX.k.KeyA = false; D.PCX.k.KeyW = false; fr(5); let dy = V.yaw - y1; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-          const r = [out, !!D.BT.ride, grips, !!D.BT.ride.eng, +d.toFixed(1), +dy.toFixed(2), +Math.hypot(P.x - V.x, P.z - V.z).toFixed(2), d0, d1]; D.btClear(); return r; }""")
+          const r = [out, !!D.BT.ride, grips, !!D.BT.ride.eng, +d.toFixed(1), +dy.toFixed(2), +Math.hypot(P.x - V.x, P.z - V.z).toFixed(2), d0, d1];
+          D.PCX.k.KeyW = true; fr(90); D.PCX.k.KeyW = false;   /* (3.64) skiing: E lets go of the wheel, look at the tow tower, click */
+          window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE' })); fr(5);
+          const tw = V.obj.localToWorld(D.BT_TOW.clone()), cp = D.camera.position, dx = tw.x - cp.x, dz = tw.z - cp.z;
+          D.PCX.yaw = Math.atan2(-dx, -dz) - D.vr.yaw; D.PCX.pitch = Math.atan2(tw.y - cp.y, Math.hypot(dx, dz)); fr(5); const aim = !!D.BT.towAim;
+          D.PCX.mb[0] = true; fr(2); D.PCX.mb[0] = false; fr(150); const sk = D.BT.ski; r.push([aim, !!sk, !!sk && !sk.wait, +V.sp.toFixed(1)]);
+          D.btClear(); return r; }""")
         # the dev key keyboard (five clicks on the title): typing on the real keyboard
         o["type"] = await pg.evaluate("""() => { D.VRUI.keyFor = 'friend'; D.vruiOpen('tag'); const k = c => window.dispatchEvent(new KeyboardEvent('keydown', { code: c.length === 1 ? 'Key' + c.toUpperCase() : c, key: c.length === 1 ? c : '' }));
           k('a'); k('B'); k('c'); k('Backspace'); const r = [D.VRUI.stage, D.VRUI.tagEdit]; D.vruiClose(); return r; }""")
@@ -68,7 +74,7 @@ async def main():
              and o["pack"] == [True, False] \
              and o["scope"][2] is True and o["scope"][1] < o["scope"][0] and abs(o["scope"][-1] - o["scope"][0]) < .5 \
              and o["menu"][0] is True and o["menu"][2] is False and o["menu"][3] == "play" \
-             and len(bt) == 9 and bt[0] and bt[1] and bt[2] and bt[3] and bt[4] > 25 and abs(bt[5]) > .3 and abs(bt[6] - bt[7]) < .6 and abs(bt[8] - bt[7]) < .6 \
+             and len(bt) == 10 and bt[9][:3] == [True, True, True] and bt[9][3] > 8 and bt[0] and bt[1] and bt[2] and bt[3] and bt[4] > 25 and abs(bt[5]) > .3 and abs(bt[6] - bt[7]) < .6 and abs(bt[8] - bt[7]) < .6 \
              and o["guns"] == [True, True, True] and o["look"] == [True, True, True, False, True] \
              and o["type"] == ["tag", "aB"] and o["globe"] == [False, True] and o["shot"] == [True] and o["exit"] == [False, False, False]
         print("PASS" if ok and not errs else "FAIL"); print("errors: none" if not errs else "errors: " + str(errs[:5])); await b.close()
