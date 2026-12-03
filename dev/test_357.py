@@ -1,0 +1,61 @@
+"""3.57: the full game on a PC. The headset game runs with the mouse and keys standing in for the controllers: the mouse is your head,
+WASD walks, the left click is the trigger, E grabs, B (held) opens the pack, right click puts the gun's scope at your eye, Tab opens the menu.
+On a planet: walking with W, turning with the mouse, the pack with B, the scope with right click (a narrower view), the menu with Tab;
+then in the sea: the boat out of the pack, W drives it with your hands put on the wheel, A/D turn it. The headset's words come out as keys.
+Usage: python3 dev/test_357.py dbg.html"""
+import os, sys, asyncio, json, re
+from playwright.async_api import async_playwright
+here = os.path.dirname(os.path.abspath(__file__))
+GEN = re.search(r'GEN = """(.*?)"""', open(os.path.join(here, "test_275.py")).read(), re.S).group(1)
+PC = """() => { const P = D.P; D.PCX.on = true; D.vr.readInputs = D.pcxInputs; D.vr.ox = P.x; D.vr.oz = P.z; D.vr.oy = P.y; D.PCX.k = {}; D.PCX.mb = [false, false, false];
+  window.fr = n => { for (let i = 0; i < n; i++) { if (D.state === 'play') { D.vrTick(1 / 30); D.update(1 / 30); D.vrAfterMove(1 / 30); D.endlessTick(1 / 30); D.geoTick(1 / 30); } D.pcxTick(1 / 30); } };
+  fr(10); return 1; }"""
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(args=["--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"])
+        pg = await (await b.new_context(viewport={"width": 400, "height": 260})).new_page(); errs = []
+        pg.on("pageerror", lambda e: errs.append("PE " + str(e)[:300])); pg.on("console", lambda m: errs.append(m.text[:300]) if m.type == "error" else None)
+        await pg.goto("file://" + sys.argv[1]); await pg.wait_for_function("() => !!window.D", timeout=60000); await pg.wait_for_timeout(500)
+        await pg.evaluate(GEN, 60); await pg.evaluate(PC)
+        o = {}
+        # walk: W for two seconds, then turn the mouse and walk again: a different way
+        o["walk"] = await pg.evaluate("""() => { const P = D.P, x0 = P.x, z0 = P.z; D.PCX.k.KeyW = true; fr(60); const d1 = Math.hypot(P.x - x0, P.z - z0), a1 = Math.atan2(P.x - x0, P.z - z0);
+          const x1 = P.x, z1 = P.z; D.PCX.yaw += 1.5; fr(60); D.PCX.k.KeyW = false; fr(5); const a2 = Math.atan2(P.x - x1, P.z - z1);
+          let da = Math.abs(a2 - a1); if (da > Math.PI) da = 2 * Math.PI - da;
+          const cam = new D.THREE.Vector3(0, 0, -1).applyQuaternion(D.camera.quaternion);
+          return [+d1.toFixed(1), +da.toFixed(2), +Math.hypot(D.camera.position.x - P.x, D.camera.position.z - P.z).toFixed(2), +Math.abs(Math.atan2(Math.sin(Math.atan2(-cam.x, -cam.z) - D.PCX.yaw - D.vr.yaw), Math.cos(Math.atan2(-cam.x, -cam.z) - D.PCX.yaw - D.vr.yaw))).toFixed(2)]; }""")
+        # the words: the headset's buttons said as keys
+        o["words"] = await pg.evaluate("() => [D.pcxWords('Pull the trigger to shoot'), D.pcxWords('Hold both grips'), D.pcxWords('hold X for your pack')]")
+        # the pack: hold B (a real 350 ms)
+        await pg.evaluate("() => { D.PCX.k.KeyB = true; fr(2); return 1; }"); await pg.wait_for_timeout(450)
+        o["pack"] = await pg.evaluate("() => { fr(3); const a = !!D.GEO.packOpen; D.PCX.k.KeyB = false; fr(3); return [a, !!D.GEO.packOpen]; }")
+        # the scope: a gun in hand, right click: the view narrows; let go: back
+        o["scope"] = await pg.evaluate("""() => { const f0 = D.camera.fov; const kinds = Object.keys(D.GUNSPOT); D.vr.gunKind = D.vr.gunKind || kinds[0];
+          D.PCX.mb[2] = true; fr(20); const a = [+D.camera.fov.toFixed(1), D.vr.ads, !!(D.vr.gun && D.vr.gun.visible), D.vr.gunKind, D.vr.weapon]; D.PCX.mb[2] = false; fr(20); return [+f0.toFixed(1), ...a, +D.camera.fov.toFixed(1)]; }""")
+        # the menu: Tab
+        o["menu"] = await pg.evaluate("() => { D.PCX.menu = 2; fr(4); const a = [D.VRUI.on, D.VRUI.stage]; window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Tab' })); fr(4); return [...a, D.VRUI.on, D.state]; }")
+        # the boat: out in the sea, W drives (hands go on the wheel), A turns
+        o["boat"] = await pg.evaluate("""() => { const P = D.P;
+          let spot = null, bestY = 0; const run = (x, z, yy) => { let d = 6; while (d < 220 && D.H(x - Math.sin(yy) * d, z - Math.cos(yy) * d) < D.water - 2.5) d += 6; return d; };
+          for (let k = 0; k < 20000 && !spot; k++) { const a = k * 2.4, rr = 20 + k * 1.5, x = P.x + Math.cos(a) * rr, z = P.z + Math.sin(a) * rr, h = D.H(x, z);
+            if (h < D.water - .4 && h > D.water - 1.3 && D.geoSalty({ x, z })) for (let i = 0; i < 16; i++) { const yy = i / 16 * 6.283; if (run(x, z, yy) >= 200) { spot = [x, z]; bestY = yy; break; } } }
+          if (!spot) return ['nospot'];
+          P.x = spot[0]; P.z = spot[1]; P.y = D.water - .8; P.yaw = bestY; D.vr.ox = P.x; D.vr.oz = P.z; D.vr.yaw = bestY; D.PCX.yaw = 0;
+          const out = D.btTakeOut(), V = D.BT.me; D.btDrive(); fr(5); const grips = !!D.pcxRide(), d0 = +Math.hypot(P.x - V.x, P.z - V.z).toFixed(2);
+          const x0 = V.x, z0 = V.z, y0 = V.yaw; D.PCX.k.KeyW = true; fr(150); const d = Math.hypot(V.x - x0, V.z - z0), y1 = V.yaw, d1 = +Math.hypot(P.x - V.x, P.z - V.z).toFixed(2);
+          D.PCX.k.KeyA = true; fr(60); D.PCX.k.KeyA = false; D.PCX.k.KeyW = false; fr(5); let dy = V.yaw - y1; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+          const r = [out, !!D.BT.ride, grips, !!D.BT.ride.eng, +d.toFixed(1), +dy.toFixed(2), +Math.hypot(P.x - V.x, P.z - V.z).toFixed(2), d0, d1]; D.btClear(); return r; }""")
+        # out of the PC game: back to the menu
+        o["exit"] = await pg.evaluate("() => { D.pcxExit(); return [D.PCX.on, D.vr.readInputs === D.pcxInputs, document.body.classList.contains('pcx')]; }")
+        print(json.dumps(o))
+        w, bt = o["walk"], o["boat"]
+        ok = w[0] > 3 and w[1] > 1.2 and w[2] < .3 and w[3] < .05 \
+             and o["words"][0] == "Click to shoot" and o["words"][1] == "Hold E" and "hold B" in o["words"][2] \
+             and o["pack"] == [True, False] \
+             and o["scope"][2] is True and o["scope"][1] < o["scope"][0] and abs(o["scope"][-1] - o["scope"][0]) < .5 \
+             and o["menu"][0] is True and o["menu"][2] is False and o["menu"][3] == "play" \
+             and len(bt) == 9 and bt[0] and bt[1] and bt[2] and bt[3] and bt[4] > 25 and abs(bt[5]) > .3 and abs(bt[6] - bt[7]) < .6 and abs(bt[8] - bt[7]) < .6 \
+             and o["exit"] == [False, False, False]
+        print("PASS" if ok and not errs else "FAIL"); print("errors: none" if not errs else "errors: " + str(errs[:5])); await b.close()
+        if not ok or errs: sys.exit(1)
+asyncio.run(main())
