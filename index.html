@@ -7,7 +7,8 @@
 <title>JUST TREES 2.67</title>
 <style>
 body.pcx #hud,body.pcx .hbtn,body.pcx #huntHud,body.pcx #meters,body.pcx #aimDot,body.pcx #scope,body.pcx #binos,body.pcx #info,body.pcx #miniMap,body.pcx #pause,body.pcx #over,body.pcx #hint,body.pcx #zoneInfo,body.pcx #botInfo,body.pcx #nadeCount,body.pcx #scorePop,body.pcx #ctl{display:none!important}
-body.pcx::after{content:"";position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.6);pointer-events:none;z-index:50}
+body.pcx.pcxMenu::after{content:"";position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.6);pointer-events:none;z-index:50}
+body.pcx.pcxPlay::after{content:"";position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;pointer-events:none;z-index:50;background:linear-gradient(#fff,#fff) 50% 0/2px 7px no-repeat,linear-gradient(#fff,#fff) 50% 100%/2px 7px no-repeat,linear-gradient(#fff,#fff) 0 50%/7px 2px no-repeat,linear-gradient(#fff,#fff) 100% 50%/7px 2px no-repeat;filter:drop-shadow(0 0 1px #000)}
 body.pcx.pcxScope::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:49;background:radial-gradient(circle at 50% 50%,transparent 0,transparent 36vmin,rgba(0,0,0,.92) 37vmin)}
 #pcxBar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;max-width:min(980px,calc(100vw - 32px));padding:14px 18px;border-radius:14px;background:rgba(8,16,12,.86);color:#eef6ea;font:14px/1.45 system-ui,sans-serif;text-align:center;border:1px solid rgba(255,255,255,.15)}
 #pcxBar .pcxT{font-weight:700;font-size:18px;margin-bottom:6px}#pcxBar .pcxK{opacity:.85;margin-bottom:10px}#pcxBar.hidden{display:none}
@@ -312,7 +313,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.57";              // Just Trees
+const VERSION = "3.58";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -13022,6 +13023,7 @@ function vrFire() {
 // your own body: arms reach your real hands, the torso follows your head, legs step as you walk; your own head is hidden
 function vrAvatar(dt) {
   const I = vr.I; if (!I) return;
+  if (PCX.on) { if (vr.avatar) vr.avatar.group.visible = false; if (vr.meC) vr.meC.top.visible = false; return; }   // (a PC: no body of your own in view, like a PC shooter)
   if (charOn() && charSelf(dt, I)) { if (vr.avatar) vr.avatar.group.visible = false; return; }   // you're your character (the old soldier only while it loads)
   if (vr.meC) vr.meC.top.visible = false; if (vr.avatar) vr.avatar.group.visible = true;
   if (!vr.avatar) { const S = makeSoldier(MP.code ? UNIFORMS[mpUni(null)] : "green", 3); S.uniStyle = MP.code ? UNIFORMS[mpUni(null)] : "green"; S.rig.visible = false; S.B.head.children.forEach(c => { if (!c.isBone) c.visible = false; }); /* your own head, hood and mask stay hidden from you */ const cap = new THREE.Mesh(new THREE.CircleGeometry(.07, 20).rotateX(-Math.PI / 2), S.body.material); cap.position.y = .062; S.B.head.add(cap); /* closes the collar you look down past */ for (const sd of ["L", "R"]) S.B["hand" + sd].children.forEach(c => { if (!c.isBone) c.visible = false; }); /* your hands are drawn on their own, exactly on the controllers */ scene.add(S.group, S.shadow); vr.avatar = S; S.yaw = P.yaw; }
@@ -13128,6 +13130,7 @@ function headBlocked(x, y, z) {                            // your face can't go
   return false;
 }
 function climbTick(dt, I) {                               // returns true while climbing or flying through the air, so normal walking is skipped
+  if (PCX.on) { if (vr.cl) { vr.cl.hold = null; vr.cl.air = null; } return false; }   // (a PC: no climbing, no fling)
   const gunHands = gameMode === "pvp" && !VR_ON && vr.gunOut;                        // old PvP: the gun must be put away to climb
   const gunOutH = ARMED() && vr.gunOut, mainS = set.hand === "right" ? "R" : "L";    // Hunting: the gun hand holds the gun, the off hand can still hold on
   const sides = { R: I.hands.right, L: I.hands.left };
@@ -13304,7 +13307,7 @@ function vrHands() {
   const I = vr.I; if (!I) return;
   const HO = vrHandsParts(), C = vr.cl || { was: {}, hold: null };
   for (const [side, hand] of [["R", "right"], ["L", "left"]]) {
-    const h = I.hands[hand], H = HO[side]; if (!h || (PCX.on && VRUI.on && !VRUI.inWorld)) { H.g.visible = false; continue; }   // (a PC in the menus: no hands in the way)
+    const h = I.hands[hand], H = HO[side]; if (!h || PCX.on) { H.g.visible = false; continue; }   // (a PC: no hands drawn, just what you hold)
     const p = handPose(hand, h), isMain = hand === set.hand, onGun = vr.gun && vr.gun.visible && (isMain || vr.two);
     H.g.visible = true; H.g.position.copy(p.pos); H.g.quaternion.copy(p.q);
     const g = onGun ? 1 : h.grip, t = h.trig || 0;
@@ -15484,6 +15487,8 @@ function pcxInputs() {                                             // the "contr
   const main = { pos: at(sg * .17, -.24, -.34), q: headQ.clone(), rayPos: at(0, -.015, -.05), rayQ: headQ.clone(), trig: PCX.mb[0] ? 1 : 0, grip: grabE, stickBtn: 0, a: k("KeyF") ? 1 : 0, b: k("KeyV") ? 1 : 0, sx: 0, sy: wh };
   const off = { pos: at(-sg * .17, -.26, -.32), q: headQ.clone(), rayPos: at(-sg * .17, -.26, -.32), rayQ: headQ.clone(), trig: k("KeyQ") ? 1 : 0, grip: grabE, stickBtn: k("ShiftLeft") || k("ShiftRight") ? 1 : 0,
     a: k("KeyB") ? 1 : 0, b: menuP, sx: (k("KeyD") ? 1 : 0) - (k("KeyA") ? 1 : 0), sy: (k("KeyS") ? 1 : 0) - (k("KeyW") ? 1 : 0) };
+  if (state === "play" && !VRUI.on && vr.gun && vr.gun.visible) {   // the gun points where the crosshair is (30 m out)
+    const tgt = head.clone().add(new THREE.Vector3(0, 0, -30).applyQuaternion(headQ)); main.rayQ.setFromRotationMatrix(new THREE.Matrix4().lookAt(main.pos, tgt, new THREE.Vector3(0, 1, 0))); }
   // right click: up at your eye down the gun (the scope), or binoculars with nothing in your hand
   if (PCX.mb[2] && state === "play" && !VRUI.on) {
     const G = vr.gun && vr.gun.visible ? GUNSPOT[vr.gunKind] : null;
@@ -15517,7 +15522,24 @@ function pcxTick(dt) {                                             // (each fram
   const I = pcxInputs(); camera.position.copy(I.head); camera.quaternion.copy(I.headQ);
   const zf = vr.scoped ? scopeFovs()[vr.zoom] : vr.binos ? (binoFovs()[vr.zoom] || 11) : vr.ads && vr.gun && vr.gun.visible ? 50 : PCX.fov, a = innerWidth / Math.max(1, innerHeight);   // (no scope: down the sights, a little closer)
   if (Math.abs(camera.fov - zf) > .01 || Math.abs(camera.aspect - a) > .001) { camera.fov = zf; camera.aspect = a; camera.updateProjectionMatrix(); }
-  document.body.classList.toggle("pcxScope", !!(vr.scoped || vr.binos) && state === "play");
+  const scp = !!(vr.scoped || vr.binos) && state === "play", play = state === "play" && !VRUI.on;
+  document.body.classList.toggle("pcxScope", scp); document.body.classList.toggle("pcxMenu", !play); document.body.classList.toggle("pcxPlay", play && !scp && !vr.ads);
+  if (vr.cross) vr.cross.visible = false;                         // (the headset's floating aim mark: the crosshair does that here)
+  if (typeof wrist !== "undefined" && wrist) wrist.visible = false;   // (no watch floating where your wrist would be)
+}
+function pcxGunKeys() { return wheelKeys().filter(k => k !== "pack"); }
+function pcxGunNow() { return vr.gpsMode ? "gps" : vr.flareMode ? "flare" : vr.nadeMode ? "gren" : vr.bowMode ? "bow" : vr.weapon; }
+function pcxGunStep(d) {                                           // the mouse wheel: the next weapon you have
+  const ks = pcxGunKeys(), n = ks.length; if (!n) return; let i = ks.indexOf(pcxGunNow());
+  for (let t = 0; t < n; t++) { i = ((i + d) % n + n) % n; const was = pcxGunNow() + vr.gunOut; pickGun(ks[i]); if (pcxGunNow() + vr.gunOut !== was) return; }
+}
+function pcxType(e) {                                              // typing on the real keyboard into the headset's keyboard
+  const P = VRUI.panels.tag, max = VRUI.keyFor === "friend" ? 6 : VRUI.keyFor ? 24 : 12;
+  if (e.code === "Backspace") VRUI.tagEdit = (VRUI.tagEdit || "").slice(0, -1);
+  else if (e.code === "Enter" || e.code === "NumpadEnter") { const w = P && P.widgets.find(q => q.label === "OK"); if (w) w.on(); return true; }
+  else if (e.key && e.key.length === 1 && !e.ctrlKey && !e.metaKey) VRUI.tagEdit = ((VRUI.tagEdit || "") + e.key).slice(0, max);
+  else return false;
+  e.preventDefault(); if (P) uiDraw(P); return true;
 }
 function pcxWords(t) {                                             // the headset's words, said in keys
   if (!PCX.on || typeof t !== "string") return t;
@@ -15532,7 +15554,7 @@ function pcxWords1(t) {
 function pcxBar() {                                                // the little strip at the bottom: how to play, how to get the mouse back, the way out
   let b = $("pcxBar");
   if (!b) { b = document.createElement("div"); b.id = "pcxBar"; document.body.appendChild(b);
-    b.innerHTML = '<div class="pcxT">Click the game to play</div><div class="pcxK">Mouse: look · Left click: shoot / choose / use · Right click: aim or scope (no gun: binoculars) · Wheel: zoom<br>WASD: walk · Shift: sprint · E: grab · F: gun (hold: weapon wheel) · R: reload · B: tool (hold: backpack) · Q: map · V: mark · C: crouch · Tab: menu<br>On a vehicle: W throttle · A/D steer · S reverse · E let go (then point and click to hop off) · Esc: free the mouse</div><button class="btn secondary" id="pcxOut">Back to the PC menu</button>';
+    b.innerHTML = '<div class="pcxT">Click the game to play</div><div class="pcxK">Mouse: look · Left click: shoot / choose / use · Right click: aim or scope (no gun: binoculars) · Wheel or 1-9: switch weapons (scoped: zoom)<br>WASD: walk · Shift: sprint · E: grab · F: gun out / away · R: reload · B: tool (hold: backpack) · Q: map · V: mark · C: crouch · Tab: menu<br>On a vehicle: W throttle · A/D steer · S reverse · E let go (then point and click to hop off) · Esc: free the mouse</div><button class="btn secondary" id="pcxOut">Back to the PC menu</button>';
     b.addEventListener("mousedown", e => e.stopPropagation(), true); $("pcxOut").onclick = e => { e.stopPropagation(); pcxExit(); }; }
   b.classList.toggle("hidden", !PCX.on || document.pointerLockElement === renderer.domElement);
 }
@@ -15546,6 +15568,8 @@ for (const [ev, f] of [["keydown", e => {                          // (capture: 
   if (e.code === "Tab") { e.preventDefault(); if (!e.repeat) { if (VRUI.on && state === "pause") { vruiResume(); pcxLock(); } else PCX.menu = 2; } return; }   // (Tab again: back to the game)
   if (e.code === "KeyE" && !e.repeat && pcxRide()) PCX.hands = !PCX.hands;
   if (e.code === "KeyR" && !e.repeat) PCX.rl = 1;
+  if (VRUI.on && VRUI.stage === "tag" && pcxType(e)) return;                              // the on-screen keyboard: just type
+  const dg = /^Digit([1-9])$/.exec(e.code); if (dg && !e.repeat && state === "play" && !VRUI.on && ARMED()) { const ks = pcxGunKeys(); if (ks[dg[1] - 1]) pickGun(ks[dg[1] - 1]); }   // 1-9: straight to that weapon
   if (e.code === "Space") { e.preventDefault(); if (!e.repeat) input.jump = true; }
   PCX.k[e.code] = true; }],
   ["keyup", e => { if (!PCX.on) return; e.stopImmediatePropagation(); PCX.k[e.code] = false; }],
@@ -15555,7 +15579,8 @@ for (const [ev, f] of [["keydown", e => {                          // (capture: 
   ["pointerdown", e => { if (!PCX.on) return; if (e.target && e.target.closest && e.target.closest("#pcxBar")) return; e.stopImmediatePropagation(); }],
   ["mousemove", e => { if (!PCX.on) return; e.stopImmediatePropagation(); if (document.pointerLockElement !== renderer.domElement) return;
     const zs = camera.fov / 75; PCX.yaw -= e.movementX * .0022 * zs; PCX.pitch = Math.max(-1.5, Math.min(1.5, PCX.pitch - e.movementY * .0022 * zs)); }],
-  ["wheel", e => { if (!PCX.on) return; e.stopImmediatePropagation(); if (Math.abs(e.deltaY) > 1) PCX.wheel = e.deltaY < 0 ? -1 : 1; }]]) addEventListener(ev, f, { capture: true, passive: ev !== "wheel" && ev !== "keydown" && ev !== "mousedown" });
+  ["wheel", e => { if (!PCX.on) return; e.stopImmediatePropagation(); if (Math.abs(e.deltaY) < 1) return;
+    if (state === "play" && !VRUI.on && !vr.scoped && !vr.binos && ARMED()) pcxGunStep(e.deltaY > 0 ? 1 : -1); else PCX.wheel = e.deltaY < 0 ? -1 : 1; }]]) addEventListener(ev, f, { capture: true, passive: ev !== "wheel" && ev !== "keydown" && ev !== "mousedown" });
 
 /* ---------------- Player ---------------- */
 let footEnv = { snow: false, sandy: false, leaves: false, snowLine: 1e9 };

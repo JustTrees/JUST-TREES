@@ -32,6 +32,10 @@ async def main():
         # the scope: a gun in hand, right click: the view narrows; let go: back
         o["scope"] = await pg.evaluate("""() => { const f0 = D.camera.fov; const kinds = Object.keys(D.GUNSPOT); D.vr.gunKind = D.vr.gunKind || kinds[0];
           D.PCX.mb[2] = true; fr(20); const a = [+D.camera.fov.toFixed(1), D.vr.ads, !!(D.vr.gun && D.vr.gun.visible), D.vr.gunKind, D.vr.weapon]; D.PCX.mb[2] = false; fr(20); return [+f0.toFixed(1), ...a, +D.camera.fov.toFixed(1)]; }""")
+        # weapons: the wheel steps to the next one you have, 1-9 go straight to one; no hands or body drawn; no climbing; the dot only in menus
+        o["guns"] = await pg.evaluate("""() => { const a = D.pcxGunNow(); D.pcxGunStep(1); fr(3); const b = D.pcxGunNow(); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit1' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Digit1' })); fr(3);
+          return [a !== b, D.pcxGunNow() === D.pcxGunKeys()[0], D.vr.gunOut]; }""")
+        o["look"] = await pg.evaluate("""() => { fr(2); const H = D.vrHandsObj; return [!!H && !H.L.g.visible && !H.R.g.visible, !(D.vr.avatar && D.vr.avatar.group.visible), document.body.classList.contains('pcxPlay'), document.body.classList.contains('pcxMenu'), !D.vr.climbing]; }""")
         # the menu: Tab
         o["menu"] = await pg.evaluate("() => { D.PCX.menu = 2; fr(4); const a = [D.VRUI.on, D.VRUI.stage]; window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Tab' })); fr(4); return [...a, D.VRUI.on, D.state]; }")
         # the boat: out in the sea, W drives (hands go on the wheel), A turns
@@ -45,6 +49,9 @@ async def main():
           const x0 = V.x, z0 = V.z, y0 = V.yaw; D.PCX.k.KeyW = true; fr(150); const d = Math.hypot(V.x - x0, V.z - z0), y1 = V.yaw, d1 = +Math.hypot(P.x - V.x, P.z - V.z).toFixed(2);
           D.PCX.k.KeyA = true; fr(60); D.PCX.k.KeyA = false; D.PCX.k.KeyW = false; fr(5); let dy = V.yaw - y1; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
           const r = [out, !!D.BT.ride, grips, !!D.BT.ride.eng, +d.toFixed(1), +dy.toFixed(2), +Math.hypot(P.x - V.x, P.z - V.z).toFixed(2), d0, d1]; D.btClear(); return r; }""")
+        # the dev key keyboard (five clicks on the title): typing on the real keyboard
+        o["type"] = await pg.evaluate("""() => { D.VRUI.keyFor = 'friend'; D.vruiOpen('tag'); const k = c => window.dispatchEvent(new KeyboardEvent('keydown', { code: c.length === 1 ? 'Key' + c.toUpperCase() : c, key: c.length === 1 ? c : '' }));
+          k('a'); k('B'); k('c'); k('Backspace'); const r = [D.VRUI.stage, D.VRUI.tagEdit]; D.vruiClose(); return r; }""")
         # out of the PC game: back to the menu
         o["exit"] = await pg.evaluate("() => { D.pcxExit(); return [D.PCX.on, D.vr.readInputs === D.pcxInputs, document.body.classList.contains('pcx')]; }")
         print(json.dumps(o))
@@ -55,7 +62,8 @@ async def main():
              and o["scope"][2] is True and o["scope"][1] < o["scope"][0] and abs(o["scope"][-1] - o["scope"][0]) < .5 \
              and o["menu"][0] is True and o["menu"][2] is False and o["menu"][3] == "play" \
              and len(bt) == 9 and bt[0] and bt[1] and bt[2] and bt[3] and bt[4] > 25 and abs(bt[5]) > .3 and abs(bt[6] - bt[7]) < .6 and abs(bt[8] - bt[7]) < .6 \
-             and o["exit"] == [False, False, False]
+             and o["guns"] == [True, True, True] and o["look"] == [True, True, True, False, True] \
+             and o["type"] == ["tag", "aB"] and o["exit"] == [False, False, False]
         print("PASS" if ok and not errs else "FAIL"); print("errors: none" if not errs else "errors: " + str(errs[:5])); await b.close()
         if not ok or errs: sys.exit(1)
 asyncio.run(main())
