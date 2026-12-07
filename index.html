@@ -314,7 +314,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.65";              // Just Trees
+const VERSION = "3.66";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -3476,7 +3476,7 @@ function mapRules() {                                         // what each mode 
   if (gameMode === "hike") { if (set.hikeMap !== "island") set.hikeMap = "endless"; }   // (Hike: the 3 km island or the planet) // Online: Hiking endless; Hunting the 3 km island or endless; Deathmatch every size; Treeocashing its planet
   else if (gameMode === "hunt" && set.comp) { if (set.huntMap === "globe") set.geoNet = true; else { set.geoNet = false; set.huntMap = "island"; set.edges = "island"; if (!COMP_SIZES.some(z => z[0] === set.size)) set.size = "medium"; } }   // Competitive Treeocashing: M to XXXL
   else if (gameMode === "hunt") { if (set.huntMap !== "endless" && set.huntMap !== "globe") { set.huntMap = "island"; set.size = "xxxl"; set.edges = "island"; } }
-  else if (gameMode === "pvp" && !MP.code) { if (set.pvpMap === "endless") { set.zone = "off"; set.capture = "off"; } else { set.pvpMap = "island"; set.size = "xxxl"; set.edges = "island"; } }
+  else if (gameMode === "pvp" && !MP.code) { if (set.pvpMap === "endless") { set.zone = "off"; set.capture = "off"; } else { set.pvpMap = "island"; if (!PVP_SIZES.some(z => z[0] === set.size)) set.size = "xxxl"; set.edges = "island"; } }   // (3.66: any size, XS up)
 }
 const geoMode = () => gameMode === "hunt" && set.huntMap === "globe" && (!MP.code || !!set.geoNet);   // (online too, on its own button) // (Treeocashing is live; always solo) // Geocaching (solo; Dev Mode only while it's tested)
 const spawnPick = () => !!MP.code && (gameMode === "hike" ? set.hikeMap === "endless" : huntEndless());   // online on endless land: how far apart everyone starts
@@ -12999,7 +12999,7 @@ function vrFire() {
     late = W.auto ? Math.max(0, Math.min(cl * .99, -vr.cool)) : 0;              // how long ago this shot was due
     vr.cool = cl - late; A.mag--; vr.kick = 0;
     if (W.auto) {                                                                 // recoil: the muzzle climbs (no scatter, same fire rate)
-      const lvl = vr.two ? 6 - Math.max(1, Math.min(5, tierOf(vr.gunKind))) : 6;
+      const lvl = vr.two || PCX.on ? 6 - Math.max(1, Math.min(5, tierOf(vr.gunKind))) : 6;   // (a PC: always the two-handed hold; there's no front hand to put on the stock)
       vr.climb = Math.min(RECOIL.max * Math.PI / 180, (vr.climb || 0) + RECOIL.up[lvl] * (W.recoil || 1) * (vr.ads ? RECOIL.ads : 1) * Math.PI / 180); vr.lastShot = performance.now();
     }
     if (gameMode === "hunt") scatterBeasts(P);
@@ -13998,8 +13998,9 @@ function vruiParts() {
   uiSlider(S2, lx, 516, cw, 0, 23.75, () => set.hour, v => { set.hour = v; }, .25);
   uiSlider(S2, lx, 666, cw, 0, 1, () => set.density, v => { set.density = v; }, .01);
   MONTHS.forEach((m, i) => uiBtn(S2, lx + i * 75, 790, 69, 62, m, () => { set.month = i; }, { active: () => set.month === i, fs: 24 }));   // one row
-  [["xs", "XS"], ["small", "S"], ["medium", "M"], ["large", "L"], ["xl", "XL"], ["xxl", "XXL"], ["xxxl", "XXXL"]].forEach(([k, l], i) => uiBtn(S2, rx + i * 112, 196, 106, 62, l, () => { set.size = k; set.huntMap = "island"; }, { active: () => set.size === k && !huntEndless(), hide: () => gameMode !== "pvp" || !onl() || geoMode(), fs: 30 }));   // (every size: online Deathmatch)
-  const mapPl = () => gameMode === "hike" ? set.hikeMap === "endless" : huntEndless() || pvpEndless(), mapBtns = () => geoMode() || compMode() || !(gameMode === "hike" || gameMode === "hunt" || (gameMode === "pvp" && !onl()));
+  [["xs", "XS"], ["small", "S"], ["medium", "M"], ["large", "L"], ["xl", "XL"], ["xxl", "XXL"], ["xxxl", "XXXL"]].forEach(([k, l], i) => uiBtn(S2, rx + i * 112, 196, 106, 62, l, () => { set.size = k; set.huntMap = "island"; if (!onl()) { set.pvpMap = "island"; mapRules(); } }, { active: () => set.size === k && !huntEndless() && !(!onl() && set.pvpMap === "endless"), hide: () => gameMode !== "pvp" || geoMode(), fs: 30 }));
+  uiBtn(S2, rx + 7 * 112, 196, 150, 62, "50 km", () => { set.pvpMap = "endless"; mapRules(); }, { active: () => set.pvpMap === "endless", hide: () => gameMode !== "pvp" || onl() || geoMode(), fs: 28 });   // (solo Deathmatch: or the planet)   // (every size: Deathmatch, solo too since 3.66)
+  const mapPl = () => gameMode === "hike" ? set.hikeMap === "endless" : huntEndless() || pvpEndless(), mapBtns = () => geoMode() || compMode() || !(gameMode === "hike" || gameMode === "hunt");   // (Deathmatch: the size row instead)
   uiBtn(S2, rx, 196, 300, 62, "Island · 3 km", () => { if (gameMode === "hike") set.hikeMap = "island"; else if (gameMode === "hunt") set.huntMap = "island"; else set.pvpMap = "island"; mapRules(); mpHostSetSync(); mpLobSync(true); }, { active: () => !mapPl(), hide: mapBtns });   // (Hike too)
   uiBtn(S2, rx + 310, 196, 300, 62, "Planet · 50 km", () => { if (gameMode === "hike") set.hikeMap = "endless"; else if (gameMode === "hunt") set.huntMap = "endless"; else set.pvpMap = "endless"; mapRules(); mpHostSetSync(); mpLobSync(true); }, { active: mapPl, hide: mapBtns });
   if (0) uiBtn(S2, rx, 196, 240, 62, "Start over", () => geoAsk("re", geoRestart), { labelFn: () => geoAsking("re") ? "Sure? Tap" : "Start over", hide: () => !geoMode() || !(geoLoad() && geoLoad().n), fs: 28 });   // back to level 0
@@ -18109,7 +18110,8 @@ function frRows() {                                             // what the Frie
 }
 // ---- the home screen ----
 const HOME_ARC = 62, HSIDE_ARC = 42, HSIDE_YAW = 53.5;
-const HOME = { sel: "geo", comp: "medium", ask: "" };
+const HOME = { sel: "geo", comp: "medium", pvp: "small", ask: "" };
+const PVP_SIZES = [["xs", "XS"], ["small", "S"], ["medium", "M"], ["large", "L"], ["xl", "XL"], ["xxl", "XXL"], ["xxxl", "XXXL"]];   // Deathmatch: every size again (3.66)
 const HOME_MODES = [
   ["geo", "Treeocashing", "Find caches on a whole planet", "A public planet for up to 8. You land on one that's already running if there's room, or start a new one. Find caches, level up, earn gear."],
   ["comp", "Competitive", "Race to the top, last one standing", "Treeocashing as a contest. Everyone climbs to Bigg Wigg, then the zone closes in. Your own public room: start when it fills."],
@@ -18138,6 +18140,7 @@ async function homePlay(custom) {
   if (set.huntMap === "globe") set.huntMap = "endless";
   if (gameMode !== k) setMode(k);
   if (!custom && !party) { const hm = set.huntMap, km = set.hikeMap, dn = set.dino; set.arena = null; $("randomBtn").click(); set.huntMap = hm; set.hikeMap = km; set.dino = dn; }   // a new place each time
+  if (k === "pvp") { if (HOME.pvp === "planet") set.pvpMap = "endless"; else { set.pvpMap = "island"; set.size = HOME.pvp; set.edges = "island"; } }   // (the size you picked on the home screen)
   sync(); vbFit();
   if (party || custom) vruiOpen(MP.code ? "lobby" : "setup"); else startNew();
 }
@@ -18188,6 +18191,7 @@ function homePanels() {
     g.font = "32px sans-serif"; g.fillStyle = UIC.text; uiWrap(g, m[3], px + 10, 266, 680, 42);
     if (HOME.sel === "comp") uiLabel(g, px + 10, 492, "Map size", HOME.comp === "globe" ? "Planet · top level 50" : "top level " + (COMP_SIZES.find(z => z[0] === HOME.comp) || [0, 0, 0])[2]);
     if (HOME.sel === "hunt" || HOME.sel === "hike") uiLabel(g, px + 10, 492, "Map");
+    if (HOME.sel === "pvp") uiLabel(g, px + 10, 492, "Map size", HOME.pvp === "planet" ? "The 50 km planet" : { xs: "Tiny: close and fast", small: "Small", medium: "Medium", large: "Large", xl: "Extra large", xxl: "Huge", xxxl: "The 3 km island" }[HOME.pvp]);
     g.font = "28px sans-serif"; g.fillStyle = UIC.dim; g.textAlign = "left";
     const note = guest() ? "You're in a party. The host picks the game." : homeParty() ? "Your party comes with you. Press Start in the lobby when you're ready." : MP.status && HOME.sel === "geo" ? MP.status : "";
     if (note) uiWrap(g, note, px + 10, 716, 680, 36);
@@ -18202,6 +18206,7 @@ function homePanels() {
   const mapIs = v => (HOME.sel === "hike" ? set.hikeMap : set.huntMap === "globe" ? "endless" : set.huntMap) === v;
   uiBtn(Pl, px + 10, 512, 335, 70, "Island · 3 km", () => mapSet("island"), { active: () => !mapIs("endless"), hide: () => (HOME.sel !== "hunt" && HOME.sel !== "hike") || guest(), fs: 32 });
   uiBtn(Pl, px + 355, 512, 335, 70, "Planet · 50 km", () => mapSet("endless"), { active: () => mapIs("endless"), hide: () => (HOME.sel !== "hunt" && HOME.sel !== "hike") || guest(), fs: 32 });
+  [...PVP_SIZES, ["planet", "50 km"]].forEach(([k, l], i) => uiBtn(Pl, px + 10 + i * 86, 512, 80, 70, l, () => { HOME.pvp = k; uiDraw(Pl); }, { active: () => HOME.pvp === k, hide: opt("pvp"), fs: k === "planet" ? 22 : k === "xxxl" ? 22 : 28 }));
   uiBtn(Pl, px + 10, 600, 335, 70, "Prehistoric", () => { set.dino = !set.dino; if (MP.host && MP.code) { mpHostSetSync(); mpLobSync(true); } uiDraw(Pl); }, { active: () => !!set.dino, hide: opt("hunt"), fs: 32, labelFn: () => set.dino ? "Prehistoric · on" : "Prehistoric · off" });
   uiBtn(Pl, px + 10, 790, 440, 130, "Play", () => homePlay(false), { primary: true, fs: 64, hide: guest, labelFn: () => HOME.sel === "join" ? "See rooms" : homeParty() ? "To the lobby" : "Play" });
   uiBtn(Pl, px + 470, 790, 220, 130, "Custom", () => homePlay(true), { fs: 36, hide: () => guest() || HOME.sel === "join" || HOME.sel === "geo" || (HOME.sel === "comp" && !homeParty()) || homeParty() });

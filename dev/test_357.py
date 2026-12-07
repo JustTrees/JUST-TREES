@@ -43,6 +43,8 @@ async def main():
         # shooting: the bullet heads for what's under the crosshair (aimed at the ground 25 m out, from the hip)
         o["shot"] = await pg.evaluate("""() => { const T = D.THREE; D.pickGun('pistol'); D.PCX.pitch = -Math.atan2(D.camera.position.y - D.groundAt(D.P.x, D.P.z), 25); fr(10);
           const n0 = D.tracers ? D.tracers.length : 0; D.arms.pistol.mag = 10; D.vr.cool = 0; D.vrFire(); fr(1); const r = [D.arms.pistol.mag === 9]; D.PCX.pitch = 0; fr(3); return r; }""")
+        # (3.66) recoil: a PC holds every gun like two hands do; five quick AR shots climb a little, not like one hand
+        o["recoil"] = await pg.evaluate("""() => { D.pickGun('ar'); fr(5); D.vr.climb = 0; let m = 0; for (let i = 0; i < 5; i++) { D.arms.ar.mag = 20; D.vr.cool = 0; D.vrFire(); m = Math.max(m, D.vr.climb); } fr(30); return [+(m * 180 / Math.PI).toFixed(2), +(D.vr.climb * 180 / Math.PI).toFixed(2)]; }""")
         # the menu: Tab
         o["menu"] = await pg.evaluate("() => { D.PCX.menu = 2; fr(4); const a = [D.VRUI.on, D.VRUI.stage]; window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Tab' })); fr(4); return [...a, D.VRUI.on, D.state]; }")
         # the boat: out in the sea, W drives (hands go on the wheel), A turns
@@ -87,7 +89,7 @@ async def main():
              and o["menu"][0] is True and o["menu"][2] is False and o["menu"][3] == "play" \
              and len(bt) == 10 and bt[9][:3] == [True, True, True] and bt[9][3] > 8 and bt[0] and bt[1] and bt[2] and bt[3] and bt[4] > 25 and abs(bt[5]) > .3 and abs(bt[6] - bt[7]) < .6 and abs(bt[8] - bt[7]) < .6 \
              and o["guns"] == [True, True, True] and o["look"] == [True, True, True, False, True] \
-             and o["type"] == ["tag", "aB"] and o["dive"][:3] == [True, True, True] and o["dive"][3] > 2 and o["globe"] == [False, True] and o["shot"] == [True] and o["exit"] == [False, False, False]
+             and o["type"] == ["tag", "aB"] and o["dive"][:3] == [True, True, True] and o["dive"][3] > 2 and o["globe"] == [False, True] and o["shot"] == [True] and 0 < o["recoil"][0] < 3 and o["recoil"][1] < .5 and o["exit"] == [False, False, False]
         print("PASS" if ok and not errs else "FAIL"); print("errors: none" if not errs else "errors: " + str(errs[:5])); await b.close()
         if not ok or errs: sys.exit(1)
 asyncio.run(main())
