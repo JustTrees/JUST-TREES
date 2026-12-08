@@ -314,7 +314,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.67";              // Just Trees
+const VERSION = "3.68";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -453,7 +453,7 @@ const MONTH_FULL = ["January","February","March","April","May","June","July","Au
 
 /* ---------------- Settings ---------------- */
 const TURN_SMOOTH = 2.4;                                         // smooth turning speed, radians a second at full stick (about 140°)
-const set = { land: "natural", lat: 45, hemi: 1, rough: .35, hour: 10, month: new Date().getMonth(), weather: "random", size: "medium", density: .5, edges: "endless", hikeMap: "endless", huntMap: "island", spawnD: 0, zone: "off", hand: "right", fling: 4.5, vrRes: "sharp", roundMin: 10, zoneHold: 60, zoneSpeed: 3, capture: "off" };
+const set = { dmgK: 1, headK: 2, land: "natural", lat: 45, hemi: 1, rough: .35, hour: 10, month: new Date().getMonth(), weather: "random", size: "medium", density: .5, edges: "endless", hikeMap: "endless", huntMap: "island", spawnD: 0, zone: "off", hand: "right", fling: 4.5, vrRes: "sharp", roundMin: 10, zoneHold: 60, zoneSpeed: 3, capture: "off" };
 try { const r = localStorage.getItem("jt-vrres"); if (r === "smooth" || r === "balanced" || r === "sharp") set.vrRes = r; } catch (_) {}
 const ROUND_SEC = 600, ZONE_WAIT = 120;
 
@@ -3216,6 +3216,12 @@ function footstep(kind, q, dest) {                          // (dest = another p
     sb.connect(f).connect(g).connect(out); sb.start(t, Math.random() * 1.5); sb.stop(t + dur + .02);
   };
   const heel = t0, toe = t0 + .07 + Math.random() * .03;   // heel, then toe
+  if (dest) {                                          // (3.68) someone else's step: a crisp scuff and a soft rattle of kit on top, the high sounds your ears place (low thuds alone don't say where)
+    const sc = { rock: [3200, 1.4], snow: [2600, 1.6], sand: [1900, 1], leaves: [3600, 1.2], water: [2200, .8] }[kind] || [2600, 1.1];
+    tex(heel + .004, "bandpass", sc[0], sc[1], .06, .2 * v, .004); tex(toe, "bandpass", sc[0] * 1.25, sc[1], .045, .12 * v, .004);
+    if (kind !== "water") for (let i = 0; i < 2; i++) { const t = heel + .03 + i * (.035 + Math.random() * .02), o = c.createOscillator(), g = c.createGain();   // a buckle or a sling clip
+      o.type = "triangle"; o.frequency.value = 3800 + Math.random() * 1800; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.022 * v, t + .002); g.gain.exponentialRampToValueAtTime(.0003, t + .05); o.connect(g).connect(out); o.start(t); o.stop(t + .06); }
+  }
   if (kind === "water") { tex(heel, "lowpass", 900, .7, .3, .3 * v, .03); tex(toe, "bandpass", 1400, 1, .2, .12 * v, .03); thud(heel, .1 * v); return; }
   thud(heel, (kind === "snow" ? .22 : .3) * v); thud(toe, .12 * v);
   if (kind === "snow") { tex(heel, "bandpass", 1300, 1.6, .16, .16 * v, .03); tex(toe, "bandpass", 2400, 2.2, .1, .06 * v); }          // squeaky crunch
@@ -12937,10 +12943,25 @@ function mpNearSpawn() {                                    // online Hunting an
     return [x, z]; }
   return null;
 }
+const SPAWNED = [];                                          // where people and bots came back in lately (so the next one doesn't land on top of them)
+function spawnedNote(x, z) { const n = performance.now(); SPAWNED.push([x, z, n]); while (SPAWNED.length && n - SPAWNED[0][2] > 5000) SPAWNED.shift(); }
+const spawnedNear = () => { const n = performance.now(); return SPAWNED.filter(r => n - r[2] < 5000); };
+function pvpSpawnFar() {                                       // Deathmatch: of many tries, the one furthest from every enemy (and anyone who just came back in), with a little luck
+  const foes = arenaFoes().concat(spawnedNear()), round = !!(GLOBE || ENDLESS), R = round ? 600 : EDGE - 20, cap = round ? 300 : Math.min(260, HALF * .9);
+  let best = null, bs = -1e9;
+  for (let k = 0; k < 180; k++) {
+    let x, z; if (round) { const a = Math.random() * 6.283, r = 120 + Math.random() * (R - 120); x = P.x + Math.cos(a) * r; z = P.z + Math.sin(a) * r; } else { x = (Math.random() * 2 - 1) * R; z = (Math.random() * 2 - 1) * R; }
+    if (!okSpot(x, z) || H(x, z) < water + 2 || inLava(x, z, 30) || slopeNy(x, z) < .75) continue;
+    const d = foes.length ? Math.min(...foes.map(f => Math.hypot(f[0] - x, f[1] - z))) : cap;
+    const sc = Math.min(d, cap) + Math.random() * cap * .15; if (sc > bs) { bs = sc; best = [x, z]; }
+  }
+  if (best) spawnedNote(best[0], best[1]); return best;
+}
 function uwRespawn() {                                      // wake up somewhere random on dry ground (online Hunting and Hiking, near another player)
   pteroCalm();                                               // the pteranodons don't pick you straight back up
   if (GEO.on && GLOBE) { if (!GEO.killedBy && UW.under) GEO.killedBy = "The water"; geoRespawn(); return; }   // Geocaching: anywhere on the planet
   let s = COMP.on ? null : mpNearSpawn();   // (Competitive: anywhere)
+  if (!s && gameMode === "pvp" && !ARENA && !GEO.on) s = pvpSpawnFar();   // (Deathmatch: the spot furthest from everyone, 3.68)
   if (!s && GLOBE) for (let k = 0; k < 400 && !s; k++) { const a = Math.random() * 6.283, r = 150 + Math.random() * 550, x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r;   // (the planet: back in somewhere near where you fell)
     if (H(x, z) > water + 2 && slopeNy(x, z) > .8 && !inLava(x, z, 30) && !beasts.some(A => A.pred && !A.dead && A.x !== undefined && Math.hypot(A.x - x, A.z - z) < 70)) s = [x, z]; }
   if (!s) s = arenaSpawnFar(arenaFoes());                          // (an arena: your side's start point furthest from the others)
@@ -14095,6 +14116,10 @@ function vruiParts() {
    ["Hand over the host", () => vruiOpen("ghost"), { personal: true, hide: () => !(MP.host && set.geoNet && mpOpen().length) }],
    ["Test Lab: guns", () => vruiOpen("gunlab"), { personal: true, hide: () => !GUNLAB.on || GEO.lab }],
    ["Test Lab tools", () => vruiOpen("glab"), { personal: true, hide: () => !(GEO.on && GEO.lab) }],
+   ["Damage", () => { const L = DMG_STEPS, i = L.findIndex(z => z[0] === (set.dmgK || 1)); set.dmgK = L[(i + 1) % L.length][0]; mpHostSetSync(); },
+     { hide: () => gameMode !== "pvp" || mpGuest(), labelFn: () => "Damage · " + ((DMG_STEPS.find(z => z[0] === (set.dmgK || 1)) || [0, "Normal"])[1]) }],   // (3.68) tap to step through
+   ["Head shots", () => { const L = HEAD_STEPS, i = L.indexOf(set.headK || 2); set.headK = L[(i + 1) % L.length]; mpHostSetSync(); },
+     { hide: () => gameMode !== "pvp" || mpGuest(), labelFn: () => "Head shots · x" + (set.headK || 2) }],
    ["Set height", () => vrHeightCheck("pause"), { personal: true }],
    ["Speed check", () => vruiOpen("perf"), { personal: true, hide: () => !DEV.ok }],
    ["New map, same settings", () => { pvpEndRound(); startNew(); }, { hide: () => mpGuest() || LAB.testing }],
@@ -17308,6 +17333,7 @@ const tierOf = k => lootMode() ? (vr.own[k] || 0) : 1;
 const magOf = k => Math.max(1, Math.round(WEAP[k].mag * TIER.mag[Math.max(1, tierOf(k))]));
 const DROPS = new Map(); let dropSeq = 0, PORCH = null;
 const devFull = () => DEV.ok && DEV.full;                     // Dev: Full level: every mode at the top (red guns, all grenades, full shield, the thermal scope)
+const DMG_STEPS = [[.5, "Low: twice the shots"], [.7, "Lower"], [1, "Normal"], [1.3, "Higher"]], HEAD_STEPS = [1.25, 1.5, 2, 2.5];   // Deathmatch damage (pause menu)
 function pvpLoadout() {                                     // every spawn: a 1-star pistol and nothing else
   if (devFull()) {                                          // (Dev Full level: every gun red, loaded, with plenty spare)
     vr.own = { hunt: 5, ar: 5, smg: 5, pistol: 5 }; if (gameMode === "hunt") vr.own.bow = 5;
@@ -17553,7 +17579,7 @@ Object.defineProperties(MP, {                               // the first other p
   conn: { get() { const h = MP.links.get(mpHostId()); if (h && h.conn) return h.conn; for (const L of MP.links.values()) if (L.conn) return L.conn; return null; } },
   call: { get() { for (const L of MP.links.values()) if (L.call) return L.call; return null; } } });
 const MP_PREFIX = "justtrees-v1-", MP_ICE = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun.cloudflare.com:3478" }];
-const MP_SET = ["lat", "hemi", "rough", "hour", "month", "weather", "size", "density", "edges", "hikeMap", "huntMap", "spawnD", "land", "roundMin", "zone", "zoneHold", "zoneSpeed", "capture", "teams", "comms", "dino", "arena", "botFill", "botSkill", "bigHead", "geoNet", "comp"];   // (the arena travels with the settings)
+const MP_SET = ["lat", "hemi", "rough", "hour", "month", "weather", "size", "density", "edges", "hikeMap", "huntMap", "spawnD", "land", "roundMin", "zone", "zoneHold", "zoneSpeed", "capture", "teams", "comms", "dino", "arena", "botFill", "botSkill", "bigHead", "geoNet", "comp", "dmgK", "headK"];   // (the arena travels with the settings)
 const mpHostId = () => MP.hostId || (MP_PREFIX + MP.code), mpMyId = () => (MP.peer && MP.peer.id) || "";
 const mpOpen = () => [...MP.links.values()].filter(L => L.open && !L.bad), mpCount = () => 1 + mpOpen().length;
 const mpGuest = () => !!MP.code && !MP.host;                 // (online in every mode)
@@ -18746,13 +18772,14 @@ function vbRoundStart() {                                                     //
 function vbJoin(B, start, placed) {                                          // into the map: a body, a pistol, a spot
   vbBody(B); if (start || !B.own) vbLoadout(B); else { for (const k in B.own) B.mag[k] = vbMagOf(B, k); B.reloadT = 0; B.burst = 0; B.climb = 0; }   // back in: its guns kept, magazines full
   B.hp = 100; B.sh = 0; B.alive = true; B.deadT = 0; B.k = B.k || 0; B.d = B.d || 0; B.pts = B.pts || 0;
-  const sp = vbSpawnSpot(B, start, placed); B.x = sp[0]; B.z = sp[1]; B.y = groundY(B.x, B.z); B.vx = B.vz = 0; B.vy = 0;
+  const sp = vbSpawnSpot(B, start, placed); spawnedNote(sp[0], sp[1]); B.x = sp[0]; B.z = sp[1]; B.y = groundY(B.x, B.z); B.vx = B.vz = 0; B.vy = 0;
   const S = B.S; S.x = B.x; S.y = B.y; S.z = B.z; S.yaw = Math.random() * 6.283; S.speed = 0; S.vx = S.vz = 0; S.onGround = true; S.crouchWant = 0; S.aimWant = 0; S.dead = false;
   B.onGround = true; vbMindReset(B); vbGunModel(B); if (B.C && B.C.deadT >= 0) vbRevive(B.C);
 }
 function vbSpawnSpot(B, start, placed) {
   const foes = []; if (placed) for (const p of placed) foes.push(p);
   for (const e of VB.ents) if (e.alive && e.id !== B.id && !vbMate(B.id, e.id)) foes.push([e.x, e.z]);
+  for (const r of spawnedNear()) foes.push(r);                                   // (and anyone who just came back in: 3.68)
   { const L = ARENA && ARENA.spawns; if (L && L.length) {                    // an arena's start points (its side's, in a team game)
       const side = teamsOn() ? vbTeam(B.id) + 1 : 0, ok = L.filter(p => !side || !p[2] || p[2] === side);
       if (ok.length) { let best = ok[0], bd = -1; for (const p of ok) { const d = foes.length ? Math.min(...foes.map(([a, b]) => Math.hypot(p[0] - a, p[1] - b))) : Math.random(); if (d > bd) { bd = d; best = p; } } return arenaSpawnNear(best); } } }
@@ -19878,7 +19905,7 @@ function mpPoseSoldier(S, s, dt) {                         // a player's body fr
 /* other players' gunshots and footsteps come from where they are (3D, HRTF). Shots carry far and faint (heard to `RANGE` m:
    AK ~600 = half an XL map, sniper further, SMG and pistol less), duller and later with distance; footsteps to ~35 m (sprinting loud,
    walking soft, crouching almost silent, a thump when they land; teammates quieter). */
-const PSND = { RANGE: { hunt: 780, ar: 600, smg: 520, pistol: 440 }, stepR: 35, shots: [], si: 0 };
+const PSND = { RANGE: { hunt: 780, ar: 600, smg: 520, pistol: 440 }, stepR: 45, shots: [], si: 0 };   // (3.68: footsteps heard from 45 m, was 35)
 function p3dVoice() {                                       // a 3D voice that only gives direction (we set the loudness ourselves)
   const c = SND.ctx, p = c.createPanner(); p.panningModel = "HRTF"; p.distanceModel = "linear"; p.rolloffFactor = 0; p.refDistance = 1; p.maxDistance = 1e5; p.connect(SND.master); return p;
 }
@@ -19894,9 +19921,9 @@ function mpShotSound(k, from, bot) {
   if (wet > .05) PSND.verb.push(now);
   return gunSample(shotN(k), vol, GSND.rate[k] * (1 + (Math.random() - .5) * .06), d / 343, GSND.thick[k] && d < 200, pv, lp, wet);
 }
-function vbStepOk(B) {                                         // only the 3 nearest bots' footsteps (within 25 m) are heard
+function vbStepOk(B) {                                         // only the 4 nearest bots' footsteps (within 40 m) are heard
   const now = performance.now(); if (!VB.stepAt || now - VB.stepAt > 400) { VB.stepAt = now; const c = camera.position;
-    VB.stepSet = new Set(VB.list.filter(b => b.alive && b.x !== undefined && Math.hypot(b.x - c.x, b.z - c.z) < 25).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z)).slice(0, 3)); }
+    VB.stepSet = new Set(VB.list.filter(b => b.alive && b.x !== undefined && Math.hypot(b.x - c.x, b.z - c.z) < 40).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z)).slice(0, 4)); }
   return VB.stepSet.has(B);
 }
 function mpStepTick(L, R, S, dt) {                          // their footsteps, from their feet
@@ -19908,8 +19935,8 @@ function mpStepTick(L, R, S, dt) {                          // their footsteps, 
   R.stepT = (R.stepT || 0) + dt * sp / (sp > 10 ? 3.6 : 2.9);
   if (R.stepT < 1 && !land) return; R.stepT = R.stepT % 1;
   if (!R.voice) R.voice = p3dVoice(); sndListener(); p3dAt(R.voice, S.x, S.y + .05, S.z);
-  const loud = land ? 1.3 : sp > 10 ? 1 : .5, crouch = S.crouchWant > .5 ? .25 : 1, mate = teamsOn() && mpMate(L) ? .55 : 1, fall = Math.pow(1 - d / PSND.stepR, 1.4);
-  footstep(surfaceAt(S.x, S.z, false), loud * crouch * mate * fall * 2.2 * (vbIsId(L.id) ? .6 : 1), R.voice);
+  const loud = land ? 1.3 : sp > 10 ? 1 : .65, crouch = S.crouchWant > .5 ? .25 : 1, mate = teamsOn() && mpMate(L) ? .55 : 1, fall = Math.pow(1 - d / PSND.stepR, 1.15);
+  footstep(surfaceAt(S.x, S.z, false), loud * crouch * mate * fall * 2.2 * (vbIsId(L.id) ? .85 : 1), R.voice);
 }
 function mpRemoteShot(o) {                                  // their bullet and their gunshot
   const from = new THREE.Vector3(...o.o);
@@ -19989,7 +20016,8 @@ function mpTick(dt) {                                       // (also runs offlin
   mpOnlineTick(dt, playing);
   if (MP.dead > 0 && state === "play") {                    // down: the view holds still where you fell and goes red, then you're back in somewhere else
     MP.dead -= dt; MP.hurt = Math.max(MP.hurt, .9);
-    if (MP.dead <= 0) { MP.dead = 0; uwRespawn(); if (zone && zone.vr) zoneSpawnInside(); MP.hp = 100; MP.sh = 0; MP.deathPos = null; MP.wake = .5; MP.hurt = 0; }
+    if (MP.dead <= 0) { MP.dead = 0; uwRespawn(); if (zone && zone.vr) zoneSpawnInside(); MP.hp = 100; MP.sh = gameMode === "pvp" ? 100 : 0;   // (Deathmatch: back with full health and full shield)
+      MP.deathPos = null; MP.wake = .5; MP.hurt = 0; }
   }
   const hm = mpHurtMesh(); MP.hurt = Math.max(0, MP.hurt - dt * 1.6); hm.material.opacity = MP.hurt * .45; hm.visible = MP.hurt > .01 && state === "play"; if (vr.I) hm.position.copy(vr.I.head);
   if (MP.dead > 0 && MP.dead < .5) hm.material.opacity = .4 + .57 * (1 - MP.dead / .5);      // a quick fade out just before you respawn
@@ -20201,14 +20229,15 @@ const _bB = new THREE.Vector3(), _bD = new THREE.Vector3(), _bT = new THREE.Vect
 function sniperMul(d) {                                       // sniper damage by distance: 70% up close (50 m and in), normal at 100 m, 150% from 400 m, smooth between
   if (d <= 50) return .7; if (d < 100) return .7 + .3 * smooth(50, 100, d); if (d < 400) return 1 + .5 * smooth(100, 400, d); return 1.5;
 }
-function shotDmg(t, head, at) { const m = t.gun === "hunt" ? sniperMul(t.from.distanceTo(at)) : 1; return Math.round(t.dmg * (head ? (WEAP[t.gun] && WEAP[t.gun].head) || 2 : 1) * m); }   // what this bullet does where it hits
+function shotDmg(t, head, at) { const m = t.gun === "hunt" ? sniperMul(t.from.distanceTo(at)) : 1, dm = gameMode === "pvp" ? (set.dmgK || 1) : 1, hk = gameMode === "pvp" ? (set.headK || 2) : (WEAP[t.gun] && WEAP[t.gun].head) || 2;
+  return Math.max(1, Math.round(t.dmg * dm * (head ? hk : 1) * m)); }   // (Deathmatch: the pause menu's damage and head-shot settings)   // what this bullet does where it hits
 function dmgTier(d) { return d >= 350 ? 3 : d >= 250 ? 2 : d >= 150 ? 1 : 0; }
 const tracerGeoR = new THREE.CylinderGeometry(.5, .5, 1, 10, 1, true).rotateX(Math.PI / 2);   // round streaks (the headset's), same size rules as the box
 const TRACE = { head: 12, life: [.14, .3], ownLen: 70 };       // head streak length (m); seen from .14 s, gone by .3 s after the shot; your own glow trails at most 70 m behind (out of the barrel for ~.08 s)
 function makeBullet(from, v, o) {
   const head = new THREE.Mesh(tracerGeoR, tracerMat(false)), trail = new THREE.Mesh(tracerGeoR, tracerMat(true));
-  trail.material.opacity = .35; head.frustumCulled = trail.frustumCulled = false; head.visible = trail.visible = false; scene.add(head, trail);
-  head.material.color.set(NIGHT_K > .5 ? 0xffc870 : 0xffd200); head.material.toneMapped = false; trail.material.color.set(NIGHT_K > .5 ? 0xff9a3a : 0xffc000);   // a richer yellow by day trail.material.toneMapped = false;
+  trail.material.opacity = .45; head.frustumCulled = trail.frustumCulled = false; head.visible = trail.visible = false; scene.add(head, trail);
+  head.material.color.set(NIGHT_K > .5 ? 0xffc060 : 0xffc400); head.material.toneMapped = false; trail.material.color.set(NIGHT_K > .5 ? 0xff9030 : 0xffb000);   /* (3.68: a little richer) */   // a richer yellow by day trail.material.toneMapped = false;
   if (!o.remote && !o.bot) {                                   // your own shot: a glowing line from the barrel to the bullet, day and night (by day a solid glow: added light vanishes on a bright sky)
     trail.material.color.set(NIGHT_K > .5 ? 0xffb050 : 0xffc410); if (NIGHT_K <= .5) { trail.material.blending = THREE.NormalBlending; trail.material.needsUpdate = true; } }   // orange by day, a glowing streak at night
   const t = { bot: o.bot || null, by: o.by || null, head, trail, live: true, from: from.clone(), p: from.clone(), v: v.clone(), gone: 0, age: o.age || 0, reach: o.reach, dmg: o.dmg || 0, gun: o.gun || null, online: !!o.online, remote: !!o.remote,
