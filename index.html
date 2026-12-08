@@ -314,7 +314,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.70";              // Just Trees
+const VERSION = "3.71";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -13351,14 +13351,22 @@ let zoomOv = null;
 const THERM_FN = `
       float th(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float lin(vec2 uv){ float d = texture2D(uDepth, uv).r; return uNear * uFar / (uFar - d * (uFar - uNear)); }
+      uniform float uGl;                                      /* 3.71: 1 = the termite glasses: crisper lines, far ones fainter, warm bodies with a sharp edge */
+      float hotAt(vec2 uv){ vec4 m = texture2D(uCol, uv); return step(0.85, m.r) * step(m.g, 0.15) * step(0.85, m.b); }
       vec3 thermal(vec2 s){                                   /* 2.64: the thermal scope: black, red jittery outlines of everything, warm bodies glowing */
         vec2 uv = 0.5 + s / (2.0 * uSpan), px = vec2(uPx);
-        float fr = floor(uTime * 20.0); vec2 j = (vec2(th(vec2(fr, floor(uv.y * 260.0))), th(vec2(floor(uv.x * 260.0), fr + 7.0))) - 0.5) * px * 1.6;   /* the shimmer */
+        float fr = floor(uTime * 20.0); vec2 j = (vec2(th(vec2(fr, floor(uv.y * 260.0))), th(vec2(floor(uv.x * 260.0), fr + 7.0))) - 0.5) * px * (uGl > 0.5 ? 0.7 : 1.6);   /* the shimmer (the glasses: less smear) */
         float d0 = lin(uv + j);
         float lx = lin(uv + j + vec2(px.x, 0.0)) + lin(uv + j - vec2(px.x, 0.0)) - 2.0 * d0, ly = lin(uv + j + vec2(0.0, px.y)) + lin(uv + j - vec2(0.0, px.y)) - 2.0 * d0;
         float e = (abs(lx) + abs(ly)) / d0, sky = step(uFar * 0.98, d0);
-        float edge = smoothstep(0.004, 0.03, e) * (1.0 - sky) * (0.75 + 0.25 * th(vec2(fr, uv.x * 50.0 + uv.y)));
+        float edge = (uGl > 0.5 ? smoothstep(0.008, 0.022, e) * mix(1.0, 0.4, smoothstep(60.0, 450.0, d0)) : smoothstep(0.004, 0.03, e)) * (1.0 - sky) * (0.75 + 0.25 * th(vec2(fr, uv.x * 50.0 + uv.y)));   /* (the glasses: a harder edge, and far trees fainter) */
         vec3 col = vec3(0.07, 0.0, 0.0) * exp(-d0 / 300.0) * (1.0 - sky) + vec3(1.0, 0.16, 0.06) * edge;
+        if (uGl > 0.5) {                                      /* warm bodies: solid white with one crisp bright line round the shape (no shimmer on them) */
+          float h = hotAt(uv), n = hotAt(uv + vec2(px.x, 0.0)) + hotAt(uv - vec2(px.x, 0.0)) + hotAt(uv + vec2(0.0, px.y)) + hotAt(uv - vec2(0.0, px.y));
+          if (h > 0.5) return vec3(1.0, 0.97, 0.9);           /* the body: solid white */
+          if (n > 0.5) return vec3(1.0, 0.32, 0.1);           /* its outline: one crisp bright line, right round it */
+          return col;
+        }
         vec4 m = texture2D(uCol, uv + j); float hot = step(0.85, m.r) * step(m.g, 0.15) * step(0.85, m.b);
         return mix(col, vec3(1.0, 0.93, 0.7) * (0.85 + 0.15 * th(uv * 900.0 + fr)), hot);
       }
@@ -13367,7 +13375,7 @@ function zoomOverlay() {
   if (zoomOv) return zoomOv;
   zoomOv = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false,
     uniforms: { uK: { value: 1 }, uMode: { value: 0 }, uOpen: { value: 1 }, uRoll: { value: 0 }, uTxt: { value: null }, uTxtOn: { value: 0 },
-      uTherm: { value: 0 }, uDepth: { value: null }, uCol: { value: null }, uTime: { value: 0 }, uNear: { value: .5 }, uFar: { value: 3000 }, uPx: { value: 1 / 1024 }, uSpan: { value: .51 } },
+      uTherm: { value: 0 }, uDepth: { value: null }, uCol: { value: null }, uTime: { value: 0 }, uNear: { value: .5 }, uFar: { value: 3000 }, uPx: { value: 1 / 1024 }, uSpan: { value: .51 }, uGl: { value: 0 } },
     vertexShader: "varying vec2 vN; varying vec2 vC; varying vec2 vS; void main(){ vN = position.xy; vec4 c = projectionMatrix * vec4(0.0, 0.0, -1.0, 1.0); vC = c.xy / c.w; vS = vec2(projectionMatrix[0][0], projectionMatrix[1][1]); gl_Position = vec4(position.xy, 0.0, 1.0); }",
     fragmentShader: `uniform float uK; uniform float uMode; uniform float uOpen; uniform float uRoll; uniform sampler2D uTxt; uniform float uTxtOn; varying vec2 vN; varying vec2 vC; varying vec2 vS;
       uniform float uTherm; uniform sampler2D uDepth; uniform sampler2D uCol; uniform float uTime; uniform float uNear; uniform float uFar; uniform float uPx; uniform float uSpan;
@@ -13474,19 +13482,21 @@ function thermRender(rt, cam) {                               // one thermal pic
   hot.forEach((m, i) => { m.material = mats[i]; }); cam.layers.set(0); FADE_SOLID.value = 0;
   renderer.autoClear = ac; renderer.setClearColor(cc, ca); renderer.setRenderTarget(rt0); xr.enabled = xe;
 }
-function thermPrep(q, k, span = .51, near = .5) {                         // (span: how far out the picture reaches: the scope's lens .5, the binoculars' two lenses .66): one picture along the aim (the lens is one view for both eyes anyway)
-  const T = THERM, N = 1024;
-  if (!T.rt) { T.rt = new THREE.WebGLRenderTarget(N, N, { depthTexture: new THREE.DepthTexture(N, N) }); T.rt.depthTexture.type = THREE.UnsignedIntType; T.cam = new THREE.PerspectiveCamera(10, 1, .5, 3000); }
+function thermPrep(q, k, span = .51, near = .5, gl = false) {                         // (span: how far out the picture reaches: the scope's lens .5, the binoculars' two lenses .66): one picture along the aim (the lens is one view for both eyes anyway)
+  const T = THERM, N = gl ? 1536 : 1024;   // (3.71: the termite glasses a sharper picture of their own)
+  if (!T.rt) { T.rt = new THREE.WebGLRenderTarget(1024, 1024, { depthTexture: new THREE.DepthTexture(1024, 1024) }); T.rt.depthTexture.type = THREE.UnsignedIntType; T.cam = new THREE.PerspectiveCamera(10, 1, .5, 3000); }
+  if (gl && !T.rtG) { T.rtG = new THREE.WebGLRenderTarget(N, N, { depthTexture: new THREE.DepthTexture(N, N) }); T.rtG.depthTexture.type = THREE.UnsignedIntType; }
+  const RT = gl ? T.rtG : T.rt;
   const cam = T.cam; cam.fov = 2 * Math.atan(span / k) * 180 / Math.PI; cam.near = near; cam.updateProjectionMatrix(); cam.position.copy(vr.head); cam.quaternion.copy(q); cam.updateMatrixWorld();
-  thermRender(T.rt, cam);
-  const U = zoomOverlay().material.uniforms; U.uTherm.value = 1; U.uDepth.value = T.rt.depthTexture; U.uCol.value = T.rt.texture; U.uTime.value = performance.now() / 1000; U.uK.value = 1; U.uPx.value = 1 / N; U.uSpan.value = span; U.uNear.value = near;
+  thermRender(RT, cam);
+  const U = zoomOverlay().material.uniforms; U.uTherm.value = 1; U.uDepth.value = RT.depthTexture; U.uCol.value = RT.texture; U.uGl.value = gl ? 1 : 0; U.uTime.value = performance.now() / 1000; U.uK.value = 1; U.uPx.value = 1 / N; U.uSpan.value = span; U.uNear.value = near;
 }
 const glassThermOn = () => GEO.on && state === "play" && !VRUI.on && !GEO.sleep && !UNDER.on && GEO.worn.has("tmglass");
 function glassThermRender() {                                  // 3.70: termite glasses (3.69's look, their own pair now): the whole view as the scope's red line art (one wide, low-res picture: pixelated on purpose), HUD on top
   const ov = zoomOverlay(), U = ov.material.uniforms, xrOn = renderer.xr.isPresenting; let q, span;
   if (xrOn) { renderer.xr.updateCamera(camera); q = new THREE.Quaternion().setFromRotationMatrix(renderer.xr.getCamera().matrixWorld); span = 1.4; }
   else { camera.updateMatrixWorld(); q = camera.quaternion.clone(); span = Math.tan(camera.fov * Math.PI / 360) * Math.max(1, camera.aspect) * 1.03; }
-  thermPrep(q, 1, span, .05);
+  thermPrep(q, 1, span, .05, true);
   U.uMode.value = 2; U.uK.value = 1; U.uOpen.value = 1; U.uRoll.value = 0; U.uTxtOn.value = 0;
   const hide = [world, animalGroup, stars, sky, UW.mesh], was = hide.map(o => o && o.visible); hide.forEach(o => { if (o) o.visible = false; });   // (covered anyway: don't draw them twice)
   ov.renderOrder = 990; ov.visible = true; renderer.render(scene, camera); ov.visible = false; ov.renderOrder = 10000;   // (the HUD, banners and menus, 996 and up, still on top)
