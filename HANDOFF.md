@@ -350,7 +350,7 @@ Ron: "sometimes when underwater just normally (the one that makes you pass out) 
 
 ### 3.76: vehicles fixed up, the globe map matches the land, wrecks easier to find
 - `jetsTick`, `lvTick`, `btTick`, `geoDinoIsleTick`, `wrkTick` now run every frame from `geoTick` (they'd been inside the once-a-second cache block since 3.48): the boat that tows a solo skier actually drives, other people's boats and bikes move smoothly, the wreck buoys bob.
-- PC riding: `pcxSeatEye()` locks the view to the seat (turning with the vehicle, not tipping with it), ups and downs smoothed (`PCX.rideY`). Jet ski, land vehicles, boat driver and passenger.
+- PC riding: `pcxSeatEye()` locks the view (and where you aim from, in `pcxInputs`) to the seat (turning with the vehicle, not tipping with it), ups and downs smoothed (`PCX.rideY`). Jet ski, land vehicles, boat driver and passenger.
 - Getting off: `castShot` treats a frozen lake or sea as solid ("snow"), so you can point at ice to step off the snowmobile; `lvOff` lands you on top of the ice. On a PC, clicking with nothing good under the crosshair steps you off beside the vehicle (left side, then right).
 - Boat safety: `btHandsTick` drops you off cleanly if the boat model is gone; `btTick` never removes the boat you're driving.
 - Globe map: `globePaintGen` paints from the real heights (`landAt`, softened 3x3 into `G.hgt`) instead of the old continent shape, so land and sea match where you'd actually be; the globe's bumps read the same grid (`glHgtAt`), so the sea is flat everywhere. Snow on the high peaks.
