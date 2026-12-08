@@ -46,7 +46,8 @@ async def main():
             let minD = 99; for (let i = 0; i < 120; i++) { grips(); D.lvRide(1 / 30); minD = Math.min(minD, Math.hypot(V.x - tree.x, V.z - tree.z)); } o.tree = +minD.toFixed(2); main.trig = 0; }
           // the others see it
           const pk = [D.LV_KINDS.indexOf(V.kind)].concat(D.pose7(V.obj.position, V.obj.quaternion)); o.net = pk.length === 8 && pk[0] === 0;
-          // hop off: hands off, point at the ground
+          // hop off: hands off, point at the ground (3.79: back on the clear spot first, so a boulder by the tree can't be in the way)
+          { const ox = V.x, oz = V.z; V.x = spot[0]; V.z = spot[1]; Rd.hy = undefined; Rd.sp = 0; main.trig = 0; P.x += V.x - ox; P.z += V.z - oz; for (let i = 0; i < 3; i++) { grips(); D.lvRide(1 / 30); } }
           offH.grip = main.grip = 0; D.lvHandsTick(I, main); const tgt = new T.Vector3(P.x + 2.5, D.H(P.x + 2.5, P.z), P.z); main.rayPos.set(P.x, P.y + 1.4, P.z); aimAt(main, tgt);
           D.lvHandsTick(I, main); o.ring = !!(LV.ring && LV.ring.visible); main.trig = 1; D.lvHandsTick(I, main); main.trig = 0; o.off = !LV.ride && Math.hypot(P.x - tgt.x, P.z - tgt.z) < 1;
           // the snowmobile, off snow: slow

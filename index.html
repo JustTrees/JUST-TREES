@@ -314,7 +314,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.78";              // Just Trees
+const VERSION = "3.79";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -6247,9 +6247,9 @@ function jetClear() { jetOff(); for (const J of JET.list) if (J.obj) { scene.rem
    taking it out again brings it to you. Others see you riding (field "lv"). ---- */
 const LV_KINDS = ["dirtbike", "snowmobile", "buggy"];
 const LV_DEF = {
-  dirtbike: { name: "dirt bike", max: 24, turn: 1.15, eye: 1.42, seat: [0, .86, .22], grip: { L: [-.33, 1.04, -.46], R: [.33, 1.04, -.46] }, climb: .95, lean: .75, pump: 26, snowK: .5, sandK: .85, wheel: false },
-  snowmobile: { name: "snowmobile", max: 26, turn: 1.0, eye: 1.36, seat: [0, .74, .3], grip: { L: [-.36, .96, -.38], R: [.36, .96, -.38] }, climb: .8, lean: .35, pump: 14, snowK: 1, sandK: .25, wheel: false },
-  buggy: { name: "dune buggy", max: 22, turn: .9, eye: 1.22, seat: [0, .56, .15], grip: { L: [-.19, .9, -.42], R: [.19, .9, -.42] }, climb: .7, lean: .12, pump: 6, snowK: .55, sandK: 1.1, wheel: true },
+  dirtbike: { name: "dirt bike", max: 24, turn: 1.15, eye: 1.42, seat: [0, .86, .22], grip: { L: [-.33, 1.04, -.46], R: [.33, 1.04, -.46] }, step: 1.0, base: .7, climb: 1.2, lean: .75, pump: 26, snowK: .5, sandK: .85, wheel: false },
+  snowmobile: { name: "snowmobile", max: 26, turn: 1.0, eye: 1.36, seat: [0, .74, .3], grip: { L: [-.36, .96, -.38], R: [.36, .96, -.38] }, step: .7, base: .9, climb: .95, lean: .35, pump: 14, snowK: 1, sandK: .25, wheel: false },
+  buggy: { name: "dune buggy", max: 22, turn: .9, eye: 1.22, seat: [0, .56, .15], grip: { L: [-.19, .9, -.42], R: [.19, .9, -.42] }, step: .75, base: .9, climb: .85, lean: .12, pump: 6, snowK: .55, sandK: 1.1, wheel: true },
 };
 const LV = { list: [], ride: null, aim: null, ring: null, snd: null, others: new Map() };
 const lvOn = () => GEO.on && !!GLOBE;   // (3.44: live)
@@ -6405,11 +6405,14 @@ function lvTick(dt) {                                             // (in geoTick
     if (O) { O.position.set(a[1], a[2], a[3]); O.quaternion.set(a[4], a[5], a[6], a[7]); } }
   for (const [id, O] of LV.others) if (!MP.links.get(id)) { scene.remove(O); LV.others.delete(id); }
 }
-function lvBlocked(x, z, y) {                                      // a tree trunk or a big rock in the way
+function lvBlocked(x, z, y, step = .55) {                          // a tree trunk or a big rock in the way (3.79: bushes and anything soft you ride through; rocks lower than the vehicle's step you ride over)
   const cx = Math.floor(x / 8), cz = Math.floor(z / 8);
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const list = obstacles.get(obK(cx + i, cz + j)); if (!list) continue;
-    for (const o of list) { const r = o.tr !== undefined ? o.tr + .45 : o.r + .3; if (Math.abs(x - o.x) < r && Math.abs(z - o.z) < r && Math.hypot(x - o.x, z - o.z) < r) return true; } }
-  return rockAround(x, z, .55, y, 1.2, .05) > y + .55;
+    for (const o of list) { if (o.soft || (o.tr !== undefined && o.tr < .07)) continue; const r = o.tr !== undefined ? o.tr + .4 : o.r + .2; if (Math.abs(x - o.x) < r && Math.abs(z - o.z) < r && Math.hypot(x - o.x, z - o.z) < r) return true; } }
+  return rockAround(x, z, .45, y, 1.2, .05) > y + step;
+}
+function lvRoll(x, z, y, step) {                                   // (3.79) the ground a wheel or ski rolls on here: the ground, the ice, or the top of a rock low enough to ride up onto
+  const g = lvG(x, z), r = rockTopAt(x, z, y - .3, 3, 0); return r > g && r < y + step ? r : g;
 }
 function lvEngine(on, k, thr) {                                   // a soft motor for each: the bike a quick buzz, the snowmobile a mid hum, the buggy a low rumble
   if (!SND.ctx) return; const c = SND.ctx, kind = LV.ride ? LV.ride.V.kind : "buggy";
@@ -6477,21 +6480,23 @@ function lvHandsTick(I, main) {                                  // riding: the 
 /* riding on land: it sits on the ground and follows it; if the ground drops away faster than it would fall (a crest, a ramp's lip) it flies,
    and lands with a thump. Pulling the bars up hard on the ground (the bike most) pops it up: a hop, more at speed. */
 function lvPhys(Rd, dt, pump) {
-  const V = Rd.V, D = LV_DEF[V.kind], rest = lvG(V.x, V.z), sk = Math.min(1, Math.abs(Rd.sp) / D.max);
+  const V = Rd.V, D = LV_DEF[V.kind], fx = -Math.sin(V.yaw), fz = -Math.cos(V.yaw), y0 = Rd.hy === undefined ? lvG(V.x, V.z) : Rd.hy, st = D.step || .6, bl = D.base || .8;
+  const rest = Math.max(lvRoll(V.x, V.z, y0, st), (lvRoll(V.x + fx * bl, V.z + fz * bl, y0, st) + lvRoll(V.x - fx * bl, V.z - fz * bl, y0, st)) / 2), sk = Math.min(1, Math.abs(Rd.sp) / D.max);   // (3.79: front and back together: small bumps don't shake it, rocks it climbs over)
   if (Rd.hy === undefined) { Rd.hy = rest; Rd.vy = 0; Rd.air = false; Rd.pitch = 0; Rd.roll = 0; Rd.restP = rest; }
   const rv = Math.max(-25, Math.min(25, (rest - Rd.restP) / Math.max(dt, 1e-3))); Rd.restP = rest;   // how fast the ground under you is rising (or dropping)
   if (!Rd.air) {
     const fall = Rd.vy - 9.8 * dt;
     let vy = rv; Rd.hopT = (Rd.hopT || 0) - dt;
     if (pump > 1.5 && Math.abs(Rd.sp) > 2 && Rd.hopT <= 0) { Rd.hopT = .7; vy += .12 * D.pump * Math.min(2, pump - 1) * (.6 + .6 * sk); }   // pulling up hard on the bars: a hop (the bike most)
-    if ((rv < fall - .9 && Math.abs(Rd.sp) > 6) || vy > rv + .8) { Rd.air = true; Rd.airT = 0; Rd.vy = Math.max(fall, vy); }   // off the ground
-    else { Rd.vy = rv; Rd.hy = rest; }
+    Rd.noAir = (Rd.noAir || 0) - dt;
+    if ((rv < fall - 1.3 && Math.abs(Rd.sp) > 6 && Rd.noAir <= 0) || vy > rv + .8) { Rd.air = true; Rd.airT = 0; Rd.vy = Math.min(Math.max(fall, vy), pump > 1.5 ? 9 : 5); }   // (3.79: off a crest it lifts, it doesn't rocket)   // off the ground
+    else { const up = rest - Rd.hy; if (up > .1) { Rd.hy += Math.min(up, dt * 6); Rd.vy = 0; } else { Rd.vy = Math.min(rv, 4); Rd.hy = rest; } }   // (3.79: up onto a rock it climbs, it doesn't jump or fling you)
   }
   if (Rd.air) {
     Rd.vy -= 9.8 * dt; Rd.hy += Rd.vy * dt; Rd.airT += dt;
     if (Rd.hy <= rest) { const hit = Math.min(1, Math.max(0, (-Rd.vy - 2) / 7));
       if (hit > 0) { gunFoley([[0, 90, .3, .15 * hit + .06], [.02, 260, .2, .08 * hit]]); buzz("L", .4 + .5 * hit, 90); buzz("R", .4 + .5 * hit, 90); Rd.sp *= 1 - .15 * hit; if (V.kind !== "dirtbike") geoPop(new THREE.Vector3(V.x, rest, V.z), lvSnowy(V.x, V.z) ? 0xf4f8ff : 0xb09a78, 6 + Math.round(10 * hit), "splash"); }
-      Rd.air = false; Rd.hy = rest; Rd.vy = rv; }
+      Rd.air = false; Rd.hy = rest; Rd.vy = Math.min(rv, 1); Rd.noAir = .35; }   // (3.79: it lands and stays down: no bouncing along)
   }
   const [tp, tr] = lvTerrain(V);
   const wantP = Rd.air ? Math.max(-.5, Math.min(.5, Rd.vy * .05)) : tp,
@@ -6521,24 +6526,32 @@ function lvRide(dt) {                                            // (instead of 
   if (V.kind === "snowmobile" && !snowy && Math.abs(Rd.sp) > 2 && (Rd.warnT -= dt) <= 0) { Rd.warnT = 8; vrBanner("A snowmobile needs snow (or ice)", 2.5, 0); }
   const top = D.max * TUNE.jetMax / 20 * gk, want = back ? -4 : thr * top;
   if (!Rd.air) Rd.sp += (want - Rd.sp) * Math.min(1, dt * (back && Rd.sp > 0 ? 2.5 : Math.abs(want) > Math.abs(Rd.sp) ? .9 : thr > 0 ? .6 : .5));   // (stick back while going forward: brakes first)
-  const turn = Rd.air ? 0 : -Rd.steer * (.4 + 1.0 * Math.min(1, Math.abs(Rd.sp) / 7)) * D.turn * TUNE.jetTurn * dt * (Math.abs(Rd.sp) > .3 ? Math.sign(Rd.sp) : 0);
+  const tsp = Math.abs(Rd.sp) > .3 ? Math.sign(Rd.sp) : (thr > .3 || back ? (back ? -1.5 : 1.5) : 0);   // (3.79: stopped against something, throttle on: you can still turn it round, a little at a time)
+  const turn = Rd.air ? 0 : -Rd.steer * (.4 + 1.0 * Math.min(1, Math.abs(Rd.sp) / 7)) * D.turn * TUNE.jetTurn * dt * tsp;
   V.yaw += turn;
-  let mv = Rd.sp * dt; const nfx = -Math.sin(V.yaw), nfz = -Math.cos(V.yaw);
+  let mv = Rd.sp * dt, nfx = -Math.sin(V.yaw), nfz = -Math.cos(V.yaw);
   if (mv !== 0) {
-    const dir = Math.sign(mv), reach = (V.kind === "buggy" ? 1.3 : 1.1) + Math.abs(mv), nx = V.x + nfx * reach * dir, nz = V.z + nfz * reach * dir, g0 = lvG(V.x, V.z), g1 = lvG(nx, nz);
-    const deep = H(nx, nz) < water - .45 && !(ENDLESS && enIcedAt(nx, nz)), steep = (g1 - g0) / reach > D.climb * 1.4;
-    if (deep || steep || (!Rd.air && lvBlocked(nx, nz, Math.max(g0, Rd.hy)))) {
+    const dir = Math.sign(mv), reach = (V.kind === "buggy" ? 1.3 : 1.1) + Math.abs(mv), g0 = lvG(V.x, V.z), yb = Math.max(g0, Rd.hy || g0), stp = D.step || .55;
+    const bad = (yw) => { const ax = -Math.sin(yw) * dir, az = -Math.cos(yw) * dir, nx = V.x + ax * reach, nz = V.z + az * reach, g1 = lvG(nx, nz), g3 = lvG(V.x + ax * 3.2, V.z + az * 3.2);   // (3.79) judged over a few metres, not every little bump
+      if (H(nx, nz) < water - .45 && !(ENDLESS && enIcedAt(nx, nz))) return "deep";
+      if ((g3 - g0) / 3.2 > D.climb * 1.25 || (g1 - g0) / reach > D.climb * 2.4) return "steep";
+      return !Rd.air && lvBlocked(nx, nz, yb, stp) ? "block" : ""; };
+    let why = bad(V.yaw);
+    if (why && why !== "deep") for (const da of (Rd.steer >= 0 ? [-.35, .35, -.7, .7, -1.05, 1.05] : [.35, -.35, .7, -.7, 1.05, -1.05])) if (!bad(V.yaw + da * dir)) {   // something in the way: glance off it, sliding along instead of stopping dead
+      const k = Math.cos(da); mv *= k; Rd.sp *= 1 - (1 - k) * Math.min(1, dt * 3); nfx = -Math.sin(V.yaw + da * dir); nfz = -Math.cos(V.yaw + da * dir); const dy = da * dir * Math.min(1, dt * 4); V.yaw += dy; Rd.turn0 = (Rd.turn0 || 0) + dy; why = ""; break; }
+    const deep = why === "deep", steep = why === "steep";
+    if (why) {
       if (Rd.bumpT <= 0) { Rd.bumpT = .6; if (!deep) { gunFoley([[0, 140, .3, .25], [.03, 420, .15, .12]]); buzz("L", .8, 110); buzz("R", .8, 110); }
         if (deep && (Rd.warnT -= 1) <= 0) { Rd.warnT = 6; vrBanner("Too deep to ride through", 2, 0); } else if (steep && Math.abs(Rd.sp) > 3) vrBanner("Too steep for the " + D.name, 2, 0); }
       Rd.sp = deep || steep ? 0 : -Math.min(2.5, Math.abs(Rd.sp) * .3) * dir; mv = 0;
-    } else { const gr = (g1 - g0) / reach * dir; if (gr > D.climb * .6) Rd.sp *= Math.exp(-dt * 2.5 * (gr - D.climb * .6) / D.climb); }   // a hard climb slows you
+    } else { const g1 = lvG(V.x + nfx * reach * dir, V.z + nfz * reach * dir), gr = (g1 - g0) / reach * dir; if (gr > D.climb * .6) Rd.sp *= Math.exp(-dt * 2.5 * (gr - D.climb * .6) / D.climb); }   // a hard climb slows you
     if (!deep && H(V.x, V.z) < water - .05 && Math.abs(Rd.sp) > 4 && (Rd.splT = (Rd.splT || 0) - dt) <= 0) { Rd.splT = .15; geoPop(new THREE.Vector3(V.x, water, V.z), 0xd8f0ff, 6, "splash"); }   // through the shallows
   }
   Rd.bumpT -= dt;
   const ox = V.x, oz = V.z; V.x += nfx * mv; V.z += nfz * mv;
   const px = P.x - ox, pz = P.z - oz, c = Math.cos(turn), s = Math.sin(turn);
   const lift = lvPhys(Rd, dt, pump);
-  P.x = V.x + px * c + pz * s; P.z = V.z - px * s + pz * c; P.y = lvG(V.x, V.z) + Rd.eyeOff + lift; P.vy = 0; P.onGround = true; P.gliding = false; P.crouch = false;
+  P.x = V.x + px * c + pz * s; P.z = V.z - px * s + pz * c; P.y = Rd.hy + Rd.eyeOff; P.vy = 0;   // (3.79: riding up and over rocks too) P.onGround = true; P.gliding = false; P.crouch = false;
   vr.pendTurn = turn + (Rd.turn0 || 0); Rd.turn0 = 0;
   if (Rd.air && Rd.airT > .3 && !Rd.airSaid) { Rd.airSaid = true; vrBanner("Air!", 1, 2); } if (!Rd.air) Rd.airSaid = false;
   if (Rd.eng) lvEngine(true, Math.min(1, Math.abs(Rd.sp) / D.max), thr); else if (LV.snd) lvEngine(false);
@@ -15790,8 +15803,9 @@ function pcxTick(dt) {                                             // (each fram
   const want = (k("KeyD") ? 1 : 0) - (k("KeyA") ? 1 : 0); PCX.steer += (want - PCX.steer) * Math.min(1, dt * 4);
   PCX.crouch += ((k("KeyC") || k("ControlLeft") ? 1 : 0) - PCX.crouch) * Math.min(1, dt * 10);
   if (!pcxRide()) PCX.hands = true;
-  const I = pcxInputs(); camera.position.copy(I.head); camera.quaternion.copy(I.headQ);
-  const se = state === "play" ? pcxSeatEye() : null;              // (3.76) on a vehicle: the view locked to the seat, the ups and downs smoothed
+  const I = pcxInputs(), se = state === "play" ? pcxSeatEye() : null;
+  const I0 = !se && state === "play" && vr.I && vr.I.head && vr.I.headQ ? vr.I : I;   // (3.79) on foot: the same head the gun was put in your hand from this frame, so the gun sits dead still in your view while you walk
+  camera.position.copy(I0.head); camera.quaternion.copy(I.headQ);              // (3.76) on a vehicle: the view locked to the seat, the ups and downs smoothed
   if (se) { PCX.rideY = PCX.rideY === undefined ? se.y : PCX.rideY + (se.y - PCX.rideY) * Math.min(1, dt * 16); camera.position.set(se.x, PCX.rideY, se.z); } else PCX.rideY = undefined; PCX.wheel = 0; if (PCX.menu > 0) PCX.menu--;
   const zf = vr.scoped ? scopeFovs()[vr.zoom] : vr.binos ? (binoFovs()[vr.zoom] || 11) : vr.ads && vr.gun && vr.gun.visible ? 50 : PCX.fov, a = innerWidth / Math.max(1, innerHeight);   // (no scope: down the sights, a little closer)
   if (Math.abs(camera.fov - zf) > .01 || Math.abs(camera.aspect - a) > .001) { camera.fov = zf; camera.aspect = a; camera.updateProjectionMatrix(); }
