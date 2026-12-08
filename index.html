@@ -314,7 +314,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.66";              // Just Trees
+const VERSION = "3.67";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -8651,7 +8651,7 @@ function generate() {
   const EN = HIKEMAP === "endless";
   GLOBE = EN ? { R: GLB.R, tp: [0, 0, 0], llT: 0, utc: 0, lat: 0, lon: 0, p: [0, 0, 1], ax: [1, 0, 0], az: [0, 0, 1], Nf: null, Ef: null } : null;   // Geocaching: the little globe
   CURVE.x = GLOBE ? 1 / (2 * GLB.R) : 0; if (GEO.on && !(GLOBE && geoMode())) geoStop();   // (every endless map is the planet; Treeocashing only when it's Treeocashing)
-  const full = !GEO.labWant && DEV.ok && DEV.full && set.geoNet && !set.comp; GEO.fullWant = full;   // Dev: Full level
+  const full = !GEO.labWant && DEV.ok && DEV.full && (set.geoNet || geoMode()) && !set.comp; GEO.fullWant = full;   // Dev: Full level (online or solo Treeocashing)
   if (GLOBE) GLOBE.sv = !geoMode() || set.comp ? null : GEO.labWant ? { n: 49, found: Array.from({ length: 49 }, (_, i) => i + 1), score: 0, kills: 0 } : full ? { n: GEO_TOP, found: Array.from({ length: GEO_TOP }, (_, i) => i + 1), score: 0, kills: 0 } : geoLoad();   // (the Gear Lab: everything, saved nowhere) // (the planet is this game's own; only your level carries over)
   ENDLESS = EN ? { chunks: new Map(), cells: new Set(), want: [], job: null, cur: null, scanT: 0, scanX: 1e9, scanZ: 1e9, solidQ: new Set(), shQ: new Set(), dropQ: new Set(), ts: 0, slice: 1e9, seen: new Set(), shoreC: [0, 0], farC0: [0, 0], farT: 0, nearDirty: true, mapBusy: false } : null;
   applySize();
@@ -13426,6 +13426,7 @@ function scopeReadout() {                                    // distance (to 5 m
 }
 const THERM = { rt: null, cam: null, mag: null, ovScene: null, hot: [], hotT: 0, lay: 5 };
 function thermalLoaded() {                                     // the secret: every gun red (5 stars), all 10 grenades (and in PvP full health and full shield); the binoculars too
+  if (devFull() && (gameMode === "hunt" || gameMode === "pvp")) return true;   // (Dev Full level: always)
   if (!(["hunt", "ar", "smg", "pistol"].every(k => (vr.own[k] || 0) >= 5) && (vr.nades | 0) >= NADE.MAX)) return false;
   if (gameMode === "hunt") return !GEO.on || MP.hp >= 99.5;     // (animals and dinosaurs glow; Geocaching also needs full health)
   return gameMode === "pvp" && MP.hp >= 100 && (MP.sh || 0) >= 100 && !(MP.dead > 0);
@@ -14640,7 +14641,7 @@ function devPanels() {
   uiBtn(Dv, 720, 360, 590, 140, "Test Lab", () => { GEO.labWant = true; GUNLAB.want = true; setMode("hunt"); set.huntMap = "globe"; renderSetup(); startNew(); }, { sub: "Every item and gun: tweak, save", fs: 44 });   // (the Gear and Gun Labs in one)
   uiBtn(Dv, 720, 520, 590, 140, "Online Treeocashing", () => geoNetGo(), { sub: "A shared planet for up to 8", fs: 42, paintCol: "#6a5a2a" });
   uiBtn(Dv, 90, 520, 590, 140, "", () => { DEV.full = !DEV.full; try { localStorage.setItem("jt-dev-full", DEV.full ? "1" : "0"); } catch (_) {} uiDraw(Dv); },
-    { labelFn: () => "Full level: " + (DEV.full ? "ON" : "off"), sub: "Play as if you had it all (your level is kept)", fs: 40, active: () => !!DEV.full, paintCol: "#3a4a6a" });
+    { labelFn: () => "Full level: " + (DEV.full ? "ON" : "off"), sub: "Every mode at the top: red guns, thermal, all gear", fs: 40, active: () => !!DEV.full, paintCol: "#3a4a6a" });
   if (0) uiBtn(Dv, 90, 640, 1220, 120, "Geocaching (testing)", () => { setMode("hunt"); set.huntMap = "globe"; renderSetup(); vruiOpen("setup"); }, { sub: "The little planet: caches, gear, food and water. Not public yet.", fs: 46, paintCol: "#6a5a2a" });
   uiBtn(Dv, 90, 680, 1220, 84, "Photos", () => { PHOTO.sel = -1; vruiOpen("photos"); photoRefresh(); }, { fs: 38, labelFn: () => "Photos" + (PHOTO.list.length ? " (" + PHOTO.list.length + ")" : "") });
   uiBtn(Dv, 90, 780, 380, 90, "Main menu", () => vruiOpen("mode"), { fs: 34 });
@@ -17306,7 +17307,14 @@ const lootMode = () => VR_ON && (gameMode === "pvp" || gameMode === "hunt");   /
 const tierOf = k => lootMode() ? (vr.own[k] || 0) : 1;
 const magOf = k => Math.max(1, Math.round(WEAP[k].mag * TIER.mag[Math.max(1, tierOf(k))]));
 const DROPS = new Map(); let dropSeq = 0, PORCH = null;
+const devFull = () => DEV.ok && DEV.full;                     // Dev: Full level: every mode at the top (red guns, all grenades, full shield, the thermal scope)
 function pvpLoadout() {                                     // every spawn: a 1-star pistol and nothing else
+  if (devFull()) {                                          // (Dev Full level: every gun red, loaded, with plenty spare)
+    vr.own = { hunt: 5, ar: 5, smg: 5, pistol: 5 }; if (gameMode === "hunt") vr.own.bow = 5;
+    for (const k in WEAP) { const A = arms[k]; A.phase = 0; A.k = 0; A.popping = false; A.mag = magOf(k); A.res = Math.min(AMMO_CAP, WEAP[k].start * 4); }
+    vr.nades = NADE.MAX; vr.nadeMode = false; vr.bowMode = false; vr.weapon = "ar"; vr.gunInit = false; if (vr.rl) vr.rl.grab = null; MP.sh = 100; MP.hp = 100;
+    TOOL.on.hunt = true; vr.flares = flareOk() ? FLARE.N : 0; vr.flareMode = false; return;
+  }
   vr.own = { pistol: 1 }; if (gameMode === "hunt") vr.own.bow = 1;
   for (const k in WEAP) { const A = arms[k]; A.phase = 0; A.k = 0; A.popping = false; A.mag = k === "pistol" ? magOf("pistol") : 0; A.res = k === "pistol" ? WEAP.pistol.start : 0; }
   vr.nades = 0; vr.nadeMode = false; vr.bowMode = false; vr.weapon = "pistol"; vr.gunInit = false; if (vr.rl) vr.rl.grab = null; MP.sh = 0;
