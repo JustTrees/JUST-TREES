@@ -314,7 +314,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.71";              // Just Trees
+const VERSION = "3.72";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -4699,14 +4699,73 @@ function globeSetup(E, rnd) {
     OFF[b] = RK.map((r, i) => -tab[i](q)); SPAN[b] = Math.max(6, tab[2](.995) - tab[2](q));
   }
   const offAt = (b, r) => { const f = Math.max(0, Math.min(3.9999, r * 4)), i = Math.floor(f), t = f - i, o = OFF[b]; return lerp(o[i], o[i + 1], t); };
+  /* ---- (3.72) the planet's own past. Every planet works out a short history when it's made (its own random numbers, so the oceans and
+     everything else stay where they were): 8-12 crustal plates drifting their own ways; where two push together a mountain range rises
+     along the seam (young ones tall and jagged, old ones worn low and wide), where two pull apart the land sags into a rift; and a few
+     hotspots under the plates each leave a chain of volcanoes, the newest tall with a crater, the older ones worn down behind it.
+     TK(p, X, Y, Z) -> TKo: up (metres added), mtn (0-1: how mountainous, which also makes the small hills rugged), cone (volcanoes). ---- */
+  const TKo = { up: 0, mtn: 0, cone: 0 };
+  const TK = (() => {
+    const rt = mulberry32(seed * 313 + 7), nw = glNoise3(rt), nr = glNoise3(rt), na = glNoise3(rt);
+    const tan = (c, a, k) => { const f = glFrame(c); return [(f.N[0] * Math.cos(a) + f.E[0] * Math.sin(a)) * k, (f.N[1] * Math.cos(a) + f.E[1] * Math.sin(a)) * k, (f.N[2] * Math.cos(a) + f.E[2] * Math.sin(a)) * k]; };
+    const NP = 8 + Math.floor(rt() * 5), P = [];
+    for (let i = 0; i < NP; i++) { let c = null; for (let t = 0; t < 300; t++) { c = glNorm([rt() * 2 - 1, rt() * 2 - 1, rt() * 2 - 1]); if (P.every(q => glArc(q.c, c) > .5)) break; }
+      P.push({ c, m: tan(c, rt() * 6.283, .35 + rt() * .65) }); }
+    const pair = new Map();                                     // what each seam is: a collision (range), a rift, or a quiet slide past
+    for (let i = 0; i < NP; i++) for (let j = i + 1; j < NP; j++) {
+      const a = P[i], b = P[j], n = glNorm([b.c[0] - a.c[0], b.c[1] - a.c[1], b.c[2] - a.c[2]]);
+      const conv = (a.m[0] - b.m[0]) * n[0] + (a.m[1] - b.m[1]) * n[1] + (a.m[2] - b.m[2]) * n[2], young = rt(), r2 = rt();
+      let o = null;
+      if (conv > .1) o = { k: 1, H: (28 + 78 * young) * Math.min(1, .5 + conv * .8), sh: .55 + 1.7 * young, young };   // (young: tall, narrow, sharp; old: low and wide)
+      else if (conv < -.28) o = { k: -1, H: 14 + r2 * 16, sh: 2.4, young: 0 };
+      else if (r2 < .35) o = { k: 1, H: 10 + 14 * young, sh: 1.1, young: young * .4 };   // (a slide past: a line of low hills)
+      if (o) pair.set(i * 64 + j, o);
+    }
+    const TAU = .1, idx = new Int32Array(4), arc = new Float64Array(4), pw = [0, 0, 0];
+    const HOT = [];                                              // hotspots: a trail of volcanoes, newest first
+    for (let h = 0, nh = 3 + Math.floor(rt() * 3); h < nh; h++) {
+      let c = glNorm([rt() * 2 - 1, rt() * 2 - 1, rt() * 2 - 1]); const dir = rt() * 6.283, step = .085 + rt() * .055, H0 = 120 + rt() * 80, r0 = .034 + rt() * .016;
+      for (let k = 0, nk = 4 + Math.floor(rt() * 3); k < nk; k++) {
+        const r = r0 * (1 + .22 * k); HOT.push({ c, r, cosR: Math.cos(r), H: H0 * Math.pow(.62, k), pw: Math.max(1, 1.75 - .2 * k), crater: k === 0 });
+        const t = tan(c, dir + (rt() - .5) * .5, Math.tan(step * (.85 + rt() * .3))); c = glNorm([c[0] + t[0], c[1] + t[1], c[2] + t[2]]);
+      }
+    }
+    const isle = G.isle;
+    return (p, X, Y, Z) => {
+      let keep = 1; if (isle) { const d = glArc(p, isle.c); keep = smooth(isle.r * 1.3, isle.r * 2.1, d); }   // (the dinosaur island keeps its own shape)
+      TKo.up = 0; TKo.mtn = 0; TKo.cone = 0; if (keep <= 0) return TKo;
+      const w1 = .1;                                             // the seams curve and wander
+      pw[0] = p[0] + n3(nw, X, Y, Z, 1 / 2600) * w1; pw[1] = p[1] + n3(nw, X, Y, Z, 1 / 2600, 37) * w1; pw[2] = p[2] + n3(nw, X, Y, Z, 1 / 2600, 71) * w1; glNorm(pw);
+      for (let q = 0; q < 4; q++) { arc[q] = -9; idx[q] = -1; }                    // (the 4 nearest plates: by dot product first, the angle only for those)
+      for (let i = 0; i < NP; i++) { const a = glDot(pw, P[i].c); for (let q = 0; q < 4; q++) if (a > arc[q]) { for (let r = 3; r > q; r--) { arc[r] = arc[r - 1]; idx[r] = idx[r - 1]; } arc[q] = a; idx[q] = i; break; } }
+      for (let q = 0; q < 4; q++) arc[q] = Math.acos(Math.max(-1, Math.min(1, arc[q])));
+      let wsum = 0; const ws = [0, 0, 0, 0]; for (let q = 0; q < 4; q++) { ws[q] = Math.exp(-(arc[q] - arc[0]) / TAU); wsum += ws[q]; }
+      let up = 0, mtn = 0, along = -1, ridge = -1;
+      for (let a = 0; a < 3; a++) for (let b = a + 1; b < 4; b++) {
+        const i = Math.min(idx[a], idx[b]), j = Math.max(idx[a], idx[b]), o = pair.get(i * 64 + j); if (!o) continue;
+        const fade = (ws[a] + ws[b]) / wsum; if (fade < .02) continue;
+        const u = (arc[b] - arc[a]) / TAU, bb = 1 / (Math.cosh(u * .5) ** 2), B = Math.pow(bb, o.sh) * fade; if (B < .003) continue;
+        if (o.k > 0) {
+          if (along < 0) along = .5 + .5 * n3(na, X, Y, Z, 1 / 1500);                   // peaks and passes along the range
+          if (ridge < 0) { const rr = 1 - Math.abs(f3(nr, X, Y, Z, 1 / 430, 3)); ridge = rr * rr * rr; }   // side ridges and sharp crests
+          const v = o.H * B * (.45 + .55 * along) + o.H * .4 * o.young * B * ridge; up += v; mtn = Math.max(mtn, Math.min(1, v / 85));
+        } else up -= o.H * Math.pow(bb, 2.5) * fade - o.H * .3 * (Math.pow(bb, .7) - Math.pow(bb, 2.5)) * fade;   // a rift: the floor drops, the edges lift a little
+      }
+      let cone = 0; for (const h of HOT) { const d = glDot(p, h.c); if (d < h.cosR) continue; const t = 1 - Math.acos(Math.min(1, d)) / h.r; let v = h.H * Math.pow(t, h.pw);
+        if (h.crater && t > .9) v -= h.H * .14 * smooth(.9, 1, t); if (v > cone) cone = v; }
+      TKo.up = up * keep; TKo.mtn = mtn * keep; TKo.cone = cone * keep; return TKo;
+    };
+  })();
+  G.TK = TK;
   const sp = [0, 0, 0];
   const landAt = (p) => {                                    // the height at a point on the sphere
-    const X = p[0] * R, Y = p[1] * R, Z = p[2] * R, s = contS(p, X, Y, Z), ch = contH(s);
-    if (s < -.32) return ch;                                 // the open sea: just its floor
+    const X = p[0] * R, Y = p[1] * R, Z = p[2] * R, s = contS(p, X, Y, Z), ch = contH(s), T = TK(p, X, Y, Z), upS = T.up > 0 ? T.up * .7 : 0;
+    if (s < -.32) return ch + upS + T.cone;                  // the open sea: its floor (where ranges and volcanoes cross the sea, island arcs and volcanic islands)
     const lf = smooth(-.24, .06, s), n = G.regionsP(p, X, Y, Z), r = roughAt(X, Y, Z), hb = base3(X, Y, Z, r);
     const w0 = [EN_RL[0].w, EN_RL[1].w, EN_RL[2].w], b0 = [EN_RL[0].reg.b, n > 1 ? EN_RL[1].reg.b : null, n > 2 ? EN_RL[2].reg.b : null]; let h = 0;
     for (let q = 0; q < n; q++) { const b = b0[q], m = MODS[b]; h += w0[q] * ((m ? m(hb, X, Y, Z, r) : hb) + offAt(b, r)); }
-    return ch + h * lf - 6 * (1 - lf);
+    if (h > 0) h *= .8 + .9 * T.mtn;                         // (the hills on top: gentler out in the lowlands, rugged up in the ranges)
+    return ch + h * lf - 6 * (1 - lf) + (T.up > 0 ? upS + (T.up - upS) * lf : T.up * lf) + T.cone;
   };
   G.landAt = landAt;
   E.hNF = E.hW = (x, z) => landAt(glToSphere(x, z, sp));
@@ -5041,13 +5100,30 @@ function geoMapDraw(cv) {
 function geoGlobe() {
   if (GEO.globe) return GEO.globe;
   const grp = new THREE.Group(), inner = new THREE.Group();
-  const sph = new THREE.Mesh(new THREE.SphereGeometry(.1, 48, 32), new THREE.MeshBasicMaterial({ map: GLOBE.tex, fog: false, toneMapped: false, transparent: true }));
+  const sg = new THREE.SphereGeometry(.1, 160, 96), nV = sg.attributes.position.count; sg.setAttribute("color", new THREE.BufferAttribute(new Float32Array(nV * 3).fill(1), 3));
+  const sph = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ map: GLOBE.tex, fog: false, toneMapped: false, transparent: true, vertexColors: true }));
   inner.add(sph);
   const dot = new THREE.Mesh(new THREE.SphereGeometry(.006, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff3020, fog: false, toneMapped: false })); inner.add(dot);
   const cg = new THREE.BufferGeometry(); cg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(600 * 3), 3)); cg.setAttribute("color", new THREE.BufferAttribute(new Float32Array(600 * 3), 3));
   const cpts = new THREE.Points(cg, new THREE.PointsMaterial({ size: .005, vertexColors: true, fog: false, toneMapped: false, sizeAttenuation: true })); inner.add(cpts);
   grp.add(inner); grp.visible = false; scene.add(grp);
-  GEO.globe = grp; grp.userData = { inner, sph, dot, cpts, spin: 0 }; return grp;
+  GEO.globe = grp; grp.userData = { inner, sph, dot, cpts, spin: 0, bump: { i: 0, n: nV, h: new Float32Array(nV), dir: sg.attributes.position.array.slice() } }; return grp;
+}
+const GLOBE_BUMP = 5;                                            // (3.72) the globe map's mountains: heights exaggerated this many times (the sea stays smooth)
+function geoGlobeBump(U) {                                       // a few hundred heights a frame, then the bumps and a light-from-the-north shading baked in
+  const B = U.bump; if (!B || !GLOBE || !GLOBE.landAt) return; if (B.g !== GLOBE) { B.g = GLOBE; B.i = 0; } if (B.i >= B.n) return;   // (a new planet: build it again)
+  const t0 = performance.now(), d = B.dir, p = [0, 0, 0];
+  while (B.i < B.n && performance.now() - t0 < 2) { const k = B.i * 3, l = Math.hypot(d[k], d[k + 1], d[k + 2]) || 1; p[0] = d[k] / l; p[1] = d[k + 1] / l; p[2] = d[k + 2] / l; const h = GLOBE.landAt(p), T = GLOBE.TK(p, p[0] * GLOBE.R, p[1] * GLOBE.R, p[2] * GLOBE.R), mac = T.up + T.cone; B.h[B.i] = h <= 0 ? 0 : Math.max(.5, mac + (h - mac) * .3); B.i++; }   // (the ranges and volcanoes at full height, the small hills toned down, so the big shapes read)
+  if (B.i < B.n) return;
+  const g = U.sph.geometry, pa = g.attributes.position, R = GLOBE.R;
+  for (let i = 0; i < B.n; i++) { const k = i * 3, l = Math.hypot(d[k], d[k + 1], d[k + 2]) || 1, r = .1 * (1 + GLOBE_BUMP * Math.max(0, B.h[i]) / R) / l; pa.setXYZ(i, d[k] * r, d[k + 1] * r, d[k + 2] * r); }
+  pa.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere();
+  const nn = g.attributes.normal, ca = g.attributes.color;
+  for (let i = 0; i < B.n; i++) { const k = i * 3, l = Math.hypot(d[k], d[k + 1], d[k + 2]) || 1, rx = d[k] / l, ry = d[k + 1] / l, rz = d[k + 2] / l;
+    const nx = nn.getX(i), ny = nn.getY(i), nz = nn.getZ(i), dn = nx * rx + ny * ry + nz * rz, tx = nx - rx * dn, ty = ny - ry * dn, tz = nz - rz * dn;   // (how far the slope leans off straight up)
+    let Nx = -rx * ry, Ny = 1 - ry * ry, Nz = -rz * ry; const Nl = Math.hypot(Nx, Ny, Nz) || 1; Nx /= Nl; Ny /= Nl; Nz /= Nl;
+    const sh = Math.max(.5, Math.min(1.35, 1 + 2.4 * (tx * Nx + ty * Ny + tz * Nz) - 1.2 * (1 - dn))); ca.setXYZ(i, sh, sh, sh); }
+  ca.needsUpdate = true;
 }
 function geoMapTick(I, main, dt) {                              // (each frame while the map is up, on the globe)
   if (main && edge("geoTog", Math.abs(main.sy))) { GEO.glOn = !GEO.glOn; buzz(set.hand === "right" ? "R" : "L", .2, 20); gunFoley(TOOL.click[GEO.glOn ? "on" : "off"]); }   // push the stick: map ↔ globe
@@ -5055,6 +5131,7 @@ function geoMapTick(I, main, dt) {                              // (each frame w
   const Gm = geoGlobe(), U = Gm.userData, k = smooth(.8, .97, GEO.mz);
   vrMap.material.opacity = 1 - k; vrMap.material.transparent = true; vrMap.material.depthWrite = k < .05;
   if (U.sph.material.map !== GLOBE.tex) { U.sph.material.map = GLOBE.tex; U.sph.material.needsUpdate = true; }
+  geoGlobeBump(U);                                             // (built a bit at a time while the map's up)
   Gm.visible = k > .01; if (!Gm.visible) { U.spin = 0; return; }
   U.sph.material.opacity = k;
   Gm.position.copy(vrMap.position).add(_v1.set(0, .03, 0)); Gm.rotation.set(0, Math.atan2(I.head.x - Gm.position.x, I.head.z - Gm.position.z), 0); Gm.scale.setScalar(.5 + .5 * k);   // upright like a desk globe, facing you
