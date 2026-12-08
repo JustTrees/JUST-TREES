@@ -314,7 +314,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.75";              // Just Trees
+const VERSION = "3.76";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -4837,15 +4837,24 @@ function* globePaintGen() {
   const G = GLOBE, E = ENDLESS, W = 512, Hh = 256, cv = document.createElement("canvas"); cv.width = W; cv.height = Hh;
   const g = cv.getContext("2d"), img = g.createImageData(W, Hh), d = img.data, R = G.R, c = new THREE.Color(), t = new THREE.Color();
   const deep = C("#123c6a"), shal = C("#2f8ab0"), ice = C("#eef4f8"), sand = C("#e2c88a");
+  // (3.76) the real ground heights first, softened a little (no single-pixel ponds and islets), then the colours from them; the globe's bumps use the same heights
+  const hr = new Float32Array(W * Hh), hg = new Float32Array(W * Hh);
+  for (let j = 0; j < Hh; j++) { const lat = 90 - (j + .5) / Hh * 180;
+    for (let i = 0; i < W; i++) { const lon = (i + .5) / W * 360 - 90; hr[j * W + i] = G.landAt(glFromLL(lat, lon > 180 ? lon - 360 : lon)); }
+    if (j % 8 === 7) yield "paint"; }
+  for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) { let a = 0, n = 0;
+    for (let dj = -1; dj <= 1; dj++) { const jj = j + dj; if (jj < 0 || jj >= Hh) continue; for (let di = -1; di <= 1; di++) { a += hr[jj * W + (i + di + W) % W]; n++; } }
+    hg[j * W + i] = a / n; }
+  G.hgt = hg; G.hgtW = W; G.hgtH = Hh;
   for (let j = 0; j < Hh; j++) {
     const lat = 90 - (j + .5) / Hh * 180;
     for (let i = 0; i < W; i++) {
-      const lon = (i + .5) / W * 360 - 90, p = glFromLL(lat, lon > 180 ? lon - 360 : lon), X = p[0] * R, Y = p[1] * R, Z = p[2] * R, s = G.contS(p, X, Y, Z);
-      if (s < 0) c.copy(deep).lerp(shal, smooth(-.35, 0, s));
+      const lon = (i + .5) / W * 360 - 90, p = glFromLL(lat, lon > 180 ? lon - 360 : lon), X = p[0] * R, Y = p[1] * R, Z = p[2] * R, h = hg[j * W + i];
+      if (h <= 0) c.copy(deep).lerp(shal, smooth(-45, 0, h));   // the sea: darker the deeper
       else {
         const n = G.regionsP(p, X, Y, Z); c.setRGB(0, 0, 0);
         for (let q = 0; q < n; q++) { const b = EN_RL[q].reg.b, M = E.envL[b].mapInfo; t.copy(b === "polar" ? ice : b === "desert" ? sand : b === "tundra" ? M.grass.clone().lerp(ice, .35) : M.forest.clone().lerp(M.grass, .45)); c.add(t.multiplyScalar(EN_RL[q].w)); }
-        if (s < .05) c.lerp(sand, .35);
+        if (h < 3) c.lerp(sand, .35); else if (h > 120) c.lerp(ice, smooth(120, 185, h) * .85);   // beaches; snow on the high peaks
       }
       const o = (j * W + i) * 4; d[o] = c.r * 255; d[o + 1] = c.g * 255; d[o + 2] = c.b * 255; d[o + 3] = 255;
     }
@@ -4853,6 +4862,12 @@ function* globePaintGen() {
   }
   g.putImageData(img, 0, 0); G.pic = cv; G.picD = d; G.picW = W; G.picH = Hh;
   if (G.tex) G.tex.dispose(); G.tex = new THREE.CanvasTexture(cv); G.tex.needsUpdate = true;
+}
+function glHgtAt(p) {                                           // (3.76) the globe map's softened height here (bilinear on the painted grid)
+  const G = GLOBE, W = G.hgtW, Hh = G.hgtH, ll = glLatLon(p); let u = (ll[1] + 90) / 360; u -= Math.floor(u);
+  const x = u * W - .5, y = Math.max(0, Math.min(Hh - 1.001, (90 - ll[0]) / 180 * Hh - .5)), i0 = Math.floor(x), j0 = Math.floor(y), fx = x - i0, fy = y - j0, A = G.hgt;
+  const at = (i, j) => A[j * W + ((i % W) + W) % W];
+  return (at(i0, j0) * (1 - fx) + at(i0 + 1, j0) * fx) * (1 - fy) + (at(i0, j0 + 1) * (1 - fx) + at(i0 + 1, j0 + 1) * fx) * fy;
 }
 const glPicAt = (p, out) => { const G = GLOBE, ll = glLatLon(p); let u = (ll[1] + 90) / 360; u -= Math.floor(u); const i = Math.min(G.picW - 1, Math.floor(u * G.picW)), j = Math.min(G.picH - 1, Math.max(0, Math.floor((90 - ll[0]) / 180 * G.picH))), o = (j * G.picW + i) * 4; out[0] = G.picD[o]; out[1] = G.picD[o + 1]; out[2] = G.picD[o + 2]; return out; };
 
@@ -5007,9 +5022,9 @@ function geoTick(dt) {
           if (geoCacheClear(x, z)) { c.p = glToSphere(x, z, [0, 0, 0]); const ll = glLatLon(c.p); c.lat = ll[0]; c.lon = ll[1]; out[0] = x; out[1] = z; break; } } }
       o.position.set(out[0], groundAt(out[0], out[1]), out[1]); c.x = out[0]; c.z = out[1];
     }
-    jetsTick(dt); lvTick(dt); btTick(dt); geoDinoIsleTick(); wrkTick(dt, vr.I, vr.I && (set.hand === "right" ? vr.I.hands.right : vr.I.hands.left));
     GEO.reAt = false;
   }
+  jetsTick(dt); lvTick(dt); btTick(dt); geoDinoIsleTick(); wrkTick(dt, vr.I, vr.I && (set.hand === "right" ? vr.I.hands.right : vr.I.hands.left));   // (3.76: every frame, not once a second: the boat that tows you drives, other people's boats and bikes move smoothly)
   for (const [id, o] of GEO.objs) {
     const c = GEO.caches[id - 1], d = Math.hypot(c.x - P.x, c.z - P.z);
     o.userData.glint.material.size = .35 + .25 * Math.abs(Math.sin(performance.now() / 300 + id)) + d * .004;
@@ -5083,7 +5098,8 @@ function geoMapDraw(cv) {
     g.fillStyle = "#3ad0ff"; g.strokeStyle = "#002030"; g.lineWidth = 2; g.beginPath(); g.moveTo(mx, my - 7); g.lineTo(mx + 5, my + 6); g.lineTo(mx - 5, my + 6); g.closePath(); g.fill(); g.stroke(); }
   if (wrkOn() && WRK.sites) for (const S of WRK.sites) { const [mx, my, a] = toMap(S.p), tg = S === WRK.target, op = WRK.opened.has(S.id); if (a > Math.PI * .8 || (!tg && (mx < 0 || my < 0 || mx > W || my > W))) continue;   // (3.55) the shipwrecks: dive flags
       const x = Math.max(8, Math.min(W - 8, mx)), y = Math.max(8, Math.min(W - 8, my)), s = W / (tg ? 30 : 60);
-      g.fillStyle = op ? "#777" : "#d81e1e"; g.fillRect(x - s, y - s * .7, s * 2, s * 1.4); g.strokeStyle = "#fff"; g.lineWidth = s * .35; g.beginPath(); g.moveTo(x - s, y - s * .7); g.lineTo(x + s, y + s * .7); g.stroke(); g.lineWidth = tg ? 2 : 1; g.strokeStyle = "#000"; g.strokeRect(x - s, y - s * .7, s * 2, s * 1.4); }
+      g.fillStyle = op ? "#777" : "#d81e1e"; g.fillRect(x - s, y - s * .7, s * 2, s * 1.4); g.strokeStyle = "#fff"; g.lineWidth = s * .35; g.beginPath(); g.moveTo(x - s, y - s * .7); g.lineTo(x + s, y + s * .7); g.stroke(); g.lineWidth = tg ? 2 : 1; g.strokeStyle = "#000"; g.strokeRect(x - s, y - s * .7, s * 2, s * 1.4);
+      if (!op) { const r = tg ? W / 55 : W / 90; g.fillStyle = "#ff8a1a"; g.strokeStyle = "#000"; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y + s * .7 + r + 1, r, 0, 6.283); g.fill(); g.stroke(); } }   // (3.76) an orange dot under each wreck you haven't opened
   for (const c of geoMapCaches()) { const [mx, my, a] = toMap(c.p); if (a > Math.PI * .8 || mx < 0 || my < 0 || mx > W || my > W) continue; g.fillStyle = c === GEO.target ? "#ffd65a" : "rgba(255,214,90,.6)"; g.beginPath(); g.arc(mx, my, c === GEO.target ? 7 : 4, 0, 6.283); g.fill(); }
   if (COMP.on && COMP.planet && COMP.beam) { const [mx, my] = toMap(COMP.beam.p), rr = (COMP.bR || 0) / span * W;   // Competitive: the beam and the zone round it
     if (rr < W * 40) { g.strokeStyle = "rgba(255,60,40,.85)"; g.lineWidth = 3; g.beginPath(); g.arc(mx, my, rr, 0, 6.283); g.stroke(); }
@@ -5111,9 +5127,9 @@ function geoGlobe() {
 }
 const GLOBE_BUMP = 5;                                            // (3.72) the globe map's mountains: heights exaggerated this many times (the sea stays smooth)
 function geoGlobeBump(U) {                                       // a few hundred heights a frame, then the bumps and a light-from-the-north shading baked in
-  const B = U.bump; if (!B || !GLOBE || !GLOBE.landAt) return; if (B.g !== GLOBE) { B.g = GLOBE; B.i = 0; } if (B.i >= B.n) return;   // (a new planet: build it again)
+  const B = U.bump; if (!B || !GLOBE || !GLOBE.landAt || !GLOBE.hgt) return; if (B.g !== GLOBE) { B.g = GLOBE; B.i = 0; } if (B.i >= B.n) return;   // (a new planet: build it again)
   const t0 = performance.now(), d = B.dir, p = [0, 0, 0];
-  while (B.i < B.n && performance.now() - t0 < 2) { const k = B.i * 3, l = Math.hypot(d[k], d[k + 1], d[k + 2]) || 1; p[0] = d[k] / l; p[1] = d[k + 1] / l; p[2] = d[k + 2] / l; const h = GLOBE.landAt(p), T = GLOBE.TK(p, p[0] * GLOBE.R, p[1] * GLOBE.R, p[2] * GLOBE.R), mac = T.up + T.cone; B.h[B.i] = h <= 0 ? 0 : Math.max(.5, mac + (h - mac) * .3); B.i++; }   // (the ranges and volcanoes at full height, the small hills toned down, so the big shapes read)
+  while (B.i < B.n && performance.now() - t0 < 2) { const k = B.i * 3, l = Math.hypot(d[k], d[k + 1], d[k + 2]) || 1; p[0] = d[k] / l; p[1] = d[k + 1] / l; p[2] = d[k + 2] / l; const h = glHgtAt(p), T = GLOBE.TK(p, p[0] * GLOBE.R, p[1] * GLOBE.R, p[2] * GLOBE.R), mac = T.up + T.cone; B.h[B.i] = h <= 0 ? 0 : Math.max(.5, mac + (h - mac) * .3); B.i++; }   // (the ranges and volcanoes at full height, the small hills toned down, so the big shapes read)
   if (B.i < B.n) return;
   const g = U.sph.geometry, pa = g.attributes.position, R = GLOBE.R;
   for (let i = 0; i < B.n; i++) { const k = i * 3, l = Math.hypot(d[k], d[k + 1], d[k + 2]) || 1, r = .1 * (1 + GLOBE_BUMP * Math.max(0, B.h[i]) / R) / l; pa.setXYZ(i, d[k] * r, d[k + 1] * r, d[k + 2] * r); }
@@ -5143,6 +5159,7 @@ function geoMapTick(I, main, dt) {                              // (each frame w
   U.beam.visible = !!(COMP.on && COMP.beam); if (U.beam.visible) { const b = COMP.beam.p; U.beam.position.set(b[0] * .1, b[1] * .1, b[2] * .1); U.beam.quaternion.setFromUnitVectors(_v1.set(0, 1, 0), _v2.set(b[0], b[1], b[2])); }   // Competitive: where the beam came down
   const pa = U.cpts.geometry.attributes.position, ca = U.cpts.geometry.attributes.color; let n = 0;
   for (const c of geoMapCaches()) { if (n >= 600) break; pa.setXYZ(n, c.p[0] * .101, c.p[1] * .101, c.p[2] * .101); const t = c === GEO.target; ca.setXYZ(n, 1, t ? .9 : .78, t ? .3 : .2); n++; }
+  if (wrkOn() && WRK.sites) for (const S of WRK.sites) { if (n >= 600) break; if (WRK.opened.has(S.id)) continue; pa.setXYZ(n, S.p[0] * .1015, S.p[1] * .1015, S.p[2] * .1015); ca.setXYZ(n, 1, .45, 0); n++; }   // (3.76) shipwrecks: orange
   U.cpts.geometry.setDrawRange(0, n); pa.needsUpdate = ca.needsUpdate = true;
 }
 const _giV = new THREE.Vector3(), _v3c = new THREE.Vector3();
@@ -6367,7 +6384,7 @@ function lvMount(V) {
 function lvOff(x, z) {
   const Rd = LV.ride; if (!Rd) return; LV.ride = null; lvEngine(false);
   if (Rd.V.obj) lvPark(Rd.V);
-  if (x !== undefined) { P.x = x; P.z = z; P.y = groundAt(x, z); P.vy = 0; P.onGround = true; gunFoley([[0, 300, .15, .12]]); }
+  if (x !== undefined) { P.x = x; P.z = z; P.y = Math.max(groundAt(x, z), lvG(x, z)); P.vy = 0; P.onGround = true; gunFoley([[0, 300, .15, .12]]); }   // (onto ice too)
   if (LV.ring) LV.ring.visible = false;
 }
 function lvAimTick(I, main, off) {                               // not riding: point at your vehicle to make it glow; trigger to climb on
@@ -6393,9 +6410,11 @@ function lvHandsTick(I, main) {                                  // riding: the 
   else if (!both && Rd.eng) Rd.eng = false;
   const free = !Rd.grab.L && !Rd.grab.R && !(vr.gun && vr.gun.visible) && main; let spot = null;
   if (free) { const o = main.rayPos, d = _v1.set(0, 0, -1).applyQuaternion(main.rayQ), ht = castShot(o, d.clone(), 10);
-    if (ht.kind && ht.kind !== "water" && lvG(ht.p.x, ht.p.z) > water - .3 && slopeNy(ht.p.x, ht.p.z) > .7 && Math.hypot(ht.p.x - P.x, ht.p.z - P.z) > .8) spot = ht.p; }
+    if (ht.kind && ht.kind !== "water" && lvG(ht.p.x, ht.p.z) > water - .3 && slopeNy(ht.p.x, ht.p.z) > .7 && Math.hypot(ht.p.x - P.x, ht.p.z - P.z) > .8) spot = ht.p;
+    if (!spot && PCX.on) { const V = Rd.V, rx = Math.cos(V.yaw), rz = -Math.sin(V.yaw);   // (3.76, PC) not pointing at good ground: step off beside it, left side or right
+      for (const sd of [-1.7, 1.7, -2.6, 2.6]) { const x = V.x + rx * sd, z = V.z + rz * sd; if (lvG(x, z) > water - .3 && slopeNy(x, z) > .6 && !lvBlocked(x, z, lvG(x, z))) { spot = new THREE.Vector3(x, lvG(x, z), z); break; } } } }
   if (!LV.ring) { LV.ring = new THREE.Mesh(new THREE.RingGeometry(.35, .5, 24), new THREE.MeshBasicMaterial({ color: 0xffd65a, transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide, fog: false })); LV.ring.rotation.x = -Math.PI / 2; LV.ring.renderOrder = 5; scene.add(LV.ring); }
-  LV.ring.visible = !!spot; if (spot) LV.ring.position.set(spot.x, groundAt(spot.x, spot.z) + .06, spot.z);
+  LV.ring.visible = !!spot; if (spot) LV.ring.position.set(spot.x, Math.max(groundAt(spot.x, spot.z), lvG(spot.x, spot.z)) + .06, spot.z);
   if (main && edge("lvOff", main.trig) && spot) lvOff(spot.x, spot.z);
 }
 /* riding on land: it sits on the ground and follows it; if the ground drops away faster than it would fall (a crest, a ramp's lip) it flies,
@@ -6784,6 +6803,9 @@ function wrkTick(dt, I, main) {                                     // (in geoTi
   const me = wrkMe(), R = GLOBE.R, t = performance.now() / 1000; let tgt = null, td = 1e9;
   const near = []; for (const S of WRK.sites) { const d = glArc(S.p, me) * R; S.dist = d; if (d < 3200) near.push(S); if (!WRK.opened.has(S.id) && d < td) { td = d; tgt = S; } }
   if (tgt !== WRK.target) { WRK.target = tgt; WRK.saidT = Math.min(WRK.saidT, 3); }
+  if (!WRK.mark) { WRK.mark = new THREE.Mesh(new THREE.SphereGeometry(.5, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff8a1a, fog: false, toneMapped: false, transparent: true, opacity: .85, depthTest: false })); WRK.mark.renderOrder = 9; scene.add(WRK.mark); }
+  { const uw = DIVE.on || P.y < water - .5, S = tgt; WRK.mark.visible = !!(uw && S && S.x !== undefined && S.dist < 400);   // (3.76) under water: an orange dot on your next wreck, seen through the murk
+    if (WRK.mark.visible) { const d = Math.hypot(S.x - P.x, S.y + 3 - P.y, S.z - P.z); WRK.mark.position.set(S.x, S.y + 3, S.z); WRK.mark.scale.setScalar(Math.max(.4, d * .012)); WRK.mark.material.opacity = .55 + .3 * Math.sin(t * 3); } }
   // buoys (blinking on your next wreck), wrecks within 1.2 km
   for (const [id, b] of WRK.buoys) if (!near.some(S => S.id === id)) { scene.remove(b); WRK.buoys.delete(id); }
   for (const [id, o] of WRK.objs) { const S = WRK.sites[id]; if (S.dist > 1600) { scene.remove(o); WRK.objs.delete(id); shkDrop(id); } }
@@ -6805,7 +6827,7 @@ function wrkTick(dt, I, main) {                                     // (in geoTi
   shkTick(dt, I);
   if (((BT.ride && BT.ride.V.kind === "dive") || (BT.pass && btOtherPose(BT.pass.id) && btOtherPose(BT.pass.id).kind === "dive")) && (WRK.saidT -= dt) <= 0) { WRK.saidT = 45; wrkAnnounce(); }
 }
-function wrkHideAll() { for (const o of WRK.objs.values()) scene.remove(o); WRK.objs.clear(); for (const b of WRK.buoys.values()) scene.remove(b); WRK.buoys.clear(); shkDrop(); }
+function wrkHideAll() { for (const o of WRK.objs.values()) scene.remove(o); WRK.objs.clear(); for (const b of WRK.buoys.values()) scene.remove(b); WRK.buoys.clear(); shkDrop(); if (WRK.mark) WRK.mark.visible = false; }
 function wrkAnnounce() {
   const S = WRK.target; if (!S) { if (WRK.sites && WRK.sites.length) vrBanner("You've opened every shipwreck's chest on this planet!", 4, 1); return; }
   const xz = glFromSphere(S.p, [0, 0]), dx = xz[0] - P.x, dz = xz[1] - P.z, d = Math.hypot(dx, dz);
@@ -7050,7 +7072,7 @@ function btOtherPose(id) {                                       // someone else
 function btTick(dt) {                                            // (in geoTick) your boat, the others' boats, the wakes, the boat driving itself
   const V = BT.me;
   if (V && V.obj) {
-    if (!btOn() || !geoHas(V.kind === "dive" ? "diveship" : "boat") || Math.hypot(V.x - P.x, V.z - P.z) > 900) { scene.remove(V.obj); V.obj = null; }
+    if (!btOn() || !geoHas(V.kind === "dive" ? "diveship" : "boat") || (Math.hypot(V.x - P.x, V.z - P.z) > 900 && !(BT.ride && BT.ride.V === V))) { scene.remove(V.obj); V.obj = null; }
     else if (!BT.ride) { const auto = BT.ski && BT.ski.own === "me", go = auto && !BT.ski.wait; V.auto = auto; btMove(V, dt, go ? 13 : 0, go ? btAutoSteer(V) : 0); if (auto) btEngine(true, Math.min(1, V.sp / 20), .6, .45); else if (BT.snd && !BT.ride) btEngine(false); }
     if (V.obj) btWake("me", V, V.sp, dt);
   }
@@ -7168,6 +7190,7 @@ function btHandsTick(I, main) {                                   // on the boat
       else if ((S.waitT += 1 / 60) > 20) btSkiDrop(); else if ((S.waitSay = (S.waitSay || 0) - 1 / 60) <= 0) { S.waitSay = 5; vrBanner("Hold both grips", 2, 1); } return; }   // (no wipeout before you've even grabbed it)
     if (!held && (S.heldT = (S.heldT || 0) + 1 / 60) > .35) btSkiDrop("let"); else if (held) S.heldT = 0; return; }
   if (BT.float || DIVE.on) return;
+  if (BT.ride && !BT.ride.V.obj) { btOffBoat(); return; }        // (3.76: the boat's gone from under you: no crash)
   if (BT.ride) { const Rd = BT.ride, U = Rd.V.obj.userData;
     for (const [s, hn] of [["L", "left"], ["R", "right"]]) { const h = I.hands[hn], gp = btWheelGrip(s);
       if (!Rd.grab[s] && h && gp && h.grip > .6 && h.pos.distanceTo(gp) < .3) { Rd.grab[s] = true; buzz(s, .3, 30); }
@@ -12940,7 +12963,8 @@ function vrAfterMove(dt) {                                // carry the play spac
   { // your face stops at trunks, limbs and boulders: the world slides back instead of letting you see inside
     const hy = P.y + vr.headLocalY;
     const HB = UNDER.on ? ugHB : headBlocked;   // (underground, the walls)
-    if (!GEO.sleep && vr.goodX !== undefined && HB(P.x, hy, P.z) && !HB(vr.goodX, hy, vr.goodZ)) {
+    const onVeh = !!(JET.ride || LV.ride || BT.ride || BT.ski);   // (3.76: on a vehicle it puts you on the seat: no sliding you back off it)
+    if (!GEO.sleep && !onVeh && vr.goodX !== undefined && HB(P.x, hy, P.z) && !HB(vr.goodX, hy, vr.goodZ)) {
       if (!HB(vr.goodX, hy, P.z)) P.x = vr.goodX; else if (!HB(P.x, hy, vr.goodZ)) P.z = vr.goodZ; else { P.x = vr.goodX; P.z = vr.goodZ; }
     }
     vr.goodX = P.x; vr.goodZ = P.z;
@@ -15687,6 +15711,14 @@ function pcxInputs() {                                             // the "contr
   if (BT.ski) { L.grip = R.grip = grabE ? 0 : 1; L.pos.copy(at(-.15, -.45, -.4)); R.pos.copy(at(.15, -.45, -.4)); }   // water skiing: you're holding on (E lets go)
   return { head, headQ, hands: { left: L, right: R } };
 }
+function pcxSeatEye() {                                           // (3.76) riding, on a PC: where your eyes sit on it (turning with it, not tipping with every bump)
+  const at = (o, yaw, x, y, z) => new THREE.Vector3(o.position.x + x * Math.cos(yaw) + z * Math.sin(yaw), o.position.y + y, o.position.z - x * Math.sin(yaw) + z * Math.cos(yaw));
+  if (JET.ride && JET.ride.J.obj) { const J = JET.ride.J; return at(J.obj, J.yaw, JET_SEAT.x, JET_EYE + .05, JET_SEAT.z); }
+  if (LV.ride && LV.ride.V.obj) { const V = LV.ride.V, D = LV_DEF[V.kind]; return at(V.obj, V.yaw, D.seat[0], D.eye, D.seat[2]); }
+  if (BT.ride && BT.ride.V.obj) { const V = BT.ride.V, s = btK(V).seats[0]; return at(V.obj, V.yaw, s[0], s[1] + BT_EYE, s[2]); }
+  if (BT.pass) { const B = btOtherPose(BT.pass.id), s = B && btK(B).seats[BT.pass.seat]; if (s) return at(B.obj, B.yaw, s[0], s[1] + BT_EYE, s[2]); }
+  return null;
+}
 function pcxRide() {                                               // the grips of what you're driving, or null
   if (JET.ride && JET.ride.J.obj) { const a = jetGripAt("L"), b = jetGripAt("R"); return a && b ? { a, b, yaw: JET.ride.J.yaw, wheel: false } : null; }
   if (LV.ride && LV.ride.V.obj) { const a = lvGripAt("L"), b = lvGripAt("R"); return a && b ? { a, b, yaw: LV.ride.V.yaw, wheel: !!LV_DEF[LV.ride.V.kind].wheel } : null; }
@@ -15698,7 +15730,9 @@ function pcxTick(dt) {                                             // (each fram
   const want = (k("KeyD") ? 1 : 0) - (k("KeyA") ? 1 : 0); PCX.steer += (want - PCX.steer) * Math.min(1, dt * 4);
   PCX.crouch += ((k("KeyC") || k("ControlLeft") ? 1 : 0) - PCX.crouch) * Math.min(1, dt * 10);
   if (!pcxRide()) PCX.hands = true;
-  const I = pcxInputs(); camera.position.copy(I.head); camera.quaternion.copy(I.headQ); PCX.wheel = 0; if (PCX.menu > 0) PCX.menu--;
+  const I = pcxInputs(); camera.position.copy(I.head); camera.quaternion.copy(I.headQ);
+  const se = state === "play" ? pcxSeatEye() : null;              // (3.76) on a vehicle: the view locked to the seat, the ups and downs smoothed
+  if (se) { PCX.rideY = PCX.rideY === undefined ? se.y : PCX.rideY + (se.y - PCX.rideY) * Math.min(1, dt * 16); camera.position.set(se.x, PCX.rideY, se.z); } else PCX.rideY = undefined; PCX.wheel = 0; if (PCX.menu > 0) PCX.menu--;
   const zf = vr.scoped ? scopeFovs()[vr.zoom] : vr.binos ? (binoFovs()[vr.zoom] || 11) : vr.ads && vr.gun && vr.gun.visible ? 50 : PCX.fov, a = innerWidth / Math.max(1, innerHeight);   // (no scope: down the sights, a little closer)
   if (Math.abs(camera.fov - zf) > .01 || Math.abs(camera.aspect - a) > .001) { camera.fov = zf; camera.aspect = a; camera.updateProjectionMatrix(); }
   const scp = !!(vr.scoped || vr.binos) && state === "play", play = state === "play" && !VRUI.on;
@@ -20629,6 +20663,7 @@ function castShot(o, dir, maxD, cs) {                      // cs: a flying bulle
     if (outMap(p.x, p.z)) break;
     const g = H(p.x, p.z);
     if (p.y <= g) return { p, kind: footEnv.snow || (p.y > footEnv.snowLine) ? "snow" : "ground" };
+    if (p.y <= water && g < water && (iced || (ENDLESS && enIcedAt(p.x, p.z)))) return { p, kind: "snow" };   // (3.76: a frozen lake or sea is solid: you can aim at it, park on it, get off onto it)
     if (!iced && p.y <= water && g < water) { if (!VR_ON || (wet += st) > WATER_PEN) return { p, kind: "water" }; if (cs) cs.wet = wet; }   // in a headset a bullet goes about 1.5 m into water before stopping
     if (p.y <= rockTopAt(p.x, p.z, p.y, -.4)) return { p, kind: "rock" };   // bullets pass under overhangs
     const l = obstacles.get(obK(Math.floor(p.x / 8), Math.floor(p.z / 8)));
