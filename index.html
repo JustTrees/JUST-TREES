@@ -314,7 +314,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.77";              // Just Trees
+const VERSION = "3.78";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -4166,8 +4166,23 @@ function enFeatAt(f, fi, fj) {                               // the same landfor
   const g = Object.create(f); g.ox = f.ox + (fi - f.fi) * EN_FC; g.oz = f.oz + (fj - f.fj) * EN_FC; g.fi = fi; g.fj = fj; return g;
 }
 function enFeatsNear(x, z, r) {
+  if (GLOBE) return ftNear(x, z, r);
   const out = [], fi = Math.floor(x / EN_FC), fj = Math.floor(z / EN_FC);
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const f = enFeat(fi + a, fj + b); if (f && Math.hypot(f.ox + f.x - x, f.oz + f.z - z) < r + f.R * 2.2) out.push(f); }
+  return out;
+}
+function ftNear(x, z, r) {                                     // (3.77) the planet's volcanoes, laid in the flat land round you (for their lava)
+  const G = GLOBE, E = ENDLESS; if (!G.FT) return [];
+  if (E.ftReN !== G.reN || E.ftG !== G || !E.ftPx) { for (const L of E.lavas) if (L.globe && L.mesh) world.remove(L.mesh); E.lavas = E.lavas.filter(L => !L.globe); E.ftPx = new Map(); E.ftReN = G.reN; E.ftG = G; }   // (moved or a new planet: the old lava goes)
+  const R = G.R, p = glToSphere(x, z, [0, 0, 0]), out = [];
+  for (const S of G.FT) {
+    if (S.want.acts.indexOf("volcano") < 0 || glArc(p, S.c) * R > r + 3000) continue; if (!S.F) G.landAt(S.c); if (S.F.type !== "volcano") continue;
+    let f = E.ftPx.get(S);
+    if (!f) { const c = S.c, u0 = S.F.x, v0 = S.F.z, q0 = glNorm([c[0] + (S.E[0] * u0 + S.N[0] * v0) / R, c[1] + (S.E[1] * u0 + S.N[1] * v0) / R, c[2] + (S.E[2] * u0 + S.N[2] * v0) / R]), o = glFromSphere(q0, [0, 0]), q = [0, 0, 0];
+      f = { type: "volcano", R: S.F.R, ox: 0, oz: 0, x: o[0], z: o[1], sd: (x, z) => { glToSphere(x, z, q); const d = glDot(q, c); return S.F.sd(R * glDot(q, S.E) / d, R * glDot(q, S.N) / d); } };
+      E.ftPx.set(S, f); }
+    if (Math.hypot(f.x - x, f.z - z) < r + f.R * 2.2) out.push(f);
+  }
   return out;
 }
 // volcano lava: the crater filled partway to its rim (worked out on a coarse grid when you first come near)
@@ -4182,7 +4197,7 @@ function* enLavaGen(f) {
   if (cnt < 12) return;
   const L = { x: (a0 + a1) / 2, z: (b0 + b1) / 2, y, r: Math.hypot(a1 - a0, b1 - b0) / 2 + 8, sd: (x, z) => f.sd(x - f.ox, z - f.oz), cut: R * .55, mask, n, st, gx: x0, gz: z0 };
   L.mesh = lavaMesh(L); if (L.mesh) world.add(L.mesh);
-  f.lava = L; E.lavas.push(L);
+  L.globe = !!GLOBE; f.lava = L; E.lavas.push(L);
 }
 function enLavaAt(x, z) { const E = ENDLESS; for (const L of E.lavas) if (Math.abs(x - L.x) < L.r + 60 && Math.abs(z - L.z) < L.r + 60) return L; return null; }
 // one environment's trees, bushes, limbs and rocks made ready (a little at a time; the tree shapes are shared between environments that look alike)
@@ -4788,7 +4803,7 @@ function globeSetup(E, rnd) {
     if (G.isle && G.isleArc(c) < G.isle.r * 4 + 2000 / R) continue;
     const T = TK(c, X, Y, Z), cone = T.cone, up = T.up, mtn = T.mtn, n = G.regionsP(c, X, Y, Z); let b = EN_RL[0].reg.b, bw = 0; for (let q = 0; q < n; q++) if (EN_RL[q].w > bw) { bw = EN_RL[q].w; b = EN_RL[q].reg.b; }
     let want;
-    if (cone > 8) want = { long: false, acts: ["crater", "volcano", "crater"] };
+    if (cone > 8) want = { long: false, acts: ["volcano", "volcano", "crater"] };   // (on the volcano chains: mostly cones with lava in their craters)
     else if (up < -6) want = { long: true, acts: ["rift", "crevasse", "cliff"] };
     else if (mtn > .35) want = { long: pickL < .7, acts: pickL < .7 ? ["cliff", "crevasse", "canyon"] : ["terrace", "crater"] };
     else if (DRY(b)) want = pickL < .55 ? { long: false, acts: ["mesa", "butte", "terrace", "mesa"] } : { long: true, acts: ["canyon", "canyon", "cliff"] };
