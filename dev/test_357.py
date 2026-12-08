@@ -53,6 +53,12 @@ async def main():
         o["glass"] = await pg.evaluate("""() => { D.GEO.worn.add('tglass'); fr(2); const old = D.glassThermOn(); D.GEO.worn.delete('tglass');   /* (3.70) the thermal glasses stay as they were; the termite glasses are their own pair, level 61 */
           D.GEO.worn.add('tmglass'); fr(2); const on = D.glassThermOn(); D.glassThermRender(); const U = D.zoomOverlay().material.uniforms, r = [on, U.uMode.value, !D.zoomOverlay().visible];
           D.GEO.worn.delete('tmglass'); fr(2); r.push(D.glassThermOn(), old, D.geoRewardOf(61).item); return r; }""")
+        # (3.73) cyborg glasses: the thermal look plus a readout fixed in view and a label on each animal in front of you
+        o["cyborg"] = await pg.evaluate("""() => { const T = D.THREE, cp = D.camera.position, f = new T.Vector3(0, 0, -1).applyQuaternion(D.camera.quaternion), g = new T.Mesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial());
+          const x = cp.x + f.x * 15, z = cp.z + f.z * 15; g.position.set(x, D.groundAt(x, z) + .5, z); D.scene.add(g); const A = { kind: 'elk', x, y: D.groundAt(x, z), z, root: g, dead: false }; D.beasts.push(A);
+          D.GEO.worn.add('cyglass'); fr(3); const r = [D.glassThermOn(), D.CYB.hud.visible, D.CYB.labs.some(m => m.visible && /^ELK\|/.test(m.userData.key || '')), D.CYB.log[0]];
+          D.glassThermRender(); r.push(D.zoomOverlay().material.uniforms.uGl.value); D.GEO.worn.delete('cyglass'); fr(2); r.push(D.CYB.hud.visible, D.CYB.labs.some(m => m.visible));
+          D.beasts.splice(D.beasts.indexOf(A), 1); D.scene.remove(g); return r; }""")
         # the menu: Tab
         o["menu"] = await pg.evaluate("() => { D.PCX.menu = 2; fr(4); const a = [D.VRUI.on, D.VRUI.stage]; window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Tab' })); fr(4); return [...a, D.VRUI.on, D.state]; }")
         # the boat: out in the sea, W drives (hands go on the wheel), A turns
@@ -97,7 +103,7 @@ async def main():
              and o["menu"][0] is True and o["menu"][2] is False and o["menu"][3] == "play" \
              and len(bt) == 10 and bt[9][:3] == [True, True, True] and bt[9][3] > 8 and bt[0] and bt[1] and bt[2] and bt[3] and bt[4] > 25 and abs(bt[5]) > .3 and abs(bt[6] - bt[7]) < .6 and abs(bt[8] - bt[7]) < .6 \
              and o["guns"] == [True, True, True] and o["look"] == [True, True, True, False, True] \
-             and o["type"] == ["tag", "aB"] and o["dive"][:3] == [True, True, True] and o["dive"][3] > 2 and o["globe"] == [False, True] and o["shot"] == [True] and o["glass"] == [True, 2, True, False, False, "tmglass"] and o["devfull"] == [5, 5, 5, 5, 10, True, True, 0, False] and 0 < o["recoil"][0] < 3 and o["recoil"][1] < .5 and o["exit"] == [False, False, False]
+             and o["type"] == ["tag", "aB"] and o["dive"][:3] == [True, True, True] and o["dive"][3] > 2 and o["globe"] == [False, True] and o["shot"] == [True] and o["glass"] == [True, 2, True, False, False, "tmglass"] and o["cyborg"][:3] == [True, True, True] and o["cyborg"][4:] == [2, False, False] and o["devfull"] == [5, 5, 5, 5, 10, True, True, 0, False] and 0 < o["recoil"][0] < 3 and o["recoil"][1] < .5 and o["exit"] == [False, False, False]
         print("PASS" if ok and not errs else "FAIL"); print("errors: none" if not errs else "errors: " + str(errs[:5])); await b.close()
         if not ok or errs: sys.exit(1)
 asyncio.run(main())
