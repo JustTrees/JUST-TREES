@@ -314,7 +314,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.73";              // Just Trees
+const VERSION = "3.74";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -13579,23 +13579,34 @@ function thermRender(rt, cam, water) {                               // one ther
   hot.forEach((m, i) => { m.material = mats[i]; }); cam.layers.set(0); FADE_SOLID.value = 0; if (wm) { wm.material = wMat; wm.layers.disable(T.lay); }
   renderer.autoClear = ac; renderer.setClearColor(cc, ca); renderer.setRenderTarget(rt0); xr.enabled = xe;
 }
-function thermPrep(q, k, span = .51, near = .5, gl = 0) {                         // (span: how far out the picture reaches: the scope's lens .5, the binoculars' two lenses .66): one picture along the aim (the lens is one view for both eyes anyway)
+function thermPrep(q, k, span = .51, near = .5, gl = 0, eye) {   // (eye: { U, pos, key, N }: one eye's own picture, 3.74)                         // (span: how far out the picture reaches: the scope's lens .5, the binoculars' two lenses .66): one picture along the aim (the lens is one view for both eyes anyway)
   const T = THERM, N = gl ? 1536 : 1024;   // (3.71: the termite glasses a sharper picture of their own)
   if (!T.rt) { T.rt = new THREE.WebGLRenderTarget(1024, 1024, { depthTexture: new THREE.DepthTexture(1024, 1024) }); T.rt.depthTexture.type = THREE.UnsignedIntType; T.cam = new THREE.PerspectiveCamera(10, 1, .5, 3000); }
   if (gl && !T.rtG) { T.rtG = new THREE.WebGLRenderTarget(N, N, { depthTexture: new THREE.DepthTexture(N, N), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); T.rtG.depthTexture.type = THREE.UnsignedIntType; }   // (3.73: no blending between pixels, so the masks stay crisp)
-  const RT = gl ? T.rtG : T.rt;
-  const cam = T.cam; cam.fov = 2 * Math.atan(span / k) * 180 / Math.PI; cam.near = near; cam.updateProjectionMatrix(); cam.position.copy(vr.head); cam.quaternion.copy(q); cam.updateMatrixWorld();
+  if (eye && !T[eye.key]) { const n = eye.N; T[eye.key] = new THREE.WebGLRenderTarget(n, n, { depthTexture: new THREE.DepthTexture(n, n), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); T[eye.key].depthTexture.type = THREE.UnsignedIntType; }
+  const RT = eye ? T[eye.key] : gl ? T.rtG : T.rt, NN = eye ? eye.N : N;
+  const cam = T.cam; cam.fov = 2 * Math.atan(span / k) * 180 / Math.PI; cam.near = near; cam.updateProjectionMatrix(); cam.position.copy(eye ? eye.pos : vr.head); cam.quaternion.copy(q); cam.updateMatrixWorld();
   thermRender(RT, cam, gl === 2);
-  const U = zoomOverlay().material.uniforms; U.uTherm.value = 1; U.uDepth.value = RT.depthTexture; U.uCol.value = RT.texture; U.uGl.value = gl || 0; U.uTime.value = performance.now() / 1000; U.uK.value = 1; U.uPx.value = 1 / N; U.uSpan.value = span; U.uNear.value = near;
+  const U = eye ? eye.U : zoomOverlay().material.uniforms; U.uTherm.value = 1; U.uDepth.value = RT.depthTexture; U.uCol.value = RT.texture; U.uGl.value = gl || 0; U.uTime.value = performance.now() / 1000; U.uK.value = 1; U.uPx.value = 1 / NN; U.uSpan.value = span; U.uNear.value = near;
 }
 const glassThermOn = () => GEO.on && state === "play" && !VRUI.on && !GEO.sleep && !UNDER.on && (GEO.worn.has("tmglass") || GEO.worn.has("cyglass"));
 function glassThermRender() {                                  // 3.70: termite glasses (3.69's look, their own pair now): the whole view as the scope's red line art (one wide, low-res picture: pixelated on purpose), HUD on top
   const ov = zoomOverlay(), U = ov.material.uniforms, xrOn = renderer.xr.isPresenting; let q, span;
   if (xrOn) { renderer.xr.updateCamera(camera); q = new THREE.Quaternion().setFromRotationMatrix(renderer.xr.getCamera().matrixWorld); span = 1.4; }
   else { camera.updateMatrixWorld(); q = camera.quaternion.clone(); span = Math.tan(camera.fov * Math.PI / 360) * Math.max(1, camera.aspect) * 1.03; }
-  thermPrep(q, 1, span, .05, GEO.worn.has("cyglass") ? 2 : 1);
+  const cy = GEO.worn.has("cyglass"), hide = [world, animalGroup, stars, sky, UW.mesh], was = hide.map(o => o && o.visible);
+  if (xrOn && cy && DEV.cyb3d && renderer.xr.getCamera().cameras.length === 2) {   // (3.74) the cyborg glasses in 3D: each eye its own picture, from where that eye is
+    if (!THERM.ovE) THERM.ovE = [0, 1].map(i => { const m = new THREE.Mesh(ov.geometry, ov.material.clone()); m.frustumCulled = false; m.layers.set(i); m.visible = false; scene.add(m); return m; });   // (three r149: the first eye sees layer 0, the second 0 and 1: so the right eye's picture goes on layer 1, drawn over the left's)
+    const XC = renderer.xr.getCamera(); const sc = new THREE.Vector3();
+    THERM.ovE.forEach((m, i) => { const c = XC.cameras[i], pos = new THREE.Vector3(), eq = new THREE.Quaternion(); if (!c) return; c.matrixWorld.decompose(pos, eq, sc);
+      thermPrep(eq, 1, span, .05, 2, { U: m.material.uniforms, pos, key: i ? "rtR" : "rtL", N: 1152 });
+      const V = m.material.uniforms; V.uMode.value = 2; V.uK.value = 1; V.uOpen.value = 1; V.uRoll.value = 0; V.uTxtOn.value = 0; m.renderOrder = 990 + i; m.visible = true; });
+    hide.forEach(o => { if (o) o.visible = false; });
+    renderer.render(scene, camera); THERM.ovE.forEach(m => { m.visible = false; }); hide.forEach((o, i) => { if (o) o.visible = was[i]; }); return;
+  }
+  thermPrep(q, 1, span, .05, cy ? 2 : 1);
   U.uMode.value = 2; U.uK.value = 1; U.uOpen.value = 1; U.uRoll.value = 0; U.uTxtOn.value = 0;
-  const hide = [world, animalGroup, stars, sky, UW.mesh], was = hide.map(o => o && o.visible); hide.forEach(o => { if (o) o.visible = false; });   // (covered anyway: don't draw them twice)
+  hide.forEach(o => { if (o) o.visible = false; });   // (covered anyway: don't draw them twice)
   ov.renderOrder = 990; ov.visible = true; renderer.render(scene, camera); ov.visible = false; ov.renderOrder = 10000;   // (the HUD, banners and menus, 996 and up, still on top)
   hide.forEach((o, i) => { if (o) o.visible = was[i]; });
 }
@@ -14455,6 +14466,7 @@ function charPortrait(lk, uni) {                                // head and shou
    model it starts from plus every change; crBuild rebuilds it from that, so the game can make it the same way later. ---- */
 const DEV = { ok: (() => { try { return localStorage.getItem("jt-dev-ok") === "1"; } catch (_) { return false; } })(), key: (() => { try { return localStorage.getItem("jt-dev") || ""; } catch (_) { return ""; } })(), msg: "", msgT: 0, taps: [], url: null };
 try { DEV.full = localStorage.getItem("jt-dev-full") === "1"; } catch (_) { DEV.full = false; }   // Dev: Full level
+try { DEV.cyb3d = localStorage.getItem("jt-dev-cyb3d") !== "0"; } catch (_) { DEV.cyb3d = true; }   // Dev: the cyborg glasses in 3D (3.74; on unless switched off)
 const DEV_URL = "https://just-trees-online.ron-bb2.workers.dev/dev";
 function devPost(o) { return fetch(DEV.url || DEV_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ key: DEV.key }, o)) }).then(r => r.json().catch(() => ({})).then(j => ({ st: r.status, j }))); }
 function devSay(t) { DEV.msg = t; DEV.msgT = performance.now(); for (const k of ["tag", "dev", "work"]) if (VRUI.panels[k] && VRUI.panels[k].mesh.visible) uiDraw(VRUI.panels[k]); }
@@ -14790,6 +14802,8 @@ function devPanels() {
   if (0) uiBtn(Dv, 90, 640, 1220, 120, "Geocaching (testing)", () => { setMode("hunt"); set.huntMap = "globe"; renderSetup(); vruiOpen("setup"); }, { sub: "The little planet: caches, gear, food and water. Not public yet.", fs: 46, paintCol: "#6a5a2a" });
   uiBtn(Dv, 90, 680, 1220, 84, "Photos", () => { PHOTO.sel = -1; vruiOpen("photos"); photoRefresh(); }, { fs: 38, labelFn: () => "Photos" + (PHOTO.list.length ? " (" + PHOTO.list.length + ")" : "") });
   uiBtn(Dv, 90, 780, 380, 90, "Main menu", () => vruiOpen("mode"), { fs: 34 });
+  uiBtn(Dv, 490, 780, 420, 90, "", () => { DEV.cyb3d = !DEV.cyb3d; try { localStorage.setItem("jt-dev-cyb3d", DEV.cyb3d ? "1" : "0"); } catch (_) {} uiDraw(Dv); },
+    { labelFn: () => "Cyborg glasses: " + (DEV.cyb3d ? "3D" : "flat"), fs: 32, active: () => !!DEV.cyb3d, paintCol: "#3a4a6a" });   // (3.74: try both in the headset)
   // ---- the Photos page (Dev): a page of six, or one big
   const Ph = uiPanel("photos", 1400, 900, 2.0, 74, 1.45), TW = 380, TH = 214, tx = i => 90 + (i % 3) * (TW + 30), ty = i => 150 + Math.floor(i / 3) * (TH + 70);
   const one = () => PHOTO.sel >= 0 && PHOTO.list[PHOTO.sel], fmt = ph => { const d = new Date(ph.id); return d.toLocaleDateString() + " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + (ph.at ? " · " + ph.at[0].toFixed(2) + ", " + ph.at[1].toFixed(2) : ""); };
@@ -17631,16 +17645,22 @@ function cybTick(I, dt) {
       m.renderOrder = 997; m.frustumCulled = false; m.visible = false; m.userData.cv = cv; scene.add(m); CYB.labs.push(m); } }
   CYB.hud.visible = !!on; if (!on) { for (const m of CYB.labs) m.visible = false; CYB.typed = 0; CYB.log = []; return; }
   // the screen sits a metre in front of your eyes, fixed in your view (on a PC sized to the window)
-  let w = 1.3, h = .73; if (PCX.on) { const th = Math.tan(camera.fov * Math.PI / 360) * .94; h = 2 * th; w = h * camera.aspect; }
+  let w = .95, h = .534; if (PCX.on) { const th = Math.tan(camera.fov * Math.PI / 360) * .8; h = 2 * th; w = h * camera.aspect; }   // (3.74: pulled in toward the middle, easier to read)
   CYB.hud.position.copy(_v1.set(0, 0, -1).applyQuaternion(I.headQ).add(I.head)); CYB.hud.quaternion.copy(I.headQ); CYB.hud.scale.set(w, h, 1);
   // what you can see: animals, bots, people (the nearest five in front of you, within 300 m)
   const fw = _v2.set(0, 0, -1).applyQuaternion(I.headQ), cand = [];
   const look = (o, x, y, z, name, food, thr, ht) => { const dx = x - I.head.x, dy = y + ht - I.head.y, dz = z - I.head.z, d = Math.hypot(dx, dy, dz); if (d > 300 || d < 1.5) return;
-    const c = (dx * fw.x + dy * fw.y + dz * fw.z) / d; if (c < .55) return; cand.push({ o, x, y, z, d, c, name, food, thr, ht }); };
+    const c = (dx * fw.x + dy * fw.y + dz * fw.z) / d; if (c < .55) return;
+    const now = performance.now(); if (!o.cybLosT || now - o.cybLosT > 250) { o.cybLosT = now + Math.random() * 60; o.cybSee = losClear(I.head.x, I.head.y, I.head.z, x, y + ht * .8, z); }   // (3.74: only what you can really see, not over hills)
+    if (!o.cybSee) return; cand.push({ o, x, y, z, d, c, name, food, thr, ht }); };
   for (const A of beasts) if (!A.dead && !A.gone && A.root && A.x !== undefined) look(A, A.x, A.y !== undefined ? A.y : groundAt(A.x, A.z), A.z, cybName(A), GEO_FOOD[A.kind] || (BOW_BIG[A.kind] || DINO.on ? 35 : 22), !!A.pred, A.cybH || (A.cybH = Math.max(.4, new THREE.Box3().setFromObject(A.root).getSize(_v3c).y * .9)));
   for (const B of VB.list) if (B.alive && B.x !== undefined) look(B, B.x, B.y !== undefined ? B.y : groundAt(B.x, B.z), B.z, "BOT", 0, true, 1.9);
   for (const L of MP.links.values()) if (L.R && L.R.head) look(L, L.R.head.x, L.R.head.y - 1.7, L.R.head.z, (L.tag || "PLAYER").toUpperCase(), 0, true, 1.9);
-  cand.sort((a, b) => a.d - b.d); const show = cand.slice(0, 5); let best = null; for (const t of cand) if (t.c > .99 && (!best || t.c > best.c)) best = t;   // (the one you're looking right at: within ~8 degrees)
+  cand.sort((a, b) => a.d - b.d); const show = [], RH = _v3c.set(1, 0, 0).applyQuaternion(I.headQ).clone(), UH = _v1.set(0, 1, 0).applyQuaternion(I.headQ).clone();
+  for (const t of cand) { if (show.length >= 5) break; const dx = t.x - I.head.x, dy = t.y + t.ht - I.head.y, dz = t.z - I.head.z, f0 = dx * fw.x + dy * fw.y + dz * fw.z;
+    t.ax = Math.atan2(dx * RH.x + dy * RH.y + dz * RH.z, f0); t.ay = Math.atan2(dx * UH.x + dy * UH.y + dz * UH.z, f0);
+    if (show.some(o => Math.abs(o.ax - t.ax) < .37 && Math.abs(o.ay - t.ay) < .13)) continue; show.push(t); }   // (labels that would overlap: only the nearer one)
+  let best = null; for (const t of cand) if (t.c > .99 && (!best || t.c > best.c)) best = t;   // (the one you're looking right at: within ~8 degrees) let best = null; for (const t of cand) if (t.c > .99 && (!best || t.c > best.c)) best = t;   // (the one you're looking right at: within ~8 degrees)
   CYB.labs.forEach((m, i) => { const t = show[i]; m.visible = !!t; if (!t) return;
     const k = .75, R = _v3c.set(1, 0, 0).applyQuaternion(I.headQ), U = _v1.set(0, 1, 0).applyQuaternion(I.headQ);   // (drawn on the glasses, 2 m out, over where it is: always the same size)
     m.position.set(t.x - I.head.x, t.y + t.ht - I.head.y, t.z - I.head.z).normalize().multiplyScalar(2).add(I.head).addScaledVector(R, k * .5).addScaledVector(U, k * .17); m.quaternion.copy(I.headQ); m.scale.setScalar(k);
@@ -17663,19 +17683,19 @@ function cybTick(I, dt) {
   const g = CYB.cv.getContext("2d"), W = 1280, H = 720; g.clearRect(0, 0, W, H);
   g.strokeStyle = CYG; g.lineWidth = 3; g.globalAlpha = .7;
   for (const [x, y, sx, sy] of [[30, 30, 1, 1], [W - 30, 30, -1, 1], [30, H - 30, 1, -1], [W - 30, H - 30, -1, -1]]) { g.beginPath(); g.moveTo(x, y + sy * 46); g.lineTo(x, y); g.lineTo(x + sx * 46, y); g.stroke(); }
-  g.globalAlpha = 1; g.font = "bold 21px 'Courier New', monospace"; g.textBaseline = "top"; g.fillStyle = CYG; g.textAlign = "left";
-  let left = Math.floor(CYB.typed); CYB.log.forEach((l, i) => { if (left <= 0) return; g.fillText(l.slice(0, left), 66, 64 + i * 28); left -= l.length; });
-  if (left > 0 && Math.floor(performance.now() / 400) % 2) g.fillText("> _", 66, 64 + CYB.log.length * 28);
+  g.globalAlpha = 1; g.font = "bold 28px 'Courier New', monospace"; g.textBaseline = "top"; g.fillStyle = CYG; g.textAlign = "left";
+  let left = Math.floor(CYB.typed); CYB.log.forEach((l, i) => { if (left <= 0) return; g.fillText(l.slice(0, left), 66, 64 + i * 36); left -= l.length; });
+  if (left > 0 && Math.floor(performance.now() / 400) % 2) g.fillText("> _", 66, 64 + CYB.log.length * 36);
   g.textAlign = "right";
   const hh = Math.floor(hourNow), mm = Math.floor((hourNow - hh) * 60);
   [G && G.Nf ? "HDG " + String(Math.round((heading + 360) % 360)).padStart(3, "0") + "° " + cybDir(heading) : "", G ? "LAT " + Math.abs(G.lat).toFixed(4) + (G.lat >= 0 ? " N" : " S") : "", G ? "LON " + Math.abs(G.lon).toFixed(4) + (G.lon >= 0 ? " E" : " W") : "",
-   "LOCAL " + String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0")].forEach((l, i) => l && g.fillText(l, W - 66, 64 + i * 28));
-  g.textAlign = "left"; const bar = (y, v, label, c) => { g.fillStyle = CYG; g.fillText(label + " " + Math.round(v), 66, y); g.strokeStyle = CYG; g.lineWidth = 2; g.strokeRect(66, y + 26, 220, 11); g.fillStyle = c; g.fillRect(66, y + 26, 220 * Math.max(0, Math.min(1, v / 100)), 11); };
-  bar(H - 180, MP.hp, "HEALTH", MP.hp > 35 ? CYG : CYA); bar(H - 130, GEO.food, "FOOD", GEO.food > 25 ? CYG : CYA); bar(H - 80, GEO.water, "WATER", GEO.water > 25 ? CYB_BLUE : CYA);
+   "LOCAL " + String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0")].forEach((l, i) => l && g.fillText(l, W - 66, 64 + i * 36));
+  g.textAlign = "left"; const bar = (y, v, label, c) => { g.fillStyle = CYG; g.fillText(label + " " + Math.round(v), 66, y); g.strokeStyle = CYG; g.lineWidth = 2; g.strokeRect(66, y + 32, 260, 13); g.fillStyle = c; g.fillRect(66, y + 32, 260 * Math.max(0, Math.min(1, v / 100)), 13); };
+  bar(H - 210, MP.hp, "HEALTH", MP.hp > 35 ? CYG : CYA); bar(H - 150, GEO.food, "FOOD", GEO.food > 25 ? CYG : CYA); bar(H - 90, GEO.water, "WATER", GEO.water > 25 ? CYB_BLUE : CYA);
   g.textAlign = "right"; g.fillStyle = CYG;
   const wk = vr.gunOut ? vr.weapon : null, A = wk && arms[wk];
-  if (wk && WEAP[wk]) { g.fillText(WEAP[wk].name.toUpperCase() + " " + "★".repeat(Math.max(1, Math.min(5, tierOf(wk)))), W - 66, H - 150); g.fillText("AMMO " + (A ? A.mag : 0) + " / " + (A ? A.res : 0), W - 66, H - 120); }
-  g.globalAlpha = .6; g.fillText("GRENADES " + (vr.nades | 0), W - 66, H - 90); g.globalAlpha = 1;
+  if (wk && WEAP[wk]) { g.fillText(WEAP[wk].name.toUpperCase() + " " + "★".repeat(Math.max(1, Math.min(5, tierOf(wk)))), W - 66, H - 170); g.fillText("AMMO " + (A ? A.mag : 0) + " / " + (A ? A.res : 0), W - 66, H - 132); }
+  g.globalAlpha = .6; g.fillText("GRENADES " + (vr.nades | 0), W - 66, H - 94); g.globalAlpha = 1;
   CYB.hud.material.map.needsUpdate = true;
 }
 function pvpHud(I, dt) {
