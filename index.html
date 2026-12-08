@@ -314,7 +314,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.76";              // Just Trees
+const VERSION = "3.77";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -2736,7 +2736,7 @@ function lavaMesh(LAVA) {                                   // a flat glowing su
 //            or a blob that is round, long, lobed, a crescent, a ring or a little cluster;
 //  and what the land DOES there — along paths: a crevasse, canyon, rift valley, ridge wall or cliff; on blobs: a mesa, butte, terraced hill,
 //            crater lake, sinkhole or volcano. Raised blobs are sometimes split by a crevasse. Sized to the map, eroded like everything else.
-function makeFeature(r, base, wGuess) {
+function makeFeature(r, base, wGuess, want) {                // (want, 3.77: the planet picks what fits there: { long, acts })
   const pick = a => a[Math.floor(r() * a.length)], sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const BIG = BIG3(), KH = BIG ? 4 : 1, KV = BIG ? 2.6 : 1;   // on a 3 km map the landform runs about half the map, at the scale of real mountains
   const R = BIG ? HALF * (.4 + r() * .08) : Math.max(40, Math.min(150, HALF * .26)) * (.8 + r() * .45), reach = R * (BIG ? 1.35 : 2.2);
@@ -2776,10 +2776,11 @@ function makeFeature(r, base, wGuess) {
     }
     return [bd, bf, side, bt];
   };
-  if (r() < (BIG ? .7 : .5)) {                                // (XXXL: long landforms more often)
+  const longR = r(); if (want ? want.long : longR < (BIG ? .7 : .5)) {   // (XXXL: long landforms more often)
     const shape = pick(["winding", "fork", "cross", "zigzag", "horseshoe", "twin", "star"]);
     const single = shape === "winding" || shape === "zigzag" || shape === "horseshoe";
-    const act = BIG ? pick(single ? ["range", "range", "range", "canyon", "rift", "cliff"] : ["range", "range", "range", "canyon", "rift"]) : pick(single ? ["crevasse", "canyon", "rift", "wall", "cliff", "cliff"] : ["crevasse", "canyon", "rift", "wall"]);   // (XXXL: a mountain range most often)
+    const act0 = BIG ? pick(single ? ["range", "range", "range", "canyon", "rift", "cliff"] : ["range", "range", "range", "canyon", "rift"]) : pick(single ? ["crevasse", "canyon", "rift", "wall", "cliff", "cliff"] : ["crevasse", "canyon", "rift", "wall"]);
+    const act = want ? pick(single ? want.acts : want.acts.filter(a => a !== "cliff").concat(want.acts.includes("cliff") ? ["wall"] : [])) : act0;   // (XXXL: a mountain range most often)
     const L = R * (shape === "star" ? .95 : 1.25), br = [];
     if (shape === "winding") br.push({ pts: walk(cx - Math.cos(dir) * L, cz - Math.sin(dir) * L, dir, L * 2, 1, false), fs: 1, fe: 1 });
     else if (shape === "zigzag") br.push({ pts: walk(cx - Math.cos(dir) * L, cz - Math.sin(dir) * L, dir, L * 2, 0, true), fs: 1, fe: 1 });
@@ -2811,8 +2812,9 @@ function makeFeature(r, base, wGuess) {
       } };
   }
   // ---- blobs: a signed distance (negative inside) from a shape
-  const shape = pick(["round", "oval", "lobed", "crescent", "ring", "cluster"]), wob = a => .55 * Math.sin(a * 2 + ph[0]) + .3 * Math.sin(a * 3 + ph[1]) + .15 * Math.sin(a * 5 + ph[2]);
-  const act = pick(shape === "ring" ? ["mesa", "crater", "terrace"] : ["mesa", "butte", "terrace", "crater", "sink", "volcano"]);
+  let shape = pick(["round", "oval", "lobed", "crescent", "ring", "cluster"]); const wob = a => .55 * Math.sin(a * 2 + ph[0]) + .3 * Math.sin(a * 3 + ph[1]) + .15 * Math.sin(a * 5 + ph[2]);
+  const act0 = pick(shape === "ring" ? ["mesa", "crater", "terrace"] : ["mesa", "butte", "terrace", "crater", "sink", "volcano"]), act = want ? pick(want.acts) : act0;
+  if (want && shape === "ring" && !["mesa", "crater", "terrace"].includes(act)) shape = "round";
   const S0 = act === "butte" ? .62 : act === "volcano" ? 1 : .85, lobes = 3 + Math.floor(r() * 4), aspect = 1.5 + r() * .8;
   const nSub = 2 + Math.floor(r() * 2), subs = shape === "cluster" ? Array.from({ length: nSub }, (_, i) => { const a = dir + i / nSub * 6.283; return [cx + Math.cos(a) * R * .6, cz + Math.sin(a) * R * .6, .5 + r() * .2]; }) : [[cx, cz, 1]];
   const sdf = (x, z) => {
@@ -4471,6 +4473,8 @@ function* enMake(ch) {
   const gm = new THREE.Mesh(geo, E.gMat); gm.position.set(x0 + C0 / 2, 0, z0 + C0 / 2);
   const group = new THREE.Group(), hi = new THREE.Group(), lo = new THREE.Group(); group.add(gm, hi, lo); ch.disp.push(geo);
   ch.iced = !!eC.iced;
+  if (ch.iced && GLOBE) { const q = glToSphere(x0 + C0 / 2, z0 + C0 / 2, [0, 0, 0]), al = Math.abs(glLatLon(q)[0]), R = GLOBE.R, sea = GLOBE.contS(q, q[0] * R, q[1] * R, q[2] * R) < 0;   // (3.77) on the planet: the sea freezes only near the poles; lakes in cold winters
+    ch.iced = sea ? al >= 62 || (eC.biome === "polar" && al >= 52) : al >= 38 || eC.biome === "polar" || eC.biome === "tundra"; }
   if (ch.iced && ch.hmin < water) { const ig = new THREE.PlaneGeometry(C0, C0).rotateX(-Math.PI / 2), im = new THREE.Mesh(ig, E.iceMat); im.position.set(x0 + C0 / 2, water + .02, z0 + C0 / 2); group.add(im); ch.disp.push(ig); }   // frozen lakes
   for (const [e, rr] of rrE) for (const k in RG) if (!(k in RGr) && rr[k].length) {        // big rock sections: always drawn, with their square
     const m = new THREE.InstancedMesh(RG[k], e.rMat, rr[k].length); m.frustumCulled = false;
@@ -4721,6 +4725,8 @@ function globeSetup(E, rnd) {
       else if (r2 < .35) o = { k: 1, H: 10 + 14 * young, sh: 1.1, young: young * .4 };   // (a slide past: a line of low hills)
       if (o) pair.set(i * 64 + j, o);
     }
+    { const rs = [...pair.values()].filter(o => o.k > 0 && o.sh > 1.2).sort((a, b) => b.H - a.H);   // (3.77) every planet has at least two young, sharp ranges: the biggest collisions get made young
+      for (let q = 0, have = rs.filter(o => o.young > .6).length; q < rs.length && have < 2; q++) if (rs[q].young <= .6) { const o = rs[q]; o.young = .75 + .2 * (q % 2); o.sh = .55 + 1.7 * o.young; o.H = Math.max(o.H, 70); have++; } }
     const TAU = .1, idx = new Int32Array(4), arc = new Float64Array(4), pw = [0, 0, 0];
     const HOT = [];                                              // hotspots: a trail of volcanoes, newest first
     for (let h = 0, nh = 3 + Math.floor(rt() * 3); h < nh; h++) {
@@ -4758,8 +4764,10 @@ function globeSetup(E, rnd) {
   })();
   G.TK = TK;
   const sp = [0, 0, 0];
-  const landAt = (p) => {                                    // the height at a point on the sphere
-    const X = p[0] * R, Y = p[1] * R, Z = p[2] * R, s = contS(p, X, Y, Z), ch = contH(s), T = TK(p, X, Y, Z), upS = T.up > 40 ? (T.up - 40) * .9 : 0;   // (out at sea only the big young ranges break the surface, as island arcs; the rest stays deep)
+  const landAt0 = (p) => {                                   // the height at a point on the sphere (before the landforms)
+    const X = p[0] * R, Y = p[1] * R, Z = p[2] * R, s = contS(p, X, Y, Z), ch = contH(s), T = TK(p, X, Y, Z);
+    if (T.up > 85) T.up = 85 + (T.up - 85) * .72;            // (3.77: where ranges pile up into the very biggest peaks, a bit less: still dramatic, not one huge bare wall)
+    const upS = T.up > 40 ? (T.up - 40) * .9 : 0;   // (out at sea only the big young ranges break the surface, as island arcs; the rest stays deep)
     if (s < -.32) return ch + upS + T.cone;                  // the open sea: its floor (where ranges and volcanoes cross the sea, island arcs and volcanic islands)
     const lf = smooth(-.24, .06, s), n = G.regionsP(p, X, Y, Z), r = roughAt(X, Y, Z), hb = base3(X, Y, Z, r);
     const w0 = [EN_RL[0].w, EN_RL[1].w, EN_RL[2].w], b0 = [EN_RL[0].reg.b, n > 1 ? EN_RL[1].reg.b : null, n > 2 ? EN_RL[2].reg.b : null]; let h = 0;
@@ -4767,7 +4775,41 @@ function globeSetup(E, rnd) {
     if (h > 0) h *= .8 + .9 * T.mtn;                         // (the hills on top: gentler out in the lowlands, rugged up in the ranges)
     return ch + h * lf - 6 * (1 - lf) + (T.up > 0 ? upS + (T.up - upS) * lf : T.up * lf) + T.cone;
   };
-  G.landAt = landAt;
+  /* ---- (3.77) landforms: the canyons, mesas, crater lakes and the rest from the island maps, now on the planet, each picked to fit
+     where it is: crater lakes and cones along the volcano chains, rift valleys and crevasses where the land pulls apart, cliffs and
+     crevasses on the young ranges' shoulders, mesas, buttes and canyons in dry country, sinkholes and crater lakes in the wet, and a mix
+     everywhere else. One about every 2.5 km over the land, so no big stretch is without something. ---- */
+  const FT = [], rf = mulberry32(seed * 577 + 13), NF = 150, cosF = Math.cos(2300 / R);
+  for (let k = 0; k < NF; k++) {
+    const yy = 1 - (k + .5) / NF * 2, rr = Math.sqrt(1 - yy * yy), th = k * 2.39996 + rf() * .5, c = glNorm([Math.cos(th) * rr + (rf() - .5) * .12, yy + (rf() - .5) * .12, Math.sin(th) * rr + (rf() - .5) * .12]);
+    const go = rf(), pickL = rf(), X = c[0] * R, Y = c[1] * R, Z = c[2] * R;
+    if (go > .88 || Math.abs(c[1]) > .96) continue;
+    if (contS(c, X, Y, Z) < .06 || landAt0(c) < 2) continue;
+    if (G.isle && G.isleArc(c) < G.isle.r * 4 + 2000 / R) continue;
+    const T = TK(c, X, Y, Z), cone = T.cone, up = T.up, mtn = T.mtn, n = G.regionsP(c, X, Y, Z); let b = EN_RL[0].reg.b, bw = 0; for (let q = 0; q < n; q++) if (EN_RL[q].w > bw) { bw = EN_RL[q].w; b = EN_RL[q].reg.b; }
+    let want;
+    if (cone > 8) want = { long: false, acts: ["crater", "volcano", "crater"] };
+    else if (up < -6) want = { long: true, acts: ["rift", "crevasse", "cliff"] };
+    else if (mtn > .35) want = { long: pickL < .7, acts: pickL < .7 ? ["cliff", "crevasse", "canyon"] : ["terrace", "crater"] };
+    else if (DRY(b)) want = pickL < .55 ? { long: false, acts: ["mesa", "butte", "terrace", "mesa"] } : { long: true, acts: ["canyon", "canyon", "cliff"] };
+    else if (b === "swamp" || TROPIC(b)) want = { long: false, acts: ["sink", "crater", "terrace"] };
+    else if (b === "polar" || b === "tundra" || b === "boreal") want = pickL < .6 ? { long: true, acts: ["crevasse", "cliff", "rift"] } : { long: false, acts: ["crater", "terrace"] };
+    else want = pickL < .5 ? { long: true, acts: ["canyon", "cliff", "wall", "rift"] } : { long: false, acts: ["terrace", "mesa", "crater", "sink"] };
+    FT.push({ c, want, seed: Math.floor(rf() * 1e9), F: null });
+  }
+  const ftMake = (S) => {                                    // built the first time something asks for the ground near it (cheap: a dozen heights)
+    const f = glFrame(S.c), c = S.c, inv = (u, v) => glNorm([c[0] + (f.E[0] * u + f.N[0] * v) / R, c[1] + (f.E[1] * u + f.N[1] * v) / R, c[2] + (f.E[2] * u + f.N[2] * v) / R]);
+    const kH = HALF, kE = EDGE; HALF = 1500; EDGE = 1e9;
+    try { S.F = makeFeature(mulberry32(S.seed), (u, v) => landAt0(inv(u, v)), water, S.want); } catch (_) { S.F = { apply: (u, v, h) => h }; } finally { HALF = kH; EDGE = kE; }
+    S.E = f.E; S.N = f.N;
+  };
+  const landAt = (p) => {                                    // the height at a point on the sphere
+    let h = landAt0(p);
+    for (const S of FT) { const d = p[0] * S.c[0] + p[1] * S.c[1] + p[2] * S.c[2]; if (d < cosF) continue; if (!S.F) ftMake(S);
+      h = S.F.apply(R * (p[0] * S.E[0] + p[1] * S.E[1] + p[2] * S.E[2]) / d, R * (p[0] * S.N[0] + p[1] * S.N[1] + p[2] * S.N[2]) / d, h); }
+    return h;
+  };
+  G.landAt = landAt; G.landAt0 = landAt0; G.FT = FT;
   E.hNF = E.hW = (x, z) => landAt(glToSphere(x, z, sp));
   if (G.isle) {                                                  // the island's own landform (made in a flat frame laid on the island)
     const I = G.isle, f = glFrame(I.c), q = [0, 0, 0], inv = (u, v) => glNorm([I.c[0] + (f.E[0] * u + f.N[0] * v) / R, I.c[1] + (f.E[1] * u + f.N[1] * v) / R, I.c[2] + (f.E[2] * u + f.N[2] * v) / R]);
@@ -4854,7 +4896,7 @@ function* globePaintGen() {
       else {
         const n = G.regionsP(p, X, Y, Z); c.setRGB(0, 0, 0);
         for (let q = 0; q < n; q++) { const b = EN_RL[q].reg.b, M = E.envL[b].mapInfo; t.copy(b === "polar" ? ice : b === "desert" ? sand : b === "tundra" ? M.grass.clone().lerp(ice, .35) : M.forest.clone().lerp(M.grass, .45)); c.add(t.multiplyScalar(EN_RL[q].w)); }
-        if (h < 3) c.lerp(sand, .35); else if (h > 120) c.lerp(ice, smooth(120, 185, h) * .85);   // beaches; snow on the high peaks
+        if (h < 3) c.lerp(sand, .35);                            // beaches (3.77: the snow comes from each region's own colours, as before)
       }
       const o = (j * W + i) * 4; d[o] = c.r * 255; d[o + 1] = c.g * 255; d[o + 2] = c.b * 255; d[o + 3] = 255;
     }
@@ -5129,7 +5171,7 @@ const GLOBE_BUMP = 5;                                            // (3.72) the g
 function geoGlobeBump(U) {                                       // a few hundred heights a frame, then the bumps and a light-from-the-north shading baked in
   const B = U.bump; if (!B || !GLOBE || !GLOBE.landAt || !GLOBE.hgt) return; if (B.g !== GLOBE) { B.g = GLOBE; B.i = 0; } if (B.i >= B.n) return;   // (a new planet: build it again)
   const t0 = performance.now(), d = B.dir, p = [0, 0, 0];
-  while (B.i < B.n && performance.now() - t0 < 2) { const k = B.i * 3, l = Math.hypot(d[k], d[k + 1], d[k + 2]) || 1; p[0] = d[k] / l; p[1] = d[k + 1] / l; p[2] = d[k + 2] / l; const h = glHgtAt(p), T = GLOBE.TK(p, p[0] * GLOBE.R, p[1] * GLOBE.R, p[2] * GLOBE.R), mac = T.up + T.cone; B.h[B.i] = h <= 0 ? 0 : Math.max(.5, mac + (h - mac) * .3); B.i++; }   // (the ranges and volcanoes at full height, the small hills toned down, so the big shapes read)
+  while (B.i < B.n && performance.now() - t0 < 2) { const k = B.i * 3, l = Math.hypot(d[k], d[k + 1], d[k + 2]) || 1; p[0] = d[k] / l; p[1] = d[k + 1] / l; p[2] = d[k + 2] / l; const hg = glHgtAt(p), h = hg <= 0 ? 0 : Math.max(.5, GLOBE.landAt(p)), T = GLOBE.TK(p, p[0] * GLOBE.R, p[1] * GLOBE.R, p[2] * GLOBE.R), mac = T.up + T.cone; B.h[B.i] = h <= 0 ? 0 : Math.max(.5, mac + (h - mac) * .3); B.i++; }   // (the ranges and volcanoes at full height, the small hills toned down, so the big shapes read)
   if (B.i < B.n) return;
   const g = U.sph.geometry, pa = g.attributes.position, R = GLOBE.R;
   for (let i = 0; i < B.n; i++) { const k = i * 3, l = Math.hypot(d[k], d[k + 1], d[k + 2]) || 1, r = .1 * (1 + GLOBE_BUMP * Math.max(0, B.h[i]) / R) / l; pa.setXYZ(i, d[k] * r, d[k + 1] * r, d[k + 2] * r); }
@@ -8648,6 +8690,8 @@ function* envGen(o) {
       if ((sandy || (edgeShape.island && Math.hypot(x, z) > edgeR(x, z) - 110)) && h < water + 1.5 && ny > .8) c.copy(sand);   // island beaches
       if (riverAt(x, z) > -1e8) c.lerp(mud, .6);
       let rk = Math.max(smooth(.8, .6, ny), smooth(.55, .9, rel) * (rgh > .4 ? .85 : .3) * smooth(.95, .8, ny));
+      if (GLOBE && rk > 0) { const pn = (varN(nx * .011 + 7.3, nz * .011 - 2.1) + varN(nx * .037 - 4.1, nz * .037 + 9.2) * .5) / 1.5, br = .5 + .5 * Math.sin(h * .21 + pn * 3.1), solid = smooth(.66, .52, ny);   // (3.77) the planet's big mountains: bare rock on the steepest faces, scree and grass in patches and bands between
+        rk *= solid + (1 - solid) * (.2 + .8 * smooth(-.2, .35, pn) * (.65 + .35 * br)); }
       c.lerp(rockC, rk * .8);
       if (biome === "badlands") { const bi = Math.floor((h + varN(nx * .012, nz * .012) * 2.2) / 2.1), bc = BANDS[((bi % BANDS.length) + BANDS.length) % BANDS.length];
         c.lerp(bc, smooth(.95, .7, ny)); rk *= .08; }                                                    // the layers show where the ground breaks away
