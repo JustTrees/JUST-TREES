@@ -362,6 +362,7 @@ Ron: "sometimes when underwater just normally (the one that makes you pass out) 
 - `TK`: every planet gets at least two young, sharp ranges (the tallest collisions are made young; no extra random numbers, so nothing else moves). In `landAt0` uplift over 85 m is cut to 72% (the biggest stacked peaks a bit lower).
 - Rock on the planet (`groundCol`, only with `GLOBE`): solid only on the steepest faces (ny < .52-.66); between, rock comes in noise patches and height bands, so big mountains show scree and grass instead of one bare texture.
 - Sea ice: on the planet a chunk's sea freezes only at real latitude ≥ 62° (polar regions ≥ 52°); lakes freeze in cold winters from 38° (`ch.iced` in `enMake`).
+- Dinosaur island caches: if the island is crowded the 900 m gap drops to 550 m after 1000 tries, so it always gets its three.
 - Globe map: bumps from the sharp `landAt` again (the softened grid only decides sea vs land, so seas stay flat); the 3.76 height-only snow is gone, the snow look comes from the regions' colours as before.
 
 ## 3. How to build and test
