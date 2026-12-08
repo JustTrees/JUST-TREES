@@ -315,7 +315,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.84";              // Just Trees
+const VERSION = "3.85";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -550,7 +550,7 @@ const tuneFmt = (v, st) => st >= 1 ? String(Math.round(v)) : v.toFixed(st >= .1 
 const GEO_N = 50, GEO_UNLOCK = { dist: 3, arrow: 10, beep: 20 };
 /* (3.48) past 50: the vehicles and glasses spread over 51-59, the boat at 60, then a gold 6th star for each gun (62-70). After that every
    level still counts (no cap): each cache refills you. The planet keeps making caches so there's always more to find. */
-const GEO_TOP = 70, GEO_LATE = { 51: "dirtbike", 52: "bblock", 53: "tglass", 54: "snowmobile", 55: "dglass", 56: "mvglass", 57: "buggy", 58: "hlglass", 59: "fglass", 60: "boat", 61: "tmglass", 63: "gtglass", 65: "skglass", 67: "fmglass", 69: "bpglass", 72: "diveship" },
+const GEO_TOP = 73, GEO_LATE = { 51: "dirtbike", 52: "bblock", 53: "tglass", 54: "snowmobile", 55: "dglass", 56: "mvglass", 57: "buggy", 58: "hlglass", 59: "fglass", 60: "boat", 61: "tmglass", 63: "gtglass", 65: "skglass", 67: "fmglass", 69: "bpglass", 71: "btglass", 72: "diveship", 73: "ptglass" },
   GEO_GOLD = { 62: "pistol", 64: "smg", 66: "bow", 68: "ar", 70: "hunt" };
 function sunPos(lat, month, hour) {
   if (GLOBE && GLOBE.Nf) lat = GLOBE.lat;                       // the globe: the sun where you really are
@@ -5256,6 +5256,8 @@ const GI_LIST = [
   ["skglass", "Sketchbook glasses", "The world drawn in pencil on paper: wobbly graphite outlines, shadows cross-hatched, the sky left blank (take them out to switch)", 1],   // (3.81: level 65)
   ["fmglass", "Silent-film glasses", "The world as a 1920s silent film: black and white, flicker, grain, scratches and dust (take them out to switch)", 1],   // (3.81: level 67)
   ["bpglass", "Blueprint glasses", "The world as an engineer's blueprint: white lines on blue paper, the land in contour lines every 5 m, a title block with where you are (take them out to switch)", 1],   // (3.81: level 69)
+  ["btglass", "Blue termite glasses", "The termite glasses' world in jittery ice-blue lines; anything warm glows white", 1],   // (3.85: level 71)
+  ["ptglass", "Deep purple termite glasses", "The termite glasses' world in jittery deep-purple lines; anything warm glows white", 1],   // (3.85: level 73)
   
 ];
 const GI = {}; GI_LIST.forEach(([k, name, desc, use], i) => { GI[k] = { k, name, desc, use: !!use, n: i + 1 }; });
@@ -5269,7 +5271,7 @@ function geoRewardOf(n) {                                     // what the nth fi
   if (GEO_GOLD[n]) return { gun: GEO_GOLD[n], star: 6, gold: true };   // 62-70: a gold gun
   return { refill: true };
 }
-const GLASSES = ["bblock", "tglass", "dglass", "mvglass", "hlglass", "fglass", "tmglass", "gtglass", "skglass", "fmglass", "bpglass"];   // levels 51-55 (3.32: the golden hour glasses are gone)
+const GLASSES = ["bblock", "tglass", "dglass", "mvglass", "hlglass", "fglass", "tmglass", "gtglass", "skglass", "fmglass", "bpglass", "btglass", "ptglass"];   // levels 51-55 (3.32: the golden hour glasses are gone)
 function geoGearFromCount(n) {                                // everything you'd have after n finds (so nothing but the count needs saving)
   const own = {}, items = new Set(); if (GEO.full || GEO.lab) for (const k of GLASSES) items.add(k);   // (Dev: Full level and the Test Lab have the glasses)
   items.add("torch");                                          // (3.46: everyone starts with a torch)
@@ -5278,8 +5280,9 @@ function geoGearFromCount(n) {                                // everything you'
   return { own, items };
 }
 const geoNadeCap = () => geoHas("pouch2") ? 10 : geoHas("pouch1") ? 5 : 0;
-const geoSlots = () => geoHas("pack2") ? 24 : geoHas("pack1") ? 6 : 3;   // (the big pack holds 24 since 3.48: room for the vehicles and the boat)
-const PK_C = () => geoSlots() > 20 ? 6 : geoSlots() > 16 ? 5 : 4, PK_W = () => [146, 146, 146, 146, 146, 114, 92][PK_C()];   // the pack's grid: columns, cell width
+const geoSlots = () => geoHas("pack2") ? 40 : geoHas("pack1") ? 6 : 3;   // (3.85: the big pack 40, in 8 rows of 5: room for every pair of glasses)   // (the big pack holds 24 since 3.48: room for the vehicles and the boat)
+const PK_C = () => geoSlots() > 24 ? 8 : geoSlots() > 20 ? 6 : geoSlots() > 16 ? 5 : 4, PK_R = () => geoSlots() > 24 ? 5 : 4, PK_W = () => Math.floor((912 - (PK_C() - 1) * 6) / PK_C());   // the pack's grid: columns, rows, cell width (3.85: a wider panel)
+const PK_CW = 960, PK_CH = 620, PK_MW = .6, PK_MH = .3875, PK_HH = 84, PK_ST = 91;   // (cells 84 high, a row every 91)   // (3.85) the pack's panel: pixels, and metres in front of you   // the pack's grid: columns, cell width
 function geoGearApply(n, fresh) {                             // your guns and items for this many finds
   const g = geoGearFromCount(n); GEO.items = g.items;
   vr.own = Object.assign({}, g.own);
@@ -5337,7 +5340,7 @@ function giModel(k) {                                         // (about hand siz
     case "jetski": { const j = jetModel(); j.scale.setScalar(.12); g.add(j); break; }   // (a little one, for the pack and the reward)
     case "dirtbike": case "snowmobile": case "buggy": { const j = lvModel(k); j.scale.setScalar(.12); g.add(j); break; }
     case "boat": { const j = boatModel(); j.scale.setScalar(.06); g.add(j); break; }
-    case "bblock": case "tglass": case "dglass": case "mvglass": case "hlglass": case "fglass": case "tmglass": case "gtglass": case "skglass": case "fmglass": case "bpglass": { const fr = k === "gtglass" ? 0x0a2a10 : k === "skglass" ? 0xd8d2c4 : k === "fmglass" ? 0x141414 : k === "bpglass" ? 0x1d3f78 : k === "tmglass" ? 0x2a0a06 : k === "fglass" ? 0x1a3a4a : k === "hlglass" ? 0x161010 : k === "mvglass" ? 0xf2f2f2 : k === "dglass" ? 0x241a3a : k === "tglass" ? 0x1a1a1a : 0x3a2a1a, ln = k === "gtglass" ? 0x3aff5a : k === "skglass" ? 0x9a9a9a : k === "fmglass" ? 0xd8cfb8 : k === "bpglass" ? 0xffffff : k === "tmglass" ? 0xff3a1a : k === "fglass" ? 0x3ae0ff : k === "hlglass" ? 0xff2a08 : k === "mvglass" ? 0xff3aa8 : k === "dglass" ? 0x8a5aff : k === "tglass" ? 0xd0301a : 0xffa830;   // (dream glasses, neon shades)
+    case "bblock": case "tglass": case "dglass": case "mvglass": case "hlglass": case "fglass": case "tmglass": case "gtglass": case "skglass": case "fmglass": case "bpglass": case "btglass": case "ptglass": { const fr = k === "btglass" ? 0x0a1a3a : k === "ptglass" ? 0x1e0a2e : k === "gtglass" ? 0x0a2a10 : k === "skglass" ? 0xd8d2c4 : k === "fmglass" ? 0x141414 : k === "bpglass" ? 0x1d3f78 : k === "tmglass" ? 0x2a0a06 : k === "fglass" ? 0x1a3a4a : k === "hlglass" ? 0x161010 : k === "mvglass" ? 0xf2f2f2 : k === "dglass" ? 0x241a3a : k === "tglass" ? 0x1a1a1a : 0x3a2a1a, ln = k === "btglass" ? 0x3a8aff : k === "ptglass" ? 0xa03aff : k === "gtglass" ? 0x3aff5a : k === "skglass" ? 0x9a9a9a : k === "fmglass" ? 0xd8cfb8 : k === "bpglass" ? 0xffffff : k === "tmglass" ? 0xff3a1a : k === "fglass" ? 0x3ae0ff : k === "hlglass" ? 0xff2a08 : k === "mvglass" ? 0xff3aa8 : k === "dglass" ? 0x8a5aff : k === "tglass" ? 0xd0301a : 0xffa830;   // (dream glasses, neon shades)
       for (const sx of [-1, 1]) { P(giCyl(.026, .026, .006, 16), fr, sx * .034, 0, 0, Math.PI / 2); const L = P(giCyl(.022, .022, .007, 16), ln, sx * .034, 0, .001, Math.PI / 2); L.material = new THREE.MeshBasicMaterial({ color: ln }); P(giBox(.004, .006, .1), fr, sx * .062, .005, -.05); }
       P(giBox(.02, .006, .006), fr, 0, .008, 0); break; }
     case "nvg": for (const s of [-1, 1]) P(giCyl(.02, .024, .07, 12), 0x23262a, s * .03, 0, -.03, Math.PI / 2); P(giBox(.1, .03, .04), 0x3a3a3a, 0, 0, 0); P(giCyl(.016, .016, .003, 12), 0x50ff70, .03, 0, -.067, Math.PI / 2); P(giCyl(.016, .016, .003, 12), 0x50ff70, -.03, 0, -.067, Math.PI / 2); break;
@@ -5768,27 +5771,27 @@ function geoFruitTick(I, dt) {
 // the backpack: reach over your gun-hand shoulder and squeeze the grip; point and pull the trigger to take something out
 function geoPackUI() {
   if (GEO.packM) return GEO.packM;
-  const cv = document.createElement("canvas"); cv.width = 640; cv.height = 480;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(.4, .3), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
+  const cv = document.createElement("canvas"); cv.width = PK_CW; cv.height = PK_CH;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(PK_MW, PK_MH), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
   m.renderOrder = 998; m.frustumCulled = false; m.visible = false; m.userData.cv = cv; scene.add(m); GEO.packM = m; return m;
 }
 const geoPackItems = () => GI_LIST.filter(([k, , , u]) => u && GEO.items.has(k)).map(([k]) => k);
 function geoPackDraw(sel) {
-  const m = geoPackUI(), g = m.userData.cv.getContext("2d"), L = geoPackItems(), slots = geoSlots(); g.clearRect(0, 0, 640, 480);
-  g.fillStyle = "rgba(40,30,18,.9)"; uiRound(g, 4, 4, 632, 472, 26); g.fill(); g.strokeStyle = "#a07a40"; g.lineWidth = 6; uiRound(g, 7, 7, 626, 466, 24); g.stroke();
+  const m = geoPackUI(), g = m.userData.cv.getContext("2d"), L = geoPackItems(), slots = geoSlots(), CW = PK_CW, CH = PK_CH; g.clearRect(0, 0, CW, CH);
+  g.fillStyle = "rgba(40,30,18,.9)"; uiRound(g, 4, 4, CW - 8, CH - 8, 26); g.fill(); g.strokeStyle = "#a07a40"; g.lineWidth = 6; uiRound(g, 7, 7, CW - 14, CH - 14, 24); g.stroke();
   g.fillStyle = "#f0e0b8"; g.font = "bold 34px sans-serif"; g.textAlign = "left"; g.fillText(geoHas("pack2") ? "Big backpack" : geoHas("pack1") ? "Backpack" : "Belt pouch", 28, 50);
-  g.textAlign = "right"; g.font = "28px sans-serif"; g.fillText(L.length + " / " + slots, 612, 50);
-  const cols = PK_C(), rows = 4, W = PK_W(), Hh = 76;
+  g.textAlign = "right"; g.font = "28px sans-serif"; g.fillText(L.length + " / " + slots, CW - 28, 50);
+  const cols = PK_C(), rows = PK_R(), W = PK_W(), Hh = PK_HH, fs = W < 120 ? 16 : 20;
   for (let i = 0; i < cols * rows; i++) {
-    const x = 24 + (i % cols) * (W + 6), y = 70 + Math.floor(i / cols) * (Hh + 7), k = L[i], on = sel === i, lock = i >= slots;
+    const x = 24 + (i % cols) * (W + 6), y = 70 + Math.floor(i / cols) * PK_ST, k = L[i], on = sel === i, lock = i >= slots;
     g.fillStyle = lock ? "rgba(0,0,0,.35)" : on ? "#ffd65a" : "rgba(255,240,210,.12)"; uiRound(g, x, y, W, Hh, 14); g.fill();
     if (!k) continue; const I = GI[k], worn = GEO.worn.has(k), held = GEO.held === k;
-    g.fillStyle = on ? "#2a1a08" : "#fff4dc"; g.textAlign = "center"; g.font = "bold 20px sans-serif"; uiWrap(g, giNm(k), x + W / 2, y + 28, W - 14, 21);
-    g.font = "17px sans-serif"; g.fillStyle = on ? "#4a3010" : "#d8c49a";
+    g.fillStyle = on ? "#2a1a08" : "#fff4dc"; g.textAlign = "center"; g.font = "bold " + fs + "px sans-serif"; uiWrap(g, giNm(k), x + W / 2, y + (fs < 18 ? 22 : 28), W - 10, fs + 1);
+    g.font = (fs - 3) + "px sans-serif"; g.fillStyle = on ? "#4a3010" : "#d8c49a";
     g.fillText(worn ? "on · tap: off" : held ? "in your hand" : k === "aid" ? (GEO.aid > 0 ? "ready" : "used") : k === "spray" ? GEO.spray + " sprays" : k === "canteen" ? Math.round(GEO.cant * 25) + "% full" : "take out", x + W / 2, y + Hh - 9);
   }
-  g.fillStyle = sel === -2 ? "#ffd65a" : "rgba(255,240,210,.16)"; uiRound(g, 24, 434 - 30, 300, 56, 14); g.fill(); g.fillStyle = sel === -2 ? "#2a1a08" : "#fff4dc"; g.textAlign = "center"; g.font = "bold 26px sans-serif"; g.fillText("Hands free", 174, 440);
-  g.textAlign = "right"; g.font = "22px sans-serif"; g.fillStyle = "#d8c49a"; g.fillText("Food " + Math.round(GEO.food) + " · Water " + Math.round(GEO.water), 612, 440);
+  const hy = CH - 76; g.fillStyle = sel === -2 ? "#ffd65a" : "rgba(255,240,210,.16)"; uiRound(g, 24, hy, 300, 56, 14); g.fill(); g.fillStyle = sel === -2 ? "#2a1a08" : "#fff4dc"; g.textAlign = "center"; g.font = "bold 26px sans-serif"; g.fillText("Hands free", 174, hy + 36);
+  g.textAlign = "right"; g.font = "22px sans-serif"; g.fillStyle = "#d8c49a"; g.fillText("Food " + Math.round(GEO.food) + " · Water " + Math.round(GEO.water), CW - 28, hy + 36);
   m.material.map.needsUpdate = true;
 }
 function geoHeld(k) {                                         // put something in your gun hand (null: hands free)
@@ -5799,7 +5802,7 @@ function geoHeld(k) {                                         // put something i
 }
 function geoPackOpen(I) {                                     // the backpack opens in front of you (from the shoulder, or Pack on the wheel)
   GEO.packOpen = true; const m = geoPackUI(); _v1.set(0, 0, -1).applyQuaternion(I.headQ); _v1.y = 0; if (_v1.lengthSq() < 1e-6) _v1.set(0, 0, -1); _v1.normalize();
-  m.position.copy(I.head).addScaledVector(_v1, .45).add(_v2.set(0, -.18, 0)); m.lookAt(I.head); m.visible = true; GEO.packSel = -1; geoPackDraw(-1); gunFoley([[0, 300, .15, .1], [.08, 220, .2, .08]]); buzz(set.hand === "right" ? "R" : "L", .3, 40);
+  m.position.copy(I.head).addScaledVector(_v1, .6).add(_v2.set(0, -.2, 0)); m.lookAt(I.head);   // (3.85: a bit further out: the panel's wider now) m.visible = true; GEO.packSel = -1; geoPackDraw(-1); gunFoley([[0, 300, .15, .1], [.08, 220, .2, .08]]); buzz(set.hand === "right" ? "R" : "L", .3, 40);
 }
 function geoPackTick(I, main, off, dt) {
   const ms = set.hand === "right" ? "R" : "L";
@@ -5811,8 +5814,8 @@ function geoPackTick(I, main, off, dt) {
   if (!GEO.packOpen) return;
   const m = GEO.packM; if (I.head.distanceTo(m.position) > 1.2) { GEO.packOpen = false; m.visible = false; return; }
   const n = _giV.set(0, 0, 1).applyQuaternion(m.quaternion), d = _v1.set(0, 0, -1).applyQuaternion(main.rayQ), den = d.dot(n); let sel = -1;
-  if (Math.abs(den) > 1e-3) { const t = _v2.copy(m.position).sub(main.rayPos).dot(n) / den; if (t > 0) { const lp = m.worldToLocal(_v2.copy(main.rayPos).addScaledVector(d, t)), u = (lp.x / .4 + .5) * 640, v = (.5 - lp.y / .3) * 480;
-      if (v > 404 && v < 460 && u > 24 && u < 324) sel = -2; else { const PW = PK_W(), PC = PK_C(), c = Math.floor((u - 24) / (PW + 6)), r = Math.floor((v - 70) / 83); if (c >= 0 && c < PC && r >= 0 && r < 4 && u - 24 - c * (PW + 6) < PW && v - 70 - r * 83 < 76) sel = r * PC + c; } } }
+  if (Math.abs(den) > 1e-3) { const t = _v2.copy(m.position).sub(main.rayPos).dot(n) / den; if (t > 0) { const lp = m.worldToLocal(_v2.copy(main.rayPos).addScaledVector(d, t)), u = (lp.x / PK_MW + .5) * PK_CW, v = (.5 - lp.y / PK_MH) * PK_CH;
+      if (v > PK_CH - 76 && v < PK_CH - 20 && u > 24 && u < 324) sel = -2; else { const PW = PK_W(), PC = PK_C(), c = Math.floor((u - 24) / (PW + 6)), r = Math.floor((v - 70) / PK_ST); if (c >= 0 && c < PC && r >= 0 && r < PK_R() && u - 24 - c * (PW + 6) < PW && v - 70 - r * PK_ST < PK_HH) sel = r * PC + c; } } }
   if (sel !== GEO.packSel) { GEO.packSel = sel; geoPackDraw(sel); if (sel !== -1) buzz(ms, .12, 10); }
   if (edge("pkT", main.trig)) {
     const L = geoPackItems();
@@ -13566,6 +13569,8 @@ const THERM_FN = `
       float hatch(vec2 s, vec2 dir, float f, float w){ float t = fract(dot(s, dir) * f); return 1.0 - smoothstep(w, w + 0.18, abs(t - 0.5) * 2.0); }
       vec3 glassLook(vec2 s){
         vec2 uv = 0.5 + s / (2.0 * uSpan), px = vec2(uPx);
+        if (uGl > 6.5) { vec3 c = thermal(s); if (min(c.g, c.b) > 0.8) return c;   /* 7, 8 (3.85): the termite look in blue, or deep purple (warm bodies stay white) */
+          return uGl < 7.5 ? vec3(c.b + c.r * 0.15, c.g + c.r * 0.35, c.r) : vec3(c.r * 0.6 + c.g * 0.25, c.g * 0.3, c.r * 0.95 + c.g * 0.3); }
         if (uGl < 3.5) return thermal(s).grb;                 /* 3: the termite look, in green */
         if (uGl < 4.5) {                                      /* 4: blueprint: white lines on blue paper, the land in contours */
           float d0 = lin(uv), sky = step(uFar * 0.98, d0), e = edgeAt(uv, px, d0), far = smoothstep(150.0, 900.0, d0);
@@ -13730,7 +13735,7 @@ function thermPrep(q, k, span = .51, near = .5, gl = 0, eye, hold) {   // (eye: 
   if (!T.rt) { T.rt = new THREE.WebGLRenderTarget(1024, 1024, { depthTexture: new THREE.DepthTexture(1024, 1024) }); T.rt.depthTexture.type = THREE.UnsignedIntType; T.cam = new THREE.PerspectiveCamera(10, 1, .5, 3000); }
   if (gl && !T.rtG) { T.rtG = new THREE.WebGLRenderTarget(N, N, { depthTexture: new THREE.DepthTexture(N, N), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); T.rtG.depthTexture.type = THREE.UnsignedIntType; }   // (3.73: no blending between pixels, so the masks stay crisp)
   if (eye && !T[eye.key]) { const n = eye.N; T[eye.key] = new THREE.WebGLRenderTarget(n, n, { depthTexture: new THREE.DepthTexture(n, n), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); T[eye.key].depthTexture.type = THREE.UnsignedIntType; }
-  const drawn = gl >= 4, NS = renderer.xr.isPresenting ? 1536 : 2048;   // (3.81: blueprint, film, sketch: a smooth, sharper picture of the real colours)
+  const drawn = gl >= 4 && gl <= 6, NS = renderer.xr.isPresenting ? 1536 : 2048;   // (3.81: blueprint, film, sketch: a smooth, sharper picture of the real colours)
   if (drawn && (!T.rtS || T.rtS.width !== NS)) { if (T.rtS) T.rtS.dispose(); T.rtS = new THREE.WebGLRenderTarget(NS, NS, { depthTexture: new THREE.DepthTexture(NS, NS) }); T.rtS.depthTexture.type = THREE.UnsignedIntType; }
   const RT = eye ? T[eye.key] : drawn ? T.rtS : gl ? T.rtG : T.rt, NN = eye ? eye.N : drawn ? NS : N;
   const cam = T.cam; cam.fov = 2 * Math.atan(span / k) * 180 / Math.PI; cam.near = near; cam.updateProjectionMatrix(); cam.position.copy(eye ? eye.pos : vr.head); cam.quaternion.copy(q); cam.updateMatrixWorld();
@@ -13738,7 +13743,7 @@ function thermPrep(q, k, span = .51, near = .5, gl = 0, eye, hold) {   // (eye: 
   const U = eye ? eye.U : zoomOverlay().material.uniforms;
   if (U.uCamP) { U.uCamP.value.copy(cam.position); U.uRot.value.setFromMatrix4(cam.matrixWorld); } U.uTherm.value = 1; U.uDepth.value = RT.depthTexture; U.uCol.value = RT.texture; U.uGl.value = gl || 0; U.uTime.value = performance.now() / 1000; U.uK.value = 1; U.uPx.value = 1 / NN; U.uSpan.value = span; U.uNear.value = near;
 }
-const LOOKG = { tmglass: 1, gtglass: 3, bpglass: 4, fmglass: 5, skglass: 6 };   // (3.81) the glasses drawn as one picture over your view, and their look in the shader
+const LOOKG = { tmglass: 1, gtglass: 3, bpglass: 4, fmglass: 5, skglass: 6, btglass: 7, ptglass: 8 };   // (3.81) the glasses drawn as one picture over your view, and their look in the shader
 const glassLook = () => { for (const k in LOOKG) if (GEO.worn.has(k)) return LOOKG[k]; return 0; };
 const glassThermOn = () => GEO.on && state === "play" && !VRUI.on && !GEO.sleep && !UNDER.on && glassLook() > 0;
 function bpTitle(U, xrOn) {                                       // (3.81) the blueprint's title block, bottom right: where you are, which way you face, how high

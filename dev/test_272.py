@@ -88,10 +88,10 @@ async def main():
           o.resume = [D.GEO.found.size, [...D.GEO.items].filter(k => !D.LV_KINDS.includes(k) && k !== 'torch' && k !== 'boat').length, Object.keys(D.vr.own).filter(k => D.vr.own[k] > 0).sort().join(','), Math.round(D.GEO.food), Math.round(D.GEO.water)];
           return o; }""")
         print("world", json.dumps(w))
-        # (3.43: in Dev the pack also has the 3 land vehicles, and the big pack 20 slots; 3.46: and everyone's torch; 3.48: the boat, and 24 slots)
+        # (3.43: in Dev the pack also has the 3 land vehicles, and the big pack 20 slots; 3.46: and everyone's torch; 3.48: the boat, and 24 slots; 3.85: 40 slots)
         ok = r["startOwn"] == [] and r["startItems"] == 0 and r["first"] < 160 and r["order"] == ["pistol1", "canteen", "smg1", "campfire", "bow1", "hunt1", "pistol2", "ar5", "tscope", "hunt5", "jetski"] \
              and r["at49"] == [True, 29] and r["got1"][:2] == [1, 1] and r["got1"][2] == "pistol" and r["models"] == 36 \
-             and r["g48"][:6] == [29, 10, 24, 10, .42, 7] and r["g48"][6] == 3 and r["g48"][7] and r["g48"][8] > 0 and r["tools"] and not r["toolsHurt"] \
+             and r["g48"][:6] == [29, 10, 40, 10, .42, 7] and r["g48"][6] == 3 and r["g48"][7] and r["g48"][8] > 0 and r["tools"] and not r["toolsHurt"] \
              and r["speed"] == 1.15 and r["snowSlow"] < 1 and 2 < r["drain"][0] < 4.5 and 3.5 < r["drain"][1] < 6.5 and r["starve"] > 2 \
              and r["packOpen"] and not r["xEarly"] and len(r["packItems"]) >= 6 and r["held"] == r["packItems"][0] and r["aid"] == [100, 0] and r["fireLit"] and r["cooked"] == 40 and 6.5 <= r["slept"] <= 7.5 \
              and (not w["lake"] or (w["drank"] > 60 and w["tipped"] == 0 and w["filled"] == 4 and w["sipped"][0] > 60 and w["sipped"][1] < 3)) \
