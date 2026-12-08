@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#13241B">
-<title>JUST TREES 2.67</title>
+<title>JUST TREES 3.81</title>
 <style>
 body.pcx #hud,body.pcx .hbtn,body.pcx #huntHud,body.pcx #meters,body.pcx #aimDot,body.pcx #scope,body.pcx #binos,body.pcx #info,body.pcx #miniMap,body.pcx #pause,body.pcx #over,body.pcx #hint,body.pcx #zoneInfo,body.pcx #botInfo,body.pcx #nadeCount,body.pcx #scorePop,body.pcx #ctl{display:none!important}
 body.pcx.pcxMenu::after{content:"";position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.6);pointer-events:none;z-index:50}
@@ -314,7 +314,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.80";              // Just Trees
+const VERSION = "3.81";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -3433,7 +3433,7 @@ function startFly() {
   gunLabStart();
   if (vr.on) {                                                  // in VR: a little model of the map turns in front of you, then you drop in
     fly = null; reveal(); drawMap($("miniMap")); vr.gunInit = false; vr.cl = null; vr.climbing = false; vr.goodX = undefined;
-    vruiOpen("preview"); if (set.geoNet && MP.code) VRUI.fadeGo = () => { enEnsureHere(); vruiClose(); vr.placeAt = true; state = "play"; showHud(true); };   // online Treeocashing: straight onto the planet
+    GEO.pickP = null; vruiOpen("preview"); if (set.geoNet && MP.code && !geoPickOn(true)) VRUI.fadeGo = () => { enEnsureHere(); vruiClose(); vr.placeAt = true; state = "play"; showHud(true); };   // online Treeocashing: straight onto the planet
     return;
   }
   const ex = P.x, ez = P.z, ey = P.y + EYE, fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
@@ -4988,6 +4988,14 @@ function geoStart(sv) {
   const num = (v, d) => (typeof v === "number" && isFinite(v) ? v : d);
   GEO.food = Math.max(30, num(sv && sv.food, 100)); GEO.water = Math.max(30, num(sv && sv.water, 100)); GEO.cant = num(sv && sv.cant, 0); GEO.aid = num(sv && sv.aid, 1); GEO.spray = num(sv && sv.spray, 4);
   if (sv && typeof sv.nades === "number") vr.nades = Math.min(geoNadeCap(), sv.nades); if (sv && typeof sv.flares === "number" && geoHas("flares")) vr.flares = sv.flares;
+  geoNearCache();
+  if (!GEO.found.size) {
+    vrBanner("Treeocashing: you have nothing. Find caches for gear: the GPS is on your wheel", 6, 3);
+  }
+  if (GEO.lab) { vrBanner("Test Lab: every item and gun; the shooting range is by the yellow poles. Y → Test Lab tools", 6, 3);
+  }
+}
+function geoNearCache() {                                     // (3.81, from geoStart) the next cache close to where you start
   if (GEO.found.size) {             // a new planet at your level: the next cache a few hundred metres off
     let best = null, bd = 1e9; for (const c of GEO.caches) { if (GEO.found.has(c.id)) continue; const d = glArc(GLOBE.p, c.p); if (d < bd) { bd = d; best = c; } }
     if (best) best.placed = true;
@@ -4996,10 +5004,8 @@ function geoStart(sv) {
   if (!GEO.found.size) {                                       // the very first cache is close by, so you're armed before long (the rest are wherever they are)
     let best = null, bd = 1e9; for (const c of GEO.caches) { const d = glArc(GLOBE.p, c.p); if (d < bd) { bd = d; best = c; } }
     if (best) for (let k = 0; k < 40; k++) { const a = k * 2.4, r = 60 + k * 2, x = P.x - Math.sin(P.yaw + a * .3) * r, z = P.z - Math.cos(P.yaw + a * .3) * r; if (geoCacheClear(x, z)) { best.p = glToSphere(x, z, [0, 0, 0]); const ll = glLatLon(best.p); best.lat = ll[0]; best.lon = ll[1]; best.ok = true; break; } }
-    vrBanner("Treeocashing: you have nothing. Find caches for gear: the GPS is on your wheel", 6, 3);
   }
-  if (GEO.lab) { vrBanner("Test Lab: every item and gun; the shooting range is by the yellow poles. Y → Test Lab tools", 6, 3);
-  }
+  GEO.target = null; GEO.tT = 0;
 }
 function geoStop() { geoGearClear(); GEO.on = false; jtFxSession(false); for (const o of GEO.objs.values()) scene.remove(o); GEO.objs.clear(); for (const F of GEO.foods) scene.remove(F.obj); GEO.foods = []; vr.gpsMode = false; if (GEO.gps) GEO.gps.visible = false; if (GEO.globe) GEO.globe.visible = false; }
 function geoCacheObj() {                                       // an ammo-can cache with a bright tag and a little glint
@@ -5153,7 +5159,7 @@ function geoMapDraw(cv) {
   const toMap = p => { const t = [p[0] - glDot(p, G.p) * G.p[0], p[1] - glDot(p, G.p) * G.p[1], p[2] - glDot(p, G.p) * G.p[2]], a = glArc(p, G.p), l = Math.hypot(t[0], t[1], t[2]) || 1, r = a * G.R; return [W / 2 + glDot(t, G.ax) / l * r / span * W, W / 2 + glDot(t, G.az) / l * r / span * W, a]; };
   if (jetOn()) for (const J of JET.list) { if (J.dead) continue; const [mx, my, a] = toMap(J.p); if (a > Math.PI * .8 || mx < 0 || my < 0 || mx > W || my > W) continue;   // the jet skis
     g.fillStyle = "#3ad0ff"; g.strokeStyle = "#002030"; g.lineWidth = 2; g.beginPath(); g.moveTo(mx, my - 7); g.lineTo(mx + 5, my + 6); g.lineTo(mx - 5, my + 6); g.closePath(); g.fill(); g.stroke(); }
-  if (wrkOn() && WRK.sites) for (const S of WRK.sites) { const [mx, my, a] = toMap(S.p), tg = S === WRK.target, op = WRK.opened.has(S.id); if (a > Math.PI * .8 || (!tg && (mx < 0 || my < 0 || mx > W || my > W))) continue;   // (3.55) the shipwrecks: dive flags
+  if (wrkOn() && wrkAboard() && WRK.sites) for (const S of WRK.sites) { const [mx, my, a] = toMap(S.p), tg = S === WRK.target, op = WRK.opened.has(S.id); if (a > Math.PI * .8 || (!tg && (mx < 0 || my < 0 || mx > W || my > W))) continue;   // (3.55) the shipwrecks: dive flags
       const x = Math.max(8, Math.min(W - 8, mx)), y = Math.max(8, Math.min(W - 8, my)), s = W / (tg ? 30 : 60);
       g.fillStyle = op ? "#777" : "#d81e1e"; g.fillRect(x - s, y - s * .7, s * 2, s * 1.4); g.strokeStyle = "#fff"; g.lineWidth = s * .35; g.beginPath(); g.moveTo(x - s, y - s * .7); g.lineTo(x + s, y + s * .7); g.stroke(); g.lineWidth = tg ? 2 : 1; g.strokeStyle = "#000"; g.strokeRect(x - s, y - s * .7, s * 2, s * 1.4);
       if (!op) { const r = tg ? W / 55 : W / 90; g.fillStyle = "#ff8a1a"; g.strokeStyle = "#000"; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y + s * .7 + r + 1, r, 0, 6.283); g.fill(); g.stroke(); } }   // (3.76) an orange dot under each wreck you haven't opened
@@ -5216,7 +5222,7 @@ function geoMapTick(I, main, dt) {                              // (each frame w
   U.beam.visible = !!(COMP.on && COMP.beam); if (U.beam.visible) { const b = COMP.beam.p; U.beam.position.set(b[0] * .1, b[1] * .1, b[2] * .1); U.beam.quaternion.setFromUnitVectors(_v1.set(0, 1, 0), _v2.set(b[0], b[1], b[2])); }   // Competitive: where the beam came down
   const pa = U.cpts.geometry.attributes.position, ca = U.cpts.geometry.attributes.color; let n = 0;
   for (const c of geoMapCaches()) { if (n >= 600) break; pa.setXYZ(n, c.p[0] * .101, c.p[1] * .101, c.p[2] * .101); const t = c === GEO.target; ca.setXYZ(n, 1, t ? .9 : .78, t ? .3 : .2); n++; }
-  if (wrkOn() && WRK.sites) for (const S of WRK.sites) { if (n >= 600) break; if (WRK.opened.has(S.id)) continue; pa.setXYZ(n, S.p[0] * .1015, S.p[1] * .1015, S.p[2] * .1015); ca.setXYZ(n, 1, .45, 0); n++; }   // (3.76) shipwrecks: orange
+  if (wrkOn() && wrkAboard() && WRK.sites) for (const S of WRK.sites) { if (n >= 600) break; if (WRK.opened.has(S.id)) continue; pa.setXYZ(n, S.p[0] * .1015, S.p[1] * .1015, S.p[2] * .1015); ca.setXYZ(n, 1, .45, 0); n++; }   // (3.76) shipwrecks: orange
   U.cpts.geometry.setDrawRange(0, n); pa.needsUpdate = ca.needsUpdate = true;
 }
 const _giV = new THREE.Vector3(), _v3c = new THREE.Vector3();
@@ -6804,6 +6810,10 @@ function diveWater(under) {                                        // (from uwTi
    the wreck itself, with sharks circling it and fish about. ---- */
 const WRK = { sites: null, job: null, opened: new Set(), spear: false, loaded: false, objs: new Map(), buoys: new Map(), target: null, saidT: 0, aim: null, keySeed: null };
 const wrkOn = () => GEO.on && !!GLOBE && geoHas("diveship") && !COMP.on;
+function wrkAboard() {                                           // (3.81) on a dive ship (driving or riding) or diving: only then do the maps show the wrecks
+  if (DIVE.on) return true; if (BT.ride && BT.ride.V && BT.ride.V.kind === "dive") return true;
+  if (BT.pass) { const B = BT.others.get(BT.pass.id); return !!(B && B.kind === "dive"); } return false;
+}
 function wrkLoad() {
   if (WRK.loaded && WRK.keySeed === seed) return; WRK.loaded = true; WRK.keySeed = seed; WRK.opened = new Set(); WRK.spear = false; WRK.sites = null; WRK.job = null;
   try { const s = JSON.parse(localStorage.getItem("jt-wreck2") || "null"); if (s) { WRK.spear = !!s.spear; if (s.seed === seed && Array.isArray(s.opened)) WRK.opened = new Set(s.opened.filter(Number.isInteger)); } } catch (_) {}
@@ -14262,6 +14272,13 @@ function vruiParts() {
   // ---- the little map turning in front of you ----
   const Pv = uiPanel("preview", 1600, 430, 2.2, 56, 2.05);
   Pv.paint = (g, P) => {
+    if (geoPickOn()) { uiBg(g, P); g.textAlign = "center"; const others = MP.code ? mpOpen().length : 0, hostL = mpGuest() ? mpOpen().find(L => L.id === MP.hostId) : null;   // (3.81) Treeocashing
+      g.font = "bold 52px sans-serif"; g.fillStyle = UIC.text; g.fillText("Treeocashing · " + (hostL ? (hostL.tag || "Someone") + "'s planet" : "a new planet"), 800, 90);
+      g.font = "34px sans-serif"; g.fillStyle = UIC.dim; g.fillText("Level " + GEO.found.size + " · a planet 50 km round" + (others ? " · " + (others + 1) + " players on it" : ""), 800, 150);
+      g.font = "bold 30px sans-serif"; g.fillStyle = UIC.sun;
+      if (GEO.pickP) { const ll = glLatLon(GEO.pickP); g.fillText("You'll start at " + geoFmt(ll[0], "N", "S") + " " + geoFmt(ll[1], "E", "W") + " · point again to change it", 800, 262); }
+      else g.fillText("Point at the globe and pull the trigger to choose where you start" + (others ? " (or just Play: you start by your friends)" : ""), 800, 262);
+      return; }
     uiBg(g, P); const [t1, t2] = mapSummary(); g.textAlign = "center"; g.font = "bold 52px sans-serif"; g.fillStyle = UIC.text; g.fillText(MODE_NAME[gameMode] + " · " + t1, 800, 90);
     g.font = "34px sans-serif"; g.fillStyle = UIC.dim; uiWrap(g, t2, 800, 150, 1450, 42);
     g.font = "bold 30px sans-serif"; g.fillStyle = UIC.sun;
@@ -14272,9 +14289,9 @@ function vruiParts() {
     } else g.fillText("Point at the map and pull the trigger to choose where you start", 800, 262);
   };
   const pvHide = () => mpGuest() || MP.revealT > 0;            // online: only the host has these
-  uiBtn(Pv, 90, 290, 470, 100, "New map", () => startNew(), { fs: 42, hide: pvHide });                      // throw this one away and grow another, same settings
-  uiBtn(Pv, 580, 290, 440, 100, "Settings", () => vruiSettings(), { fs: 38, hide: pvHide });
-  uiBtn(Pv, 1040, 290, 470, 100, "Play this map", () => vruiDropIn(), { primary: true, fs: 42, hide: pvHide });
+  uiBtn(Pv, 90, 290, 470, 100, "New map", () => startNew(), { fs: 42, labelFn: () => geoPickOn() ? "New planet" : "New map", hide: () => geoPickOn() ? mpGuest() || (MP.code && mpOpen().length > 0) : pvHide() });   // throw this one away and grow another, same settings (3.81: on the planet, only while nobody else is on it)
+  uiBtn(Pv, 580, 290, 440, 100, "Settings", () => vruiSettings(), { fs: 38, hide: () => geoPickOn() || pvHide() });
+  uiBtn(Pv, 1040, 290, 470, 100, "Play this map", () => vruiDropIn(), { primary: true, fs: 42, labelFn: () => geoPickOn() ? "Play" : "Play this map", hide: () => geoPickOn() ? false : pvHide() });
   // ---- end of a PvP round: everyone's kills ----
   const Ov = uiPanel("over", 1400, 900, 2.0, 74, 1.45);
   Ov.paint = (g, P) => {
@@ -15478,7 +15495,7 @@ function vruiOpen(stage) {
   if (vr.gun) vr.gun.visible = false; if (binos) binos.visible = false; if (vr.avatar) vr.avatar.group.visible = false; if (vr.meC) vr.meC.top.visible = false;
   for (const o of [wrist, vrMap, vignette, vr.mark, zoomOv, vr.wheelM, vr.cross, UW.mesh, VHUD.m, CAPT && CAPT.ring, CAPT && CAPT.flag]) if (o) o.visible = false; if (vr.wh) vr.wh.open = false;
   if (VRUI.dio && stage !== "preview") { VRUI.root.remove(VRUI.dio); VRUI.dio = null; }
-  if (stage === "preview") { if (VRUI.dio) VRUI.root.remove(VRUI.dio); VRUI.dio = buildDiorama(); VRUI.root.add(VRUI.dio); }
+  if (stage === "preview") { if (VRUI.dio) VRUI.root.remove(VRUI.dio); VRUI.dio = geoPickOn(true) ? geoPickGlobe() : buildDiorama(); VRUI.root.add(VRUI.dio); }
   if (stage === "intro") { intro.t0 = performance.now(); paintIntroHi(0); introSounds(true); }
   if (stage === "tag") { VRUI.tagEdit = VRUI.keyFor === "dev" || VRUI.keyFor === "friend" ? "" : VRUI.keyFor === "name" ? WS.R.name || "" : VRUI.keyFor === "arena" ? LAB.A.name || "" : MP.tag; uiDraw(VRUI.panels.tag); }
   if (!inWorld) state = "vrmenu";                                // (leaving a game that kept going, too)
@@ -15516,6 +15533,7 @@ function vruiClose() {
 }
 function vruiResume() { vruiClose(); $("pause").classList.add("hidden"); state = "play"; updateHud(true); }
 function vruiDropIn() {                                          // from the little map into the real one, through a quick fade
+  if (geoPickOn()) { VRUI.fadeGo = () => { geoPickGo(); enEnsureHere(); vruiClose(); vr.placeAt = true; state = "play"; showHud(true); }; return; }   // (3.81) Treeocashing: each player drops in on their own
   if (MP.on && MP.host && VRUI.stage === "preview") { mpHostPlay(); return; }   // online: everyone's flags show, then everyone drops in
   if (mpGuest() && VRUI.stage === "preview" && !MP.revealT) return;
   if (gameMode === "pvp" && VR_ON && VRUI.stage === "preview") pvpRoundStart();   // playing alone (or before anyone joins): the clock still runs
@@ -15553,7 +15571,8 @@ function vruiTick(dt) {
     uiDraw(VRUI.panels.height);
     if (VRUI.hk >= 1) vrHeightDone(true);
   }
-  if (VRUI.dio && !VRUI.dioHold) VRUI.dio.children[0].rotation.y += dt * .22;   // stops turning while you point at it
+  if (VRUI.dio && !VRUI.dioHold) VRUI.dio.children[0].rotation.y += dt * (VRUI.dio.userData.globe ? .12 : .22);   // stops turning while you point at it
+  if (VRUI.dio && VRUI.dio.userData.globe) geoPickTick();
   VRUI.dioHold = false;
   // point and click
   const rc = vruiRay || (vruiRay = new THREE.Raycaster());
@@ -15573,7 +15592,7 @@ function vruiTick(dt) {
     if (dHit && (!hit || dHit.distance < hit.distance)) {      // pointing at the little map: choose where you'll start
       VRUI.dioHold = true; L.line.visible = true; L.line.position.copy(h.rayPos); L.line.quaternion.copy(h.rayQ); L.line.scale.set(1, 1, dHit.distance);
       L.dot.visible = true; L.dot.position.copy(dHit.point);
-      if (edge("ui" + hand, h.trig) && !clicked) { clicked = true; pickSpawn(VRUI.dio.userData.spin.worldToLocal(dHit.point.clone())); buzz(hand === "right" ? "R" : "L", .4, 25); }
+      if (edge("ui" + hand, h.trig) && !clicked) { clicked = true; const lp = VRUI.dio.userData.spin.worldToLocal(dHit.point.clone()); if (VRUI.dio.userData.globe) { if (!geoPickAt(lp)) { buzz(hand === "right" ? "R" : "L", .15, 60); return; } } else pickSpawn(lp); buzz(hand === "right" ? "R" : "L", .4, 25); }
       return;
     }
     L.line.visible = true; L.line.position.copy(h.rayPos); L.line.quaternion.copy(h.rayQ); L.line.scale.set(1, 1, hit ? hit.distance : st === "work" && WS.Q ? WS.dist : 1.2);
@@ -15618,6 +15637,49 @@ function pickSpawn(p) {                                     // the nearest good 
   const U = VRUI.dio.userData, gy = (H(P.x, P.z) - water) * U.ex;
   U.pin.position.set(P.x, gy + 16 * U.ps, P.z); U.beam.position.set(P.x, gy, P.z);
   if (mpGuest() && MP.on) mpSendHost({ t: "spawn", x: P.x, z: P.z });   // the host keeps everyone's choice for the reveal
+}
+/* (3.81) Treeocashing's start: the whole planet as a big floating globe (the hand map's globe, bumps and all, shared), slowly turning.
+   Point at it and pull the trigger: the nearest land to that spot is where you'll start (a pin shows it). Play builds the land there
+   behind the fade and puts your next cache close by. Not pointing at it = you start where the game picked (online: by your friends). */
+const geoPickOn = any => (any || VRUI.stage === "preview") && GEO.on && !!GLOBE && !COMP.on && !set.comp;
+function geoPickGlobe() {
+  const outer = new THREE.Group(), spin = new THREE.Group(); outer.add(spin);
+  const U0 = geoGlobe().userData;
+  const sph = new THREE.Mesh(U0.sph.geometry, new THREE.MeshBasicMaterial({ map: GLOBE.tex, vertexColors: true, fog: false, toneMapped: false })); spin.add(sph);
+  const myCol = MP.code ? MP_COL[mpColOf(null)] : 0xf2c14e;
+  const pin = new THREE.Group(), pm = new THREE.MeshBasicMaterial({ color: myCol, fog: false, toneMapped: false });
+  pin.add(new THREE.Mesh(new THREE.ConeGeometry(.007, .026, 10).rotateX(Math.PI).translate(0, .013, 0), pm));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.0068, 12, 10), pm); head.position.y = .029; pin.add(head); spin.add(pin);
+  outer.scale.setScalar(5.5); outer.position.set(0, 1.12, -1.5);
+  const p = GLOBE.p; spin.rotation.y = -Math.atan2(p[0], p[2]);   // where you'd start, turned toward you
+  outer.userData = { spin, terrain: sph, pin, globe: true, U0 }; geoPickPin(outer.userData, p); return outer;
+}
+function geoPickPin(U, p) {                                       // the pin standing on the globe's (bumpy) surface at p
+  const h = Math.max(0, GLOBE.landAt(p)), r = .1 * (1 + GLOBE_BUMP * h / GLOBE.R);
+  U.pin.position.set(p[0] * r, p[1] * r, p[2] * r); U.pin.quaternion.setFromUnitVectors(_v1.set(0, 1, 0), _v2.set(p[0], p[1], p[2]));
+}
+function geoPickTick() {                                          // (each frame on the start screen) the globe's bumps finish building, the texture follows a new planet
+  const U = VRUI.dio.userData, m = U.terrain.material; geoGlobeBump(U.U0);
+  if (m.map !== GLOBE.tex) { m.map = GLOBE.tex; m.needsUpdate = true; }
+  U.pin.children[1].scale.setScalar(1 + .25 * Math.sin(VRUI.t * 5));
+}
+function geoPickLand(p) {                                         // the nearest dry, ordinary land to p (not a pole, not the dinosaur island), within ~3 km; null if none
+  const G = GLOBE, R = G.R;
+  const ok = q => Math.abs(q[1]) < .985 && !(G.isle && G.isleArc(q) < G.isle.r + 600 / R) && G.contS(q, q[0] * R, q[1] * R, q[2] * R) > .12 && G.landAt(q) > 1.5;
+  if (ok(p)) return p.slice();
+  const f = glFrame(p);
+  for (let r = 60; r <= 3000; r += 60) for (let k = 0; k < 16; k++) { const a = k / 16 * 6.283 + r * .01, t = r / R, c = Math.cos(a) * t, d = Math.sin(a) * t;
+    const q = glNorm([p[0] + c * f.E[0] + d * f.N[0], p[1] + c * f.E[1] + d * f.N[1], p[2] + c * f.E[2] + d * f.N[2]]); if (ok(q)) return q; }
+  return null;
+}
+function geoPickAt(lp) {                                          // pointed at the globe (lp: in the globe's own space): choose the land nearest that spot
+  const q = geoPickLand(glNorm([lp.x, lp.y, lp.z])); if (!q) return false;
+  GEO.pickP = q; geoPickPin(VRUI.dio.userData, q); gunFoley(TOOL.click.on);
+  if (VRUI.panels.preview && VRUI.panels.preview.mesh.visible) uiDraw(VRUI.panels.preview); return true;
+}
+function geoPickGo() {                                            // (behind the fade) start where you pointed: the land built there, your next cache close by
+  const q = GEO.pickP; GEO.pickP = null; if (!q || !GLOBE) return;
+  geoTeleport(q); geoNearCache();
 }
 // a little model of the map: the land, water, every tree as a tiny cone, and a yellow pin where you'll start
 function buildDiorama() {

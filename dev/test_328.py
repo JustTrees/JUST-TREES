@@ -15,8 +15,10 @@ async def run(pages, n, chunk=4):
     for _ in range(n // chunk):
         for pg in pages: await pg.evaluate(f"() => frames({chunk})")
         await pages[0].wait_for_timeout(chunk * 25)
+PLAY = "() => { if (D.geoPickOn && D.geoPickOn() && !D.VRUI.fadeGo) D.vruiDropIn(); return 1; }"   # (3.81: Treeocashing waits on the globe for Play)
 async def until(pgs, js, tries=300):
     for _ in range(tries):
+        for pg in pgs: await pg.evaluate(PLAY)
         if all([await pg.evaluate(js) for pg in pgs]): return True
         await run(pgs, 4)
     return False
@@ -66,6 +68,7 @@ async def main():
         ok2 = False
         for _ in range(300):
             await run([X, Y, C], 4)
+            for pg in (Y, C): await pg.evaluate(PLAY)
             if await Y.evaluate(f"() => D.MP.code === '{xcode}' && D.state === 'play' && D.geoNet()") and await C.evaluate(f"() => D.MP.code === '{xcode}' && D.state === 'play' && D.geoNet() && !D.MP.palTag"): ok2 = True; break
         out["filled"] = ok2
         await run([X, Y, C], 20); out["palTogether"] = await apart(Y, C); out["xFar"] = await apart(X, Y)

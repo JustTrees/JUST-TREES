@@ -12,7 +12,7 @@ SETUP = """(lvl) => { window.FREEZE = true; D.renderer.setAnimationLoop(null); t
   const T = D.THREE, V = D.vr; V.on = true; window.hq = new T.Quaternion();
   V.readInputs = () => { const yq = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), V.yaw).multiply(hq), h = new T.Vector3(V.ox, V.oy + 1.6, V.oz);
     return { head: h, headQ: yq.clone(), hands: { right: { pos: h.clone().add(new T.Vector3(.2, -.4, -.3)), q: yq.clone(), rayPos: h.clone(), rayQ: yq.clone(), trig: 0, grip: 0, a: 0, b: 0, sx: 0, sy: 0, stickBtn: 0 } } }; };
-  window.frames = n => { for (let i = 0; i < n; i++) { if (D.VRUI.fadeGo) { const f = D.VRUI.fadeGo; D.VRUI.fadeGo = null; f(); } if (D.state === 'play') { D.vrTick(1 / 30); D.update(1 / 30); D.vrAfterMove(1 / 30); D.endlessTick(1 / 30); D.geoTick(1 / 30); } D.mpTick(1 / 30); } };
+  window.frames = n => { for (let i = 0; i < n; i++) { if (D.geoPickOn && D.geoPickOn() && !D.VRUI.fadeGo) D.vruiDropIn(); /* (3.81: the globe start screen: Play) */ if (D.VRUI.fadeGo) { const f = D.VRUI.fadeGo; D.VRUI.fadeGo = null; f(); } if (D.state === 'play') { D.vrTick(1 / 30); D.update(1 / 30); D.vrAfterMove(1 / 30); D.endlessTick(1 / 30); D.geoTick(1 / 30); } D.mpTick(1 / 30); } };
   return true; }"""
 async def run(pages, n, chunk=4):
     for _ in range(n // chunk):
