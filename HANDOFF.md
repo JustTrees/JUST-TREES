@@ -20,7 +20,7 @@ What the game is, where everything lives, how to build and test it, the design d
 
 ---
 
-## 2. The game now (v3.68)
+## 2. The game now (v3.69)
 
 ### Modes
 - **Hiking** (no guns, no fog; **in a headset, solo or online, the map is Island = the 3 km XXXL island, or Endless** — 2.19, `set.hikeMap`, `HIKEMAP`; PC/phone hiking keeps the normal sizes), **Hunting** (animals; VR has loot guns, bow, grenades; Prehistoric switch = dinosaurs), **PvP** (VR: solo against bots, or online with bots filling the room; PC/phone have the old bots version, on hold). **Online works in every mode** (2.00).
@@ -312,6 +312,11 @@ Ron: "sometimes when underwater just normally (the one that makes you pass out) 
 - Tracers: a little richer yellow and a slightly stronger trail.
 - test_268 and test_321 fail as before (known).
 
+### 3.69: thermal glasses drawn like the scope
+- The thermal glasses (`tglass`) are now the scope's red line art over the whole view, not zoomed: `glassThermRender()` takes one wide, low-res thermal picture from your head (`thermPrep(q, 1, span, near .05)`, span 1.4 in the headset, the screen's width on a PC; pixelated on purpose, near plane close so your gun and hands show as outlines) and draws the overlay in mode 2 (`uMode > 1.5`: the picture, no lens ring, no crosshairs). The overlay sits at renderOrder 990 so the HUD, banners and menus (996+) stay on top; the world, animals, stars, sky and water skip the normal pass while it's on.
+- The old in-world thermal-glasses shading (`HFOG.uThG`, the sky's `uThermal`) is no longer switched on by the glasses.
+- Scoped (thermal scope) still takes over while you look through it. test_357 checks the glasses; test_274 fails as before.
+
 ## 3. How to build and test
 
 - **Edit with a Python patch script** in the scratchpad that replaces exact strings in a copy of `index.html`, **asserting each old string's count**; bump `VERSION` and `<title>`; build to the scratchpad, copy to `index.html` when tests pass.
@@ -510,6 +515,7 @@ Ron: "sometimes when underwater just normally (the one that makes you pass out) 
 - **3.66** Deathmatch sizes XS to XXXL (and 50 km) again, solo too; PC guns recoil like a two-handed hold.
 - **3.67** Dev Full level: every mode at the top (red guns, all grenades, full shield, thermal sniper).
 - **3.68** Deathmatch: damage and head-shot settings in the pause menu, spawns kept apart, respawn with full shield, clearer footsteps, richer tracers.
+- **3.69** Thermal glasses: the whole view as the scope's red line art (not zoomed).
 - **2.86** **Rule from Ron: new Treeocashing features go into ONLINE Treeocashing (Dev) first** (`geoNet()`), solo public Treeocashing stays as is. Online, the tent (#14) is a **hammock** (`giNm`/`giDesc`, rolled model): hold it, trigger at a trunk (`hamTrunk`: an obstacle with a trunk radius `tr`, hand 0.2–2.6 m up), then a second trunk 3–5 m away (`HAMMOCK`) → `hamMesh` (sagging cloth, ropes, rings). Trigger at it at night (21:00–05:00, `sleepNight`) → `sleepStart`; hold 1.2 s to pack it. **Sleep:** `GEO.sleep` phases settle (fade, lie at the hammock looking up, no forced view tilt for comfort) → blink ×3 → dark → rise (3.2 m out of the body) → ghost. While asleep P stays at the body (AI, chunks, globe, network all use it); your view is `GEO.sleep.view` (`vrTick`/`vrAfterMove` use it), `update` → `sleepMove` (left stick flies where you look 32 m/s, right stick up/down, ≤1.2 km from the body, ≥0.8 m above ground, ≤400 m up). Ghost look: `GEO.ghostK` → desaturated blue grading, fog, stars, brighter exposure at night, a blue multiply sphere, drifting sparkles; hint "B: wake up …". Others see your body at the hammock (`sleepBody` in the "s" message). `sleepTick` checks 4×/s: a hit → wake at once; a predator ≤70 m or any animal ≤12 m or a player ≤60 m → warn (heartbeat, red pulse, 1.4 s) → yanked back, standing beside the hammock. B wakes any time; daylight wakes you. Guns, marks, the pack, fruit etc. are off while asleep; health +0.6/s (test_286).
 - **2.85** Sunset/sunrise no longer snap to blue: `setLighting` used to switch from sun to moon in one frame at sun −4° (sun light colour/direction/intensity, hemisphere fill, leaf glow, soft shadows, the water's highlight) and to switch the plum dusk tint at +2°. Now `sw = smooth(-9, -1, el)` crossfades every one of them (directions blended and normalised), and the dusk tint fades with `smooth(4, 0, el)`. Biggest one-minute change across dusk: 0.85 → 0.026.
 - **2.84** **Gun Lab** (Dev menu; the Dev menu rearranged: Workshop on top, Map Lab · Gear Lab, Gun Lab · Online Treeocashing): a hunting island (medium, sparse trees, gentle, no dinosaurs; your old map settings come back after) with every gun at the chosen stars. `gunLabRange` picks the clearest of 32 directions from where you stand and puts dummies at ~10/25/50/100/200/400 m, each a little to the side (none in front of another) on dry ground, with a yellow pole and a label (distance, shield/health bars, last hit, then "N hits (h head) · t s" when it drops; back up after 2.5 s). Bullets: `gunLabHit` (head sphere .14 at 1.62 m, body cylinder .25) in `bulletStep`, damage via `shotDmg` (so the sniper's distance rule and head × count). Y → "Gun Lab tools" (`gunlab` panel): per gun damage, fire rate (shots a minute), magazine, bullet speed, reach, recoil ×, head shot ×, size ×, auto/semi; stars 1–5; shield on/off; standing/strafing; re-lay the range; reset gun/all. Tweaks saved in "jt-guntune" and only applied inside the Gun Lab (`gunLabApply`; `generate` restores the game's numbers). New gun fields used everywhere with defaults: `W.recoil` (×1), `W.head` (2), `W.size` (1) (test_284).

@@ -49,6 +49,9 @@ async def main():
         o["devfull"] = await pg.evaluate("""() => { const was = [D.DEV.ok, D.DEV.full]; D.DEV.ok = true; D.DEV.full = true; D.pvpLoadout();
           const r = [D.vr.own.hunt, D.vr.own.ar, D.vr.own.smg, D.vr.own.pistol, D.vr.nades, D.thermalLoaded(), D.arms.hunt.mag > 0];
           D.DEV.ok = was[0]; D.DEV.full = was[1]; D.pvpLoadout(); r.push(D.vr.own.hunt || 0, D.thermalLoaded()); return r; }""")
+        # (3.69) thermal glasses: the whole view as the scope's line art
+        o["glass"] = await pg.evaluate("""() => { D.GEO.worn.add('tglass'); fr(2); const on = D.glassThermOn(); D.glassThermRender(); const U = D.zoomOverlay().material.uniforms, r = [on, U.uMode.value, !D.zoomOverlay().visible];
+          D.GEO.worn.delete('tglass'); fr(2); r.push(D.glassThermOn()); return r; }""")
         # the menu: Tab
         o["menu"] = await pg.evaluate("() => { D.PCX.menu = 2; fr(4); const a = [D.VRUI.on, D.VRUI.stage]; window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Tab' })); fr(4); return [...a, D.VRUI.on, D.state]; }")
         # the boat: out in the sea, W drives (hands go on the wheel), A turns
@@ -93,7 +96,7 @@ async def main():
              and o["menu"][0] is True and o["menu"][2] is False and o["menu"][3] == "play" \
              and len(bt) == 10 and bt[9][:3] == [True, True, True] and bt[9][3] > 8 and bt[0] and bt[1] and bt[2] and bt[3] and bt[4] > 25 and abs(bt[5]) > .3 and abs(bt[6] - bt[7]) < .6 and abs(bt[8] - bt[7]) < .6 \
              and o["guns"] == [True, True, True] and o["look"] == [True, True, True, False, True] \
-             and o["type"] == ["tag", "aB"] and o["dive"][:3] == [True, True, True] and o["dive"][3] > 2 and o["globe"] == [False, True] and o["shot"] == [True] and o["devfull"] == [5, 5, 5, 5, 10, True, True, 0, False] and 0 < o["recoil"][0] < 3 and o["recoil"][1] < .5 and o["exit"] == [False, False, False]
+             and o["type"] == ["tag", "aB"] and o["dive"][:3] == [True, True, True] and o["dive"][3] > 2 and o["globe"] == [False, True] and o["shot"] == [True] and o["glass"] == [True, 2, True, False] and o["devfull"] == [5, 5, 5, 5, 10, True, True, 0, False] and 0 < o["recoil"][0] < 3 and o["recoil"][1] < .5 and o["exit"] == [False, False, False]
         print("PASS" if ok and not errs else "FAIL"); print("errors: none" if not errs else "errors: " + str(errs[:5])); await b.close()
         if not ok or errs: sys.exit(1)
 asyncio.run(main())

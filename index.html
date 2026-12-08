@@ -314,7 +314,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.68";              // Just Trees
+const VERSION = "3.69";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -5555,8 +5555,7 @@ function geoWornTick(I) {
   const bb = GEO.worn.has("bblock"), bk0 = GEO.bbK || 0; GEO.bbK = bk0 + ((bb ? 1 : 0) - bk0) * .2; if (Math.abs(GEO.bbK - bk0) > .002 && ENDLESS) ENDLESS.lightT = 0;   // (the sky follows)
   if (!GEO.bbM) { GEO.bbM = new THREE.Mesh(new THREE.SphereGeometry(.245, 16, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide, transparent: true, depthTest: false, depthWrite: false, fog: false, blending: THREE.MultiplyBlending, premultipliedAlpha: true })); GEO.bbM.renderOrder = 1000; GEO.bbM.frustumCulled = false; scene.add(GEO.bbM); }
   GEO.bbM.visible = GEO.bbK > .02; GEO.bbM.position.copy(I.head); GEO.bbM.material.color.setRGB(1, 1 - .15 * GEO.bbK, 1 - .45 * GEO.bbK); HFOG.uBBG.value = GEO.bbK > .01 ? GEO.bbK : 0;   // (properly orange, like real BluBlockers)
-  const th = GEO.worn.has("tglass") && !GEO.sleep; GEO.thK = (GEO.thK || 0) + ((th ? 1 : 0) - (GEO.thK || 0)) * .2; HFOG.uThG.value = GEO.thK > .01 ? GEO.thK : 0;
-  skyMat.uniforms.uThermal.value = GEO.thK > .01 && !UNDER.on ? GEO.thK : 0;
+  GEO.thK = 0; HFOG.uThG.value = 0; skyMat.uniforms.uThermal.value = 0;   // (3.69: the thermal glasses are drawn as a whole-view lens now: glassThermRender)
   if (GEO.thK > .01) { scene.fog.color.lerp(C("#141414"), GEO.thK); renderer.setClearColor(scene.fog.color); if (GEO.thK > .5 && !UNDER.on) { stars.visible = false; GEO.thHid = true; } } else if (GEO.thHid) { if (!UNDER.on) stars.visible = true; GEO.thHid = false; }
   GEO.thWas = GEO.thK > .01; if (!GEO.sleep && !GEO.worn.has("dglass")) dreamSouls(I, false);   /* (no glowing souls through thermal glasses: the animals and people themselves go white) */   /* (the dream glasses keep their own souls) */
   const mvw = GEO.worn.has("mvglass") && !GEO.sleep, mk0 = GEO.mvK || 0; GEO.mvK = mk0 + ((mvw ? 1 : 0) - mk0) * .2; if (GEO.mvK < .005) GEO.mvK = 0; if (Math.abs(GEO.mvK - mk0) > .002 && ENDLESS) ENDLESS.lightT = 0;   /* neon shades (the sky follows) */
@@ -13376,6 +13375,7 @@ function zoomOverlay() {
         vec2 sU = t;                                      // (before the turn, for the thermal picture)
         float cr = cos(uRoll), sr = sin(uRoll); t = vec2(cr * t.x - sr * t.y, sr * t.x + cr * t.y);   // turned level with the real horizon
         float a;
+        if (uMode > 1.5) { gl_FragColor = vec4(thermal(sU), 1.0); return; }   /* 3.69: thermal glasses: the whole view, no lens, no zoom */
         if (uMode < 0.5) {
           float r = length(t), R = 0.5 * uOpen;
           a = max(smoothstep(R - 0.025, R + 0.004, r), smoothstep(R * 0.72, R, r) * 0.5);
@@ -13472,12 +13472,23 @@ function thermRender(rt, cam) {                               // one thermal pic
   hot.forEach((m, i) => { m.material = mats[i]; }); cam.layers.set(0); FADE_SOLID.value = 0;
   renderer.autoClear = ac; renderer.setClearColor(cc, ca); renderer.setRenderTarget(rt0); xr.enabled = xe;
 }
-function thermPrep(q, k, span = .51) {                         // (span: how far out the picture reaches: the scope's lens .5, the binoculars' two lenses .66): one picture along the aim (the lens is one view for both eyes anyway)
+function thermPrep(q, k, span = .51, near = .5) {                         // (span: how far out the picture reaches: the scope's lens .5, the binoculars' two lenses .66): one picture along the aim (the lens is one view for both eyes anyway)
   const T = THERM, N = 1024;
   if (!T.rt) { T.rt = new THREE.WebGLRenderTarget(N, N, { depthTexture: new THREE.DepthTexture(N, N) }); T.rt.depthTexture.type = THREE.UnsignedIntType; T.cam = new THREE.PerspectiveCamera(10, 1, .5, 3000); }
-  const cam = T.cam; cam.fov = 2 * Math.atan(span / k) * 180 / Math.PI; cam.updateProjectionMatrix(); cam.position.copy(vr.head); cam.quaternion.copy(q); cam.updateMatrixWorld();
+  const cam = T.cam; cam.fov = 2 * Math.atan(span / k) * 180 / Math.PI; cam.near = near; cam.updateProjectionMatrix(); cam.position.copy(vr.head); cam.quaternion.copy(q); cam.updateMatrixWorld();
   thermRender(T.rt, cam);
-  const U = zoomOverlay().material.uniforms; U.uTherm.value = 1; U.uDepth.value = T.rt.depthTexture; U.uCol.value = T.rt.texture; U.uTime.value = performance.now() / 1000; U.uK.value = 1; U.uPx.value = 1 / N; U.uSpan.value = span;
+  const U = zoomOverlay().material.uniforms; U.uTherm.value = 1; U.uDepth.value = T.rt.depthTexture; U.uCol.value = T.rt.texture; U.uTime.value = performance.now() / 1000; U.uK.value = 1; U.uPx.value = 1 / N; U.uSpan.value = span; U.uNear.value = near;
+}
+const glassThermOn = () => GEO.on && state === "play" && !VRUI.on && !GEO.sleep && !UNDER.on && GEO.worn.has("tglass");
+function glassThermRender() {                                  // 3.69: thermal glasses: the whole view as the scope's red line art (one wide, low-res picture: pixelated on purpose), HUD on top
+  const ov = zoomOverlay(), U = ov.material.uniforms, xrOn = renderer.xr.isPresenting; let q, span;
+  if (xrOn) { renderer.xr.updateCamera(camera); q = new THREE.Quaternion().setFromRotationMatrix(renderer.xr.getCamera().matrixWorld); span = 1.4; }
+  else { camera.updateMatrixWorld(); q = camera.quaternion.clone(); span = Math.tan(camera.fov * Math.PI / 360) * Math.max(1, camera.aspect) * 1.03; }
+  thermPrep(q, 1, span, .05);
+  U.uMode.value = 2; U.uK.value = 1; U.uOpen.value = 1; U.uRoll.value = 0; U.uTxtOn.value = 0;
+  const hide = [world, animalGroup, stars, sky, UW.mesh], was = hide.map(o => o && o.visible); hide.forEach(o => { if (o) o.visible = false; });   // (covered anyway: don't draw them twice)
+  ov.renderOrder = 990; ov.visible = true; renderer.render(scene, camera); ov.visible = false; ov.renderOrder = 10000;   // (the HUD, banners and menus, 996 and up, still on top)
+  hide.forEach((o, i) => { if (o) o.visible = was[i]; });
 }
 function pcxThermRender() {                                    // a PC: the thermal scope (or binoculars) fills the screen, drawn like the headset's lens
   const ov = zoomOverlay(), U = ov.material.uniforms, q = camera.quaternion.clone(), k = .5 / (.72 * Math.tan(camera.fov * Math.PI / 360));
@@ -20762,7 +20773,7 @@ function loop(now) {
     if (DEV.ok) perfApply();
     statuesBefore(); skyPaintTick(); torchStale();
     const pr0 = pf0 ? perfT() : 0;
-    if (vr.on && state === "play" && (vr.scoped || vr.binos) && renderer.xr.isPresenting) vrZoomRender(); else if (PCX.on && state === "play" && !VRUI.on && thermalOk()) pcxThermRender(); else renderer.render(scene, camera);
+    if (vr.on && state === "play" && (vr.scoped || vr.binos) && renderer.xr.isPresenting) vrZoomRender(); else if (PCX.on && state === "play" && !VRUI.on && thermalOk()) pcxThermRender(); else if (glassThermOn()) glassThermRender(); else renderer.render(scene, camera);
     statuesAfter(); skyPaintAfter();
     if (pf0) { perfAdd("draw", perfT() - pr0); SPD.calls = renderer.info.render.calls; SPD.tris = renderer.info.render.triangles; }
     if (PHOTO.want) { try { photoShoot(); } catch (e) { PHOTO.want = false; console.warn("photo", e); } }
