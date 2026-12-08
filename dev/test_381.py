@@ -34,12 +34,13 @@ async def main():
           D.GEO.items.add('diveship'); o.wrk = [D.wrkOn(), D.wrkAboard()];
           D.BT.ride = { V: { kind: 'dive' } }; o.wrkRide = D.wrkAboard(); D.BT.ride = { V: { kind: 'boat' } }; o.wrkBoat = D.wrkAboard(); D.BT.ride = null;
           D.DIVE.on = true; o.wrkDive = D.wrkAboard(); D.DIVE.on = false;
+          const Pa = D.VRUI.panels.pause, cs = Pa.widgets.find(w => w.label === 'Change settings'); o.pauseSet = [!!cs, cs && cs.hide()];
           return o; }""")
         print(json.dumps(o))
         ok = (o["on"] and o["stage"] == "preview" and o["globe"] and not o["fadeGo"] and o["btns"] == ["New planet", "Play"]
               and o["pick"][0] and o["pick"][3] and o["pick"][2] < 3.1 and o["pick"][4] > 10 and o["pin"] < .01
               and o["after"][0] < 300 and o["after"][1] and o["after"][2] < 800 and o["after"][3] is None and o["sea"] is True
-              and o["wrk"] == [True, False] and o["wrkRide"] and not o["wrkBoat"] and o["wrkDive"])
+              and o["wrk"] == [True, False] and o["wrkRide"] and not o["wrkBoat"] and o["wrkDive"] and o["pauseSet"] == [True, True])
         errs = [e for e in errs if "WebGL" not in e and "GPU" not in e]
         print("errors:", errs[:5] if errs else "none"); print("PASS" if ok and not errs else "FAIL"); await b.close(); sys.exit(0 if ok and not errs else 1)
 asyncio.run(main())
