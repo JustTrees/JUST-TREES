@@ -11,7 +11,7 @@ GEN = """() => { window.FREEZE = true; D.renderer.setAnimationLoop(null); try { 
   D.generate(); D.state = 'play'; for (let i = 0; i < 72; i++) { D.endlessTick(1 / 72); D.geoTick(1 / 72); }
   const T = D.THREE, P = D.P; window.hand = (pos) => ({ pos: pos.clone(), rayPos: pos.clone(), rayQ: new T.Quaternion(), q: new T.Quaternion(), grip: 0, trig: 0, sx: 0, sy: 0, a: 0, b: 0, stickBtn: 0 });
   // stand on a shore looking out over deep water
-  let best = null; for (let k = 0; k < 4000 && !best; k++) { const a = Math.random() * 6.283, r = 50 + Math.random() * 800, x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r;
+  let best = null; for (let k = 0; k < 12000 && !best; k++) { const a = Math.random() * 6.283, r = 50 + Math.random() * 2500,   /* (3.72: the start can be inland in the hills now) */ x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r;
     if (D.H(x, z) < D.water + .6 || D.H(x, z) > D.water + 3) continue; for (let q = 0; q < 16; q++) { const b = q / 16 * 6.283; let ok = true; for (let d = 6; d <= 45; d += 3) if (D.H(x + Math.sin(b) * d, z + Math.cos(b) * d) > D.water - 1) ok = false; if (ok) { best = [x, z, b]; break; } } }
   if (!best) return false; P.x = best[0]; P.z = best[1]; P.y = D.groundAt(P.x, P.z); window.face = best[2];
   D.geoGearApply(18, true); D.geoHeld('rod');

@@ -60,7 +60,7 @@ async def main():
           D.btClear(); o.cleared = !D.BT.me && !D.BT.ride;
           return o; }""")
         print(json.dumps(r))
-        ok = r["prizes"] == ["jetski", "dirtbike", "bblock", "snowmobile", "buggy", "fglass", "boat", "refill", "pistol6", "hunt6", "refill", "refill"] \
+        ok = r["prizes"] == ["jetski", "dirtbike", "bblock", "snowmobile", "buggy", "fglass", "boat", "tmglass", "pistol6", "hunt6", "refill", "refill"] \
              and r["gear"] == [True, False, True, True, True] and r["tier6"][0] == 7 and r["caches"] >= 150 and r["more"] >= 170 and r["boatItem"][0] and r["boatItem"][1] and r["boatItem"][3] == 24 \
              and r.get("spot") and r["out"] and r["placed"] and r["driving"] and r["engine"] and r["drove"][0] > 40 and r["drove"][1] > 12 and r["drove"][2] < 2.5 and r["wake"] and r["wakeH"] > .1 \
              and r["ski"] and r["waits"] == [True, True, True, True, True] and r["towAim"] and r["fromBoat"][1] and r["fromBoat"][2] and r["backIn"] == [True, True] and r["towed"][0] > 9 and 18 < r["towed"][1] <= 20.1 and r["towed"][2] and r["carve"][0] > 2 and r["carve"][1] < -2 and r["jump"][0] and r["jump"][1] and r["letGo"] == [True, True, True] and r["cleared"]

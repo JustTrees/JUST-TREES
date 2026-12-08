@@ -24,6 +24,7 @@ async def main():
         r = await pg.evaluate("""() => { const o = {}, T = D.THREE, P = D.P, J0 = D.JET.list; let J = null;
           // a sea shore: on the sand it won't come out; wade in and it's there in the water in front of you
           for (const j of D.jetPlaceOld()) { D.geoTeleport(j.p); tick(60); const out = [0, 0]; D.glFromSphere(j.p, out); const b = D.jetFindBeach(out[0], out[1]); if (!b) continue;
+            { let open = true; for (let d = 40; d <= 260 && open; d += 10) if (D.H(b.x - Math.sin(b.yaw) * d, b.z - Math.cos(b.yaw) * d) > D.water - 1.5 && D.H(b.x + Math.sin(b.yaw) * d, b.z + Math.cos(b.yaw) * d) > D.water - 1.5) open = false; if (!open) continue; }   // (3.72: a beach with open sea in front: the planet has island arcs and narrow seas now)
             { let dry = null; for (let r = 2; r < 40 && !dry; r += 1) for (let q = 0; q < 16 && !dry; q++) { const x = b.x + Math.cos(q * .39) * r, z = b.z + Math.sin(q * .39) * r; if (D.H(x, z) > D.water + .4) dry = [x, z]; } if (dry) { P.x = dry[0]; P.z = dry[1]; P.y = D.groundAt(P.x, P.z); o.dry = D.jetTakeOut(); } else o.dry = 'none'; P.x = b.x; P.z = b.z; }
             for (let k = 0; k < 40 && D.H(P.x, P.z) > D.water - .4; k++) { P.x += Math.sin(b.yaw) * .5; P.z += Math.cos(b.yaw) * .5; } P.yaw = b.yaw;
             if (D.jetTakeOut()) { J = D.JET.list.find(q => q.mine); tick(2); break; } }
