@@ -59,6 +59,15 @@ async def main():
           D.GEO.worn.add('cyglass'); fr(3); const r = [D.glassThermOn(), D.CYB.hud.visible, D.CYB.labs.some(m => m.visible && /^ELK\|/.test(m.userData.key || '')), D.CYB.log[0]];
           D.glassThermRender(); r.push(D.zoomOverlay().material.uniforms.uGl.value); D.GEO.worn.delete('cyglass'); fr(2); r.push(D.CYB.hud.visible, D.CYB.labs.some(m => m.visible));
           D.beasts.splice(D.beasts.indexOf(A), 1); D.scene.remove(g); return r; }""")
+        # (3.75) UFOs: a light far off; look at it and it freezes and dims; wave (G) and it wobbles; shoot near it and it's gone; a close encounter passes over and leaves; never in a thermal picture
+        o["ufo"] = await pg.evaluate("""() => { const T = D.THREE, r = []; D.ufoStart('light', true); fr(3); const S = D.UFO.s, d0 = Math.hypot(S.x - D.P.x, S.z - D.P.z);
+          r.push(!!D.UFO.g.visible, d0 > 300 && d0 < 1100);
+          const aim = () => { const c = D.camera.position, dx = D.UFO.s.x - c.x, dz = D.UFO.s.z - c.z; D.PCX.yaw = Math.atan2(-dx, -dz) - D.vr.yaw; D.PCX.pitch = Math.atan2(D.UFO.s.y - c.y, Math.hypot(dx, dz)); };
+          for (let i = 0; i < 40; i++) { aim(); fr(1); } r.push(D.UFO.s.act === 'hold' || D.UFO.s.act === 'near', D.UFO.s.dim < .95);
+          window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyG' })); aim(); fr(2); r.push(D.UFO.s.wob > 0);
+          const c = D.camera.position, dir = new T.Vector3(D.UFO.s.x - c.x, D.UFO.s.y - c.y, D.UFO.s.z - c.z).normalize(); D.ufoShot(c.clone(), dir); fr(5); r.push(!!D.UFO.s && D.UFO.s.act === 'flee'); for (let i = 0; i < 120; i++) fr(1); r.push(!D.UFO.s);
+          D.ufoStart('close', true); let minD = 1e9, hush = 0; for (let i = 0; i < 30 * 26 && D.UFO.s; i++) { fr(1); if (D.UFO.s) { minD = Math.min(minD, Math.hypot(D.UFO.s.x - D.P.x, D.UFO.s.z - D.P.z)); hush = Math.max(hush, D.UFO.hush); } }
+          r.push(minD < 10, hush > .8, !D.UFO.s); D.PCX.pitch = 0; fr(3); return r; }""")
         # the menu: Tab
         o["menu"] = await pg.evaluate("() => { D.PCX.menu = 2; fr(4); const a = [D.VRUI.on, D.VRUI.stage]; window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Tab' })); fr(4); return [...a, D.VRUI.on, D.state]; }")
         # the boat: out in the sea, W drives (hands go on the wheel), A turns
@@ -103,7 +112,7 @@ async def main():
              and o["menu"][0] is True and o["menu"][2] is False and o["menu"][3] == "play" \
              and len(bt) == 10 and bt[9][:3] == [True, True, True] and bt[9][3] > 8 and bt[0] and bt[1] and bt[2] and bt[3] and bt[4] > 25 and abs(bt[5]) > .3 and abs(bt[6] - bt[7]) < .6 and abs(bt[8] - bt[7]) < .6 \
              and o["guns"] == [True, True, True] and o["look"] == [True, True, True, False, True] \
-             and o["type"] == ["tag", "aB"] and o["dive"][:3] == [True, True, True] and o["dive"][3] > 2 and o["globe"] == [False, True] and o["shot"] == [True] and o["glass"] == [True, 2, True, False, False, "tmglass"] and o["cyborg"][:3] == [True, True, True] and o["cyborg"][4:] == [2, False, False] and o["devfull"] == [5, 5, 5, 5, 10, True, True, 0, False] and 0 < o["recoil"][0] < 3 and o["recoil"][1] < .5 and o["exit"] == [False, False, False]
+             and o["type"] == ["tag", "aB"] and o["dive"][:3] == [True, True, True] and o["dive"][3] > 2 and o["globe"] == [False, True] and o["shot"] == [True] and o["ufo"] == [True, True, True, True, True, True, True, True, True, True] and o["glass"] == [True, 2, True, False, False, "tmglass"] and o["cyborg"][:3] == [True, True, True] and o["cyborg"][4:] == [2, False, False] and o["devfull"] == [5, 5, 5, 5, 10, True, True, 0, False] and 0 < o["recoil"][0] < 3 and o["recoil"][1] < .5 and o["exit"] == [False, False, False]
         print("PASS" if ok and not errs else "FAIL"); print("errors: none" if not errs else "errors: " + str(errs[:5])); await b.close()
         if not ok or errs: sys.exit(1)
 asyncio.run(main())

@@ -314,7 +314,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.74";              // Just Trees
+const VERSION = "3.75";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -549,7 +549,7 @@ const tuneFmt = (v, st) => st >= 1 ? String(Math.round(v)) : v.toFixed(st >= .1 
 const GEO_N = 50, GEO_UNLOCK = { dist: 3, arrow: 10, beep: 20 };
 /* (3.48) past 50: the vehicles and glasses spread over 51-59, the boat at 60, then a gold 6th star for each gun (62-70). After that every
    level still counts (no cap): each cache refills you. The planet keeps making caches so there's always more to find. */
-const GEO_TOP = 70, GEO_LATE = { 51: "dirtbike", 52: "bblock", 53: "tglass", 54: "snowmobile", 55: "dglass", 56: "mvglass", 57: "buggy", 58: "hlglass", 59: "fglass", 60: "boat", 61: "tmglass", 72: "diveship" },
+const GEO_TOP = 70, GEO_LATE = { 51: "dirtbike", 52: "bblock", 53: "tglass", 54: "snowmobile", 55: "dglass", 56: "mvglass", 57: "buggy", 58: "hlglass", 59: "fglass", 60: "boat", 61: "tmglass", 63: "cyglass", 72: "diveship" },
   GEO_GOLD = { 62: "pistol", 64: "smg", 66: "bow", 68: "ar", 70: "hunt" };
 function sunPos(lat, month, hour) {
   if (GLOBE && GLOBE.Nf) lat = GLOBE.lat;                       // the globe: the sun where you really are
@@ -3259,7 +3259,7 @@ function soundTick(dt) {
     T.water = wd < 99 ? Math.max(0, 1 - wd / 40) : 0;
   }
   const windAmt = .05 + Math.min(.12, alt / 500) + (weather.blizzard ? .2 : weather.storm ? .12 : weather.precip ? .03 : 0);
-  const lull = .4 + .6 * smooth(-.35, .6, Math.sin(t * .09) * Math.sin(t * .037 + 2));   // the wind breathes: gusts, then quiet spells
+  const lull = (.4 + .6 * smooth(-.35, .6, Math.sin(t * .09) * Math.sin(t * .037 + 2))) * (1 - (UFO.hush || 0));   // the wind breathes: gusts, then quiet spells (and drops away when something's overhead, 3.75)
   SND.wind.gain.setTargetAtTime(windAmt * .15 * (.8 + .4 * Math.sin(t * .23) * Math.sin(t * .51)) * lull, t, .5);
   SND.windF.frequency.setTargetAtTime(weather.blizzard ? 520 + 160 * Math.sin(t * .11) : 300 + 200 * (1 + Math.sin(t * .17)), t, .8);   // a blizzard howls higher
   SND.rustle.gain.setTargetAtTime(T.trees * (soundEnv.season === "winter" ? .003 : .007) * (.6 + .6 * Math.max(0, Math.sin(t * .4) * Math.sin(t * .27 + 1))) * (1 + windAmt * 1.2) * lull, t, .4);
@@ -5170,7 +5170,7 @@ const GI_LIST = [
   ["speargun", "Spear gun", "Yours on your first dive: under water it's in your hand. Two spears stop a shark; spear a fish to catch it", 1],   // (3.55)
   ["diveship", "Dive ship", "Wade into the sea and take it out: drive out to the shipwreck's buoy, point at the dive ladder to scuba dive, and find the treasure", 1],   // (3.54: the level-72 prize)
   ["torch", "Torch", "Light it and carry it in your other hand: a warm glow round you, for nights, caves and the dinosaur island", 1],   // (3.46: everyone has one)
-  ["cyglass", "Cyborg glasses", "A machine's eye: the world in red lines, animals and people outlined and named with how far and how much food, threats in amber, the water's edge in blue, and a readout always in view", 1],   // (3.73: Dev only for now)
+  ["cyglass", "Cyborg glasses", "A machine's eye: the world in red lines, animals and people outlined and named with how far and how much food, threats in amber, the water's edge in blue, and a readout always in view", 1],   // (3.73; level 63 since 3.75)
   ["tmglass", "Termite glasses", "The whole world in jittery red lines, like the thermal scope but without the zoom; anything warm glows", 1],   // (3.70: level 61)
   
 ];
@@ -13121,6 +13121,7 @@ function vrFire() {
   }
   const spd = W ? W.spd : 715, v = dir.multiplyScalar(spd); v.y += BULLET_G * BULLET_ZERO / (2 * spd);   // sights line up with the bullet at 100 m
   const online = (gameMode === "pvp" || geoNet() || compMode()) && MP.on && !!W;
+  ufoShot(from, v.clone().normalize());                        // (3.75: shooting at a UFO)
   makeBullet(from, v, { reach: vr.scoped ? 3200 : W ? W.reach : 900, age: late, dmg: W ? Math.round(W.dmg * TIER.dmg[Math.max(1, tierOf(vr.gunKind))]) : 0, gun: W ? vr.gunKind : null, online });
   legendShot(from, v.clone().normalize(), vr.scoped ? 3200 : W ? W.reach : 900, v.length());
   if (MP.on && W) mpSend({ t: "f", o: [from.x, from.y, from.z], v: [v.x, v.y, v.z], k: vr.gunKind });
@@ -13571,13 +13572,14 @@ function thermRender(rt, cam, water) {                               // one ther
   const T = THERM; if (!T.mag) { T.mag = new THREE.MeshBasicMaterial({ color: 0xff00ff, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }); T.ovScene = new THREE.Scene(); }
   const hot = thermHot(), xr = renderer.xr, xe = xr.enabled, rt0 = renderer.getRenderTarget(), ac = renderer.autoClear, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
   xr.enabled = false; renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 1); renderer.autoClear = true;
+  const ufoV = UFO.g && UFO.g.visible; if (ufoV) UFO.g.visible = false;   // (3.75: a UFO gives off nothing: not even an outline)
   FADE_SOLID.value = 1; cam.layers.set(0); renderer.render(scene, cam);
   if (!T.magT) { T.magT = new THREE.MeshBasicMaterial({ color: new THREE.Color(.88, 0, 1), fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });   // (3.73: a threat: a shade off magenta)
     T.blue = new THREE.MeshBasicMaterial({ color: 0x0000ff, fog: false, toneMapped: false, depthFunc: THREE.LessEqualDepth }); }   // (no offset: exactly where the sea was drawn, so it never creeps over your gun)
   const wm = water && ENDLESS && ENDLESS.water, wMat = wm && wm.material; if (wm) { wm.layers.enable(T.lay); wm.material = T.blue; }   // (the cyborg glasses: the sea, to find its edge)
   const mats = hot.map(m => m.material); hot.forEach(m => { m.material = m.userData.thr ? T.magT : T.mag; }); cam.layers.set(T.lay); renderer.autoClear = false; renderer.render(scene, cam);
   hot.forEach((m, i) => { m.material = mats[i]; }); cam.layers.set(0); FADE_SOLID.value = 0; if (wm) { wm.material = wMat; wm.layers.disable(T.lay); }
-  renderer.autoClear = ac; renderer.setClearColor(cc, ca); renderer.setRenderTarget(rt0); xr.enabled = xe;
+  renderer.autoClear = ac; renderer.setClearColor(cc, ca); renderer.setRenderTarget(rt0); xr.enabled = xe; if (ufoV) UFO.g.visible = true;
 }
 function thermPrep(q, k, span = .51, near = .5, gl = 0, eye) {   // (eye: { U, pos, key, N }: one eye's own picture, 3.74)                         // (span: how far out the picture reaches: the scope's lens .5, the binoculars' two lenses .66): one picture along the aim (the lens is one view for both eyes anyway)
   const T = THERM, N = gl ? 1536 : 1024;   // (3.71: the termite glasses a sharper picture of their own)
@@ -14800,7 +14802,9 @@ function devPanels() {
   uiBtn(Dv, 90, 520, 590, 140, "", () => { DEV.full = !DEV.full; try { localStorage.setItem("jt-dev-full", DEV.full ? "1" : "0"); } catch (_) {} uiDraw(Dv); },
     { labelFn: () => "Full level: " + (DEV.full ? "ON" : "off"), sub: "Every mode at the top: red guns, thermal, all gear", fs: 40, active: () => !!DEV.full, paintCol: "#3a4a6a" });
   if (0) uiBtn(Dv, 90, 640, 1220, 120, "Geocaching (testing)", () => { setMode("hunt"); set.huntMap = "globe"; renderSetup(); vruiOpen("setup"); }, { sub: "The little planet: caches, gear, food and water. Not public yet.", fs: 46, paintCol: "#6a5a2a" });
-  uiBtn(Dv, 90, 680, 1220, 84, "Photos", () => { PHOTO.sel = -1; vruiOpen("photos"); photoRefresh(); }, { fs: 38, labelFn: () => "Photos" + (PHOTO.list.length ? " (" + PHOTO.list.length + ")" : "") });
+  uiBtn(Dv, 710, 680, 295, 84, "UFO", () => { if (ufoMode()) { ufoStart("light", true); vruiResume(); } }, { fs: 30, paintCol: "#2a3a4a" });   // (3.75: call one up)
+  uiBtn(Dv, 1015, 680, 295, 84, "Close encounter", () => { if (ufoMode()) { ufoStart("close", true); vruiResume(); } }, { fs: 26, paintCol: "#2a3a4a" });
+  uiBtn(Dv, 90, 680, 600, 84, "Photos", () => { PHOTO.sel = -1; vruiOpen("photos"); photoRefresh(); }, { fs: 38, labelFn: () => "Photos" + (PHOTO.list.length ? " (" + PHOTO.list.length + ")" : "") });
   uiBtn(Dv, 90, 780, 380, 90, "Main menu", () => vruiOpen("mode"), { fs: 34 });
   uiBtn(Dv, 490, 780, 420, 90, "", () => { DEV.cyb3d = !DEV.cyb3d; try { localStorage.setItem("jt-dev-cyb3d", DEV.cyb3d ? "1" : "0"); } catch (_) {} uiDraw(Dv); },
     { labelFn: () => "Cyborg glasses: " + (DEV.cyb3d ? "3D" : "flat"), fs: 32, active: () => !!DEV.cyb3d, paintCol: "#3a4a6a" });   // (3.74: try both in the headset)
@@ -15744,6 +15748,7 @@ for (const [ev, f] of [["keydown", e => {                          // (capture: 
   if (e.code === "Tab") { e.preventDefault(); if (!e.repeat) { if (VRUI.on && state === "pause") { vruiResume(); pcxLock(); } else PCX.menu = 2; } return; }   // (Tab again: back to the game)
   if (e.code === "KeyE" && !e.repeat && pcxRide()) PCX.hands = !PCX.hands;
   if (e.code === "KeyR" && !e.repeat) PCX.rl = 1;
+  if (e.code === "KeyG" && !e.repeat) UFO.pcWave = 1;                                     // (3.75) G: wave
   if (VRUI.on && VRUI.stage === "tag" && pcxType(e)) return;                              // the on-screen keyboard: just type
   const dg = /^Digit([1-9])$/.exec(e.code); if (dg && !e.repeat && state === "play" && !VRUI.on && ARMED()) { const ks = pcxGunKeys(); if (ks[dg[1] - 1]) pickGun(ks[dg[1] - 1]); }   // 1-9: straight to that weapon
   if (e.code === "Space") { e.preventDefault(); if (!e.repeat) input.jump = true; }
@@ -17627,6 +17632,125 @@ function pvpDrowned(burned) {                                     // PvP: drowni
 // ---- the little bar low in your view: round clock, shield, health, kills
 const VHUD = { m: null, key: "", p: new THREE.Vector3(), q: new THREE.Quaternion(), init: false };
 const clockText = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+/* ---- (3.75) UFOs. Nothing says they're there. Most nights nothing; about 1 night in 10 a light that shouldn't be there: a dot a bit too
+   bright, low in the sky, drifting against the wind, stopping dead, moving at angles nothing else can, sometimes three in a loose triangle;
+   very rarely by day a dull metal glint. It knows when you look at it (straight at it, or through binoculars or a scope): it freezes and
+   dims, sometimes comes a little closer; look away and it moves. Shoot at it and it's gone in a zigzag (and keeps its distance from you
+   after). Wave (headset: a raised hand side to side; PC: G) and it dips and wobbles; flash your torch or the rifle's light a few times and
+   it blinks the same number back. Sometimes it copies you: it stops when you stop. About 1 night in 500: a close encounter: the wind and
+   the animals go quiet, a low hum, the controllers tremble, a big dark disc with dim lights passes low and slow, stops right over you,
+   the animals bolt, then it's gone at an impossible speed, straight up or zigzagging away. No heat: invisible to every thermal view.
+   The host (or you alone) runs it; everyone online sees the same one. Treeocashing and Hiking. ---- */
+const UFO = { s: null, g: null, night: -1, shy: 0, hush: 0, hum: null, look: 0, away: 0, flips: [], lightWas: false, wave: [], waveT: 0, sendT: 0, pcWave: 0 };
+const ufoMode = () => state === "play" && (GEO.on || gameMode === "hike") && !UNDER.on && VR_ON;
+function ufoNight() { return hourNow < 5.2 || hourNow > 19.6; }
+function ufoMake() {
+  if (UFO.g) return UFO.g;
+  const g = new THREE.Group(), tex = ORB_TEX(), dot = c => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: c, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false, toneMapped: false })); m.renderOrder = 5; return m; };
+  const lights = [dot(0xfff2dc), dot(0xffe8d0), dot(0xfff6ea)]; lights.forEach(m => g.add(m));
+  const disc = new THREE.Group(), metal = new THREE.MeshStandardMaterial({ color: 0x23262b, metalness: .85, roughness: .35 });   // (the close one: a big dark disc)
+  const hull = new THREE.Mesh(new THREE.SphereGeometry(9, 40, 12), metal); hull.scale.set(1, .16, 1); disc.add(hull);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(3.2, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), metal); dome.position.y = .9; disc.add(dome);
+  const ring = []; for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, m = dot(0xff9a6a); m.position.set(Math.cos(a) * 7.6, -.9, Math.sin(a) * 7.6); m.scale.setScalar(2.2); disc.add(m); ring.push(m); }
+  const glint = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8), new THREE.MeshStandardMaterial({ color: 0x9aa2aa, metalness: 1, roughness: .2 })); glint.scale.set(4, 1.1, 4);
+  g.add(disc, glint); g.visible = false; scene.add(g);   // (none of it is on the thermal layer: no heat)
+  UFO.g = g; g.userData = { lights, disc, ring, glint }; return g;
+}
+function ufoStart(kind, force) {                                       // a sighting: where, what, how it behaves
+  const far = UFO.shy > 0 ? 1.6 : 1, a = Math.random() * 6.283, r = (kind === "close" ? 900 : 420 + Math.random() * 520) * far;
+  const x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r, alt = kind === "close" ? 140 : kind === "glint" ? 220 + Math.random() * 160 : 120 + Math.random() * 200;
+  UFO.s = { kind, x, y: Math.max(water, groundAt(x, z)) + alt, z, vx: 0, vz: 0, t: 0, life: kind === "close" ? 40 : kind === "glint" ? 3 + Math.random() * 3 : 60 + Math.random() * 120,
+    act: "drift", actT: 4, dim: 1, blinkN: 0, blinkT: 0, wob: 0, flee: 0, mirror: Math.random() < .22, trio: kind === "light" && Math.random() < .25, near: 0, force: !!force, hx: 0, hz: 0 };
+  const ang = Math.random() * 6.283; UFO.s.vx = Math.cos(ang) * (1.5 + Math.random() * 2.5); UFO.s.vz = Math.sin(ang) * (1.5 + Math.random() * 2.5);
+}
+function ufoShot(from, dir) {                                          // a shot that went near it: gone, in a zigzag
+  const S = UFO.s; if (!S || S.flee || S.kind === "close") return;
+  const to = _v1.set(S.x - from.x, S.y - from.y, S.z - from.z), d = to.length(); if (d < 1) return;
+  if (to.dot(dir) / d > Math.cos(.045)) { S.flee = 1; S.t = 0; S.act = "flee"; S.life = 3.2; UFO.shy = 3; }   // (within ~2.5 degrees)
+}
+function ufoLightOn() { return GEO.worn.has("torch") || GEO.worn.has("headlamp") || !!(TOOL.on.ar && vr.gunOut && vr.weapon === "ar"); }
+function ufoTick(I, dt) {
+  const g = UFO.g, on = ufoMode();
+  if (!on) { if (g) g.visible = false; UFO.s = null; UFO.hush = 0; ufoHum(0); return; }
+  const guest = !!MP.code && !MP.host;
+  if (!guest) {
+    const night = ufoNight(), nk = Math.floor(((GLOBE ? GLOBE.utc : hourNow) + (GLOBE ? 0 : 0)) / 24 * 1) + (GEO.found ? GEO.found.size * 0 : 0);
+    if (night && UFO.night !== "n") { UFO.night = "n"; const r = Math.random(); UFO.plan = r < 1 / 500 ? { kind: "close", at: 20 + Math.random() * 200 } : r < .1 ? { kind: "light", at: 10 + Math.random() * 300 } : null; }
+    if (!night && UFO.night !== "d") { UFO.night = "d"; UFO.plan = Math.random() < 1 / 60 ? { kind: "glint", at: 30 + Math.random() * 500 } : null; }
+    if (UFO.plan && !UFO.s && (UFO.plan.at -= dt) <= 0) { ufoStart(UFO.plan.kind); UFO.plan = null; }
+    UFO.shy = Math.max(0, UFO.shy - dt / 600);
+  }
+  const S = UFO.s; if (!S) { if (g) g.visible = false; UFO.hush += (0 - UFO.hush) * Math.min(1, dt); ufoHum(0); return; }
+  const G = ufoMake(), U = G.userData; G.visible = true; S.t += dt; const lpx = UFO.lpx, lpz = UFO.lpz;
+  const hd = I ? I.head : camera.position, fw = _v2.set(0, 0, -1).applyQuaternion(I ? I.headQ : camera.quaternion);
+  const dx = S.x - hd.x, dy = S.y - hd.y, dz = S.z - hd.z, dist = Math.hypot(dx, dy, dz), cosA = (dx * fw.x + dy * fw.y + dz * fw.z) / dist;
+  const watched = cosA > Math.cos(vr.scoped || vr.binos ? .06 : .09);   // (looking right at it; through glass you see it from further off-centre too)
+  if (!guest) {
+    if (S.kind === "close") ufoClose(S, I, dt, hd);
+    else if (S.flee) { S.flee += dt; if ((S.zigT = (S.zigT || 0) - dt) <= 0) { S.zigT = .18 + Math.random() * .15; const a = Math.random() * 6.283; S.vx = Math.cos(a) * 160; S.vz = Math.sin(a) * 160; S.vy = 40 + Math.random() * 80; }
+      S.x += S.vx * dt; S.z += S.vz * dt; S.y += (S.vy || 0) * dt; S.dim = Math.max(0, 1 - S.flee / 3); if (S.flee > 3) UFO.s = null; }
+    else {
+      UFO.look = watched ? UFO.look + dt : 0; UFO.away = watched ? 0 : UFO.away + dt;
+      if (UFO.look > .6 && S.act !== "hold" && S.act !== "near") { S.act = Math.random() < .35 ? "near" : "hold"; S.actT = 4 + Math.random() * 6; S.dim = .65; }   // seen: it freezes and dims (sometimes curious)
+      if (S.act === "hold") { S.dim += (.65 - S.dim) * dt; if (!watched && UFO.away > 2.5) { S.act = "drift"; if (Math.random() < .6) { const a = Math.random() * 6.283, j = 60 + Math.random() * 90; S.x += Math.cos(a) * j; S.z += Math.sin(a) * j; } } }   // look away: it's moved
+      else if (S.act === "near") { const k = Math.min(1, dt * .08); if (dist > 260) { S.x -= dx * k * .25; S.z -= dz * k * .25; } S.dim += (.8 - S.dim) * dt; if (!watched && UFO.away > 3) S.act = "drift"; }
+      else {
+        S.dim += (1 - S.dim) * dt * .5; if ((S.actT -= dt) <= 0) { S.actT = 3 + Math.random() * 8; const r = Math.random();   // drifting, stopping dead, a sudden turn
+          if (r < .3) { S.vx = 0; S.vz = 0; } else if (r < .7) { const a = Math.random() * 6.283, sp = 2 + Math.random() * 5; S.vx = Math.cos(a) * sp; S.vz = Math.sin(a) * sp; } else { const a = Math.random() * 6.283; S.x += Math.cos(a) * 25; S.z += Math.sin(a) * 25; } }
+        if (!watched && UFO.away > 8 && dist > 300) { S.x -= dx * dt * .01; S.z -= dz * dt * .01; }   // ignored: it gets bolder
+        if (S.mirror) { const mx = P.x - (UFO.lpx ?? P.x), mz = P.z - (UFO.lpz ?? P.z); if (Math.hypot(mx, mz) > .5 * dt && Math.hypot(mx, mz) < 30 * dt) { S.x += mx; S.z += mz; } }   // (it moves when you move, stops when you stop)
+        else { S.x += S.vx * dt; S.z += S.vz * dt; }
+      }
+      // a wave: it dips and wobbles; light flashes: it blinks the same number back
+      let waved = UFO.pcWave > 0; UFO.pcWave = 0;
+      if (I && !PCX.on) for (const h of [I.hands.left, I.hands.right]) if (h && h.pos.y > hd.y - .05) { const R = _v3c.set(1, 0, 0).applyQuaternion(I.headQ), sx = Math.sign(h.pos.clone().sub(hd).dot(R) - (h.lastX || 0)) || 0;
+          h.lastX = h.pos.clone().sub(hd).dot(R); if (sx && sx !== h.lastS) { UFO.wave.push(performance.now()); h.lastS = sx; } }
+      UFO.wave = UFO.wave.filter(t => performance.now() - t < 1600); if (UFO.wave.length >= 6) { waved = true; UFO.wave = []; }
+      if (waved && cosA > .9 && !S.wob) { S.wob = 2.4; if (S.act !== "near") S.act = "hold"; }
+      const lo = ufoLightOn(); if (lo !== UFO.lightWas) { UFO.lightWas = lo; if (cosA > .85) UFO.flips.push(performance.now()); }
+      const nowT = performance.now(); if (UFO.flips.length && nowT - UFO.flips[UFO.flips.length - 1] > 1800) { const n = Math.floor(UFO.flips.length / 2); if (n >= 2) { S.blinkN = Math.min(9, Math.random() < .25 ? n + 1 : n); S.blinkT = -1; } UFO.flips = []; }
+      if ((S.life -= dt) <= 0 && !watched && !S.force) UFO.s = null;
+    }
+    if (UFO.s && MP.code && MP.host && (UFO.sendT -= dt) <= 0) { UFO.sendT = .2; const Q = UFO.s; mpSend({ t: "ufo", k: Q.kind, p: [+Q.x.toFixed(1), +Q.y.toFixed(1), +Q.z.toFixed(1)], d: +Q.dim.toFixed(2), w: +(Q.wob || 0).toFixed(2), b: Q.blinkN, tr: Q.trio ? 1 : 0, f: Q.flee ? 1 : 0, c: Q.ca || 0 }); }
+    else if (!UFO.s && MP.code && MP.host && UFO.sentOn) mpSend({ t: "ufo", off: 1 });
+    UFO.lpx = P.x; UFO.lpz = P.z;
+    UFO.sentOn = !!UFO.s;
+  }
+  const Z = UFO.s; if (!Z) { G.visible = false; return; }
+  // how it looks
+  if (Z.wob) Z.wob = Math.max(0, Z.wob - dt);
+  let blink = 1; if (Z.blinkN) { Z.blinkT += dt; const ph = Z.blinkT - .8; if (ph > 0) { const i = Math.floor(ph / .55); blink = i < Z.blinkN ? (ph % .55 < .28 ? .1 : 1) : 1; if (i >= Z.blinkN + 1) { Z.blinkN = 0; } } }
+  const wy = Z.wob ? Math.sin(Z.wob * 9) * 3 * Z.wob : 0;
+  G.position.set(Z.x, Z.y + wy, Z.z); G.rotation.z = Z.wob ? Math.sin(Z.wob * 7) * .4 * Z.wob : 0;
+  const close = Z.kind === "close", glint = Z.kind === "glint", night = ufoNight();
+  U.disc.visible = close; U.glint.visible = glint; U.lights.forEach((m, i) => { m.visible = !close && !glint && (i === 0 || Z.trio); });
+  const sc = Math.max(8, dist * .012) * (Z.dim * blink) * (night ? 1 : .5);   // (a few pixels: a bit brighter than a star)
+  U.lights[0].position.set(0, 0, 0); U.lights[1].position.set(dist * .02, dist * .008, 0); U.lights[2].position.set(-dist * .014, dist * .012, dist * .01);
+  U.lights.forEach(m => { m.scale.setScalar(sc); m.material.opacity = Math.min(1, Z.dim * blink); m.material.color.setHSL(.09 + .03 * Math.sin(S.t * .7), .35, .8); });
+  if (glint) { U.glint.material.opacity = 1; G.rotation.y += dt * .5; }
+  if (close) U.ring.forEach((m, i) => { m.material.opacity = .55 + .45 * Math.sin(S.t * 3 + i * .63); });
+}
+function ufoClose(S, I, dt, hd) {                                          // the close encounter
+  S.ca = S.ca || 1; const ph = S.t, over = _v1.set(P.x, Math.max(water, groundAt(P.x, P.z)) + 55, P.z);
+  if (ph < 14) { const k = Math.min(1, dt * .35); S.x += (over.x - S.x) * k; S.z += (over.z - S.z) * k; S.y += (over.y - S.y) * k; UFO.hush += (1 - UFO.hush) * Math.min(1, dt * .5); ufoHum(Math.min(1, ph / 6)); }
+  else if (ph < 19) { S.x += (over.x - S.x) * Math.min(1, dt * 2); S.z += (over.z - S.z) * Math.min(1, dt * 2); S.y += (over.y - S.y) * Math.min(1, dt * 2); ufoHum(1);   // right over you
+    if (!S.bolted) { S.bolted = true; for (const A of beasts) if (!A.dead && !A.gone && A.x !== undefined && Math.hypot(A.x - P.x, A.z - P.z) < 160) { if (FLY[A.kind]) { A.altUp = 25; A.scared = 10; } else fleeFrom(A, P.x, P.z, A.run * 1.3, 12, 140); } }
+    if (I && Math.random() < dt * 4) { buzz("L", .25, 60); buzz("R", .25, 60); } }
+  else { if (!S.exit) { S.exit = Math.random() < .5 ? "up" : "zig"; S.vx = 0; S.vz = 0; }   // gone at an impossible speed
+    if (S.exit === "up") S.y += 420 * dt; else { if ((S.zigT = (S.zigT || 0) - dt) <= 0) { S.zigT = .14 + Math.random() * .12; const a = Math.random() * 6.283; S.vx = Math.cos(a) * 260; S.vz = Math.sin(a) * 260; } S.x += S.vx * dt; S.z += S.vz * dt; S.y += 90 * dt; }
+    ufoHum(Math.max(0, 1 - (ph - 19) * 2)); UFO.hush += (0 - UFO.hush) * Math.min(1, dt * .4); if (ph > 24) { UFO.s = null; ufoHum(0); } }
+}
+function ufoHum(k) {                                                    // a low hum you feel more than hear
+  if (!SND.ctx || !SND.on) return;
+  if (!UFO.hum && k > 0) { const c = SND.ctx, o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(); o.frequency.value = 46; o2.frequency.value = 46.7; o.type = o2.type = "sine"; g.gain.value = 0; o.connect(g); o2.connect(g); g.connect(SND.master); o.start(); o2.start(); UFO.hum = { o, o2, g }; }
+  if (UFO.hum) UFO.hum.g.gain.setTargetAtTime(k * .22, SND.ctx.currentTime, .4);
+}
+function ufoNet(o) {                                                    // a guest: the host's UFO
+  if (o.off) { UFO.s = null; return; }
+  const S = UFO.s && UFO.s.kind === o.k ? UFO.s : (UFO.s = { kind: o.k, t: 0, dim: 1, blinkN: 0, blinkT: 0, wob: 0 });
+  S.x = o.p[0]; S.y = o.p[1]; S.z = o.p[2]; S.dim = o.d; if (o.w && !S.wob) S.wob = o.w; if (o.b && !S.blinkN) { S.blinkN = o.b; S.blinkT = -1; } S.trio = !!o.tr; S.flee = o.f; S.ca = o.c;
+  if (o.k === "close") { UFO.hush = .9; ufoHum(.8); }
+}
 /* ---- (3.73) the cyborg glasses' readout: a screen fixed in your view (a typed-out log top left, where you are top right, your bars bottom
    left, your gun bottom right, corner marks), and a label hanging off each animal or person you can see: what it is, how far, how much food,
    threats in amber. Old-radar green. ---- */
@@ -17699,7 +17823,7 @@ function cybTick(I, dt) {
   CYB.hud.material.map.needsUpdate = true;
 }
 function pvpHud(I, dt) {
-  cybTick(I, dt);
+  cybTick(I, dt); ufoTick(I, dt);
   const show = (gameMode === "pvp" || gameMode === "hunt" || !!MP.code) && vr.on && state === "play" && !VRUI.on && !cybOn();   // always there (not hiking alone; the cyborg glasses bring their own)
   if (!VHUD.m) {
     const cv = document.createElement("canvas"); cv.width = 512; cv.height = 190;
@@ -18816,6 +18940,7 @@ function mpRecv(o, L) {
   if (o.t === "reveal") { if (!MP.host) { if (VRUI.stage === "preview" && !MP.genBusy) mpRevealStart(o.list); else MP.pendingReveal = o.list; } return; }
   if (o.t === "start") { if (!MP.host) mpGuestStart(o); return; }
   if (o.t === "take") { dropTake(o.id, true); return; }
+  if (o.t === "ufo") { ufoNet(o); return; }                   // (3.75) the host's UFO
   if (o.t === "hr") { if (!MP.host && GLOBE && typeof o.u === "number") { const d = ((o.u - GLOBE.utc + 36) % 24) - 12; GLOBE.utc = Math.abs(d) > .1 ? o.u : (GLOBE.utc + d * .5 + 24) % 24; } else if (!MP.host && ENDLESS) enClockSet(o.h); return; }
   if (o.t === "s" && ENDLESS && !GLOBE && o.h) { const dx = Math.round((o.h[0] - P.x) / EN_P) * EN_P, dz = Math.round((o.h[2] - P.z) / EN_P) * EN_P;   // the 25 km loop
     if (dx || dz) for (const a of [o.h, o.l, o.r, o.g && o.g.p]) if (a) { a[0] -= dx; a[2] -= dz; } }
@@ -20146,7 +20271,7 @@ function mpStepTick(L, R, S, dt) {                          // their footsteps, 
 }
 function mpRemoteShot(o) {                                  // their bullet and their gunshot
   const from = new THREE.Vector3(...o.o);
-  makeBullet(from, new THREE.Vector3(...o.v), { reach: 3200, remote: true, by: o.by });
+  makeBullet(from, new THREE.Vector3(...o.v), { reach: 3200, remote: true, by: o.by }); if (MP.host) ufoShot(from, new THREE.Vector3(...o.v).normalize());   // (the host's UFO sees their shots too)
   if (!mpShotSound(o.k, from, !!o.b)) { const dd = camera.position.distanceTo(from); if (dd < 700) gunshot(o.k, 0, dd); }   // (from where they are)
 }
 function mpHitOne(R, from, dir, maxT) {                     // did my shot hit this player? (head counts double)
