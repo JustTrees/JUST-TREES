@@ -315,7 +315,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.98";              // Just Trees
+const VERSION = "3.99";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -13611,6 +13611,8 @@ const THERM_FN = `
         if (uGl > 11.5) {                                     /* 12 (3.95): acid (was glowforest): everything glows, nothing dark */
           float d0 = lin(uv), sky = step(uFar * 0.98, d0), far = smoothstep(200.0, 1200.0, d0); vec3 c = texture2D(uCol, uv).rgb; float l = lum(c);
           if (hotAt(uv) > 0.5) return vec3(0.18, 0.06, 0.3);
+          if (c.b > 0.9 && c.r < 0.08 && c.g < 0.08 && sky < 0.5) { vec3 wq = wpAt(s, d0); float wv = 0.5 + 0.5 * sin(wq.x * 0.05 + sin(wq.z * 0.04 + uTime * 0.3) * 2.5 + uTime * 0.6) * sin(wq.z * 0.06 + sin(wq.x * 0.03) * 1.8 - uTime * 0.4);   /* (3.99) the sea: its own waves of colour, electric blue and gold */
+            vec3 wc = mix(vec3(0.05, 0.18, 1.0), vec3(1.0, 0.72, 0.05), smoothstep(0.35, 0.85, wv)); return mix(wc, vec3(0.5, 0.3, 0.9), smoothstep(300.0, 1500.0, d0) * 0.35); }
           if (hotAt(uv + vec2(px.x * 1.5, 0.0)) + hotAt(uv - vec2(px.x * 1.5, 0.0)) + hotAt(uv + vec2(0.0, px.y * 1.5)) + hotAt(uv - vec2(0.0, px.y * 1.5)) > 0.5) return vec3(1.0, 0.45, 0.95);   /* animals and people: bright neon edges */
           vec3 dw = normalize(uRot * vec3(s, -1.0));
           if (sky > 0.5) { float h = clamp(dw.y * 1.6, 0.0, 1.0); vec3 sc = mix(vec3(0.9, 0.12, 0.7), vec3(0.07, 0.05, 0.4), pow(h, 0.6));
@@ -13816,14 +13818,16 @@ function thermHot() {                                          // the warm bodie
   for (const Ln of MP.links.values()) if (Ln.R) { add(Ln.R.C && Ln.R.C.top, 1); add(Ln.R.S && Ln.R.S.group, 1); }
   return THERM.hot = L;
 }
-function thermRender(rt, cam, plain, fair) {   // (plain, 3.81: just the picture, no warm bodies marked; fair, 3.93: drawn as on a clear day, the fog and gloom of the weather taken out)                               // one thermal picture into rt: the depth (for the outlines), then the warm bodies on top in magenta
+function thermRender(rt, cam, plain, fair, wkey) {   // (wkey, 3.99: the sea drawn in a key colour, so the acid glasses can colour it apart)   // (plain, 3.81: just the picture, no warm bodies marked; fair, 3.93: drawn as on a clear day, the fog and gloom of the weather taken out)                               // one thermal picture into rt: the depth (for the outlines), then the warm bodies on top in magenta
   const T = THERM; if (!T.mag) { T.mag = new THREE.MeshBasicMaterial({ color: 0xff00ff, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }); T.ovScene = new THREE.Scene(); }
   const hot = thermHot(), xr = renderer.xr, xe = xr.enabled, rt0 = renderer.getRenderTarget(), ac = renderer.autoClear, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
   xr.enabled = false; renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 1); renderer.autoClear = true;
   const ufoV = !plain && UFO.g && UFO.g.visible; if (ufoV) UFO.g.visible = false;   // (3.75: a UFO gives off nothing: not even an outline)
   const fF = scene.fog.far, hI = hemi.intensity, sI = sunL.intensity, hz = HFOG.uHFog.value.z, pv = typeof precipFx !== "undefined" && precipFx && precipFx.visible;
   if (fair) { const w = weather || {}, k = Math.min(1.8, Math.pow(1 / Math.max(.4, w.dim || 1), .9)); scene.fog.far = fF / Math.max(.35, w.fogMul || 1); hemi.intensity = hI * k; sunL.intensity = sI * k; HFOG.uHFog.value.z = 0; if (pv) precipFx.visible = false; }
+  const wm = wkey && ENDLESS && ENDLESS.water, wMat = wm && wm.material; if (wm) { if (!THERM.wkey) THERM.wkey = new THREE.MeshBasicMaterial({ color: new THREE.Color(.02, .02, .98), fog: false, toneMapped: false, side: THREE.DoubleSide }); wm.material = THERM.wkey; }
   FADE_SOLID.value = 1; cam.layers.set(0); renderer.render(scene, cam);
+  if (wm) wm.material = wMat;
   if (fair) { scene.fog.far = fF; hemi.intensity = hI; sunL.intensity = sI; HFOG.uHFog.value.z = hz; if (pv) precipFx.visible = true; }
   if (!plain) { const mats = hot.map(m => m.material); hot.forEach(m => { m.material = T.mag; }); cam.layers.set(T.lay); renderer.autoClear = false; renderer.render(scene, cam);
     hot.forEach((m, i) => { m.material = mats[i]; }); }
@@ -13839,7 +13843,7 @@ function thermPrep(q, k, span = .51, near = .5, gl = 0, eye, hold) {   // (eye: 
   if (drawn && (!T.rtS || T.rtS.width !== NS)) { if (T.rtS) T.rtS.dispose(); T.rtS = new THREE.WebGLRenderTarget(NS, NS, { depthTexture: new THREE.DepthTexture(NS, NS) }); T.rtS.depthTexture.type = THREE.UnsignedIntType; }
   const RT = eye ? T[eye.key] : drawn ? T.rtS : gl ? T.rtG : T.rt, NN = eye ? eye.N : drawn ? NS : N;
   const cam = T.cam; cam.fov = 2 * Math.atan(span / k) * 180 / Math.PI; cam.near = near; cam.updateProjectionMatrix(); cam.position.copy(eye ? eye.pos : vr.head); cam.quaternion.copy(q); cam.updateMatrixWorld();
-  if (!hold) thermRender(RT, cam, drawn && gl !== 10 && gl !== 12, gl === 6 || gl >= 9);   // (the blacklight keeps the warm bodies marked)
+  if (!hold) thermRender(RT, cam, drawn && gl !== 10 && gl !== 12, gl === 6 || gl >= 9, gl === 12);   // (the blacklight keeps the warm bodies marked)
   const U = eye ? eye.U : zoomOverlay().material.uniforms;
   if (U.uCamP) { U.uCamP.value.copy(cam.position); U.uRot.value.setFromMatrix4(cam.matrixWorld); } U.uTherm.value = 1; U.uDepth.value = RT.depthTexture; U.uCol.value = RT.texture; U.uGl.value = gl || 0; U.uTime.value = performance.now() / 1000; U.uK.value = 1; U.uPx.value = 1 / NN; U.uSpan.value = span; U.uNear.value = near;
 }
