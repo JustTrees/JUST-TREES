@@ -315,7 +315,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.02";              // Just Trees
+const VERSION = "4.03";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -13512,6 +13512,9 @@ const THERM_FN = `
       float lin(vec2 uv){ float d = texture2D(uDepth, uv).r; return uNear * uFar / (uFar - d * (uFar - uNear)); }
       uniform vec3 uCamP; uniform mat3 uRot; uniform vec4 uTB; uniform float uExpK; uniform vec3 uMid; uniform float uPin;
       vec2 pinUV(vec2 s, vec2 uv){ if (uPin < 0.5) return uv; float d = lin(uv); vec3 v = (uCamP + uRot * vec3(s * d, -d) - uMid) * uRot; return 0.5 + (v.xy / max(1e-4, -v.z)) / (2.0 * uSpan); }   /* (4.02) in the headset: where this point of the world sits in the picture from between your eyes, so grain, shimmer and strokes stay on the thing in both eyes */
+      vec2 paperAt(vec2 s){ vec3 d = uRot * normalize(vec3(s, -1.0));   /* (4.03) the paper: on a big sphere round you (3 m), so it stays put as you look round, and in the headset both eyes see it at the same place */
+        if (uPin > 0.5) { vec3 o = uCamP - uMid; float b = dot(o, d), c = dot(o, o) - 9.0; d = normalize(o + d * (-b + sqrt(max(0.0, b * b - c)))); }
+        return vec2(atan(d.x, -d.z), asin(clamp(d.y, -1.0, 1.0))); }
       uniform float uGl;                                      /* 3.71: 1 = the termite glasses: crisper lines, far ones fainter, warm bodies with a sharp edge */
       float hotAt(vec2 uv){ vec4 m = texture2D(uCol, uv); return step(0.85, m.r) * step(m.g, 0.15) * step(0.85, m.b); }
       vec3 thermal(vec2 s){                                   /* 2.64: the thermal scope: black, red jittery outlines of everything, warm bodies glowing */
@@ -13639,7 +13642,7 @@ const THERM_FN = `
         /* 6: pencil on paper; 9: coloured pencils (3.88: steady, no redrawing; 3.91: the strokes drawn on each surface) */
         float d0 = lin(uv), sky = step(uFar * 0.98, d0), e = edgeAt(uv, px, d0), far = smoothstep(120.0, 700.0, d0);
         vec3 c = clamp(texture2D(uCol, uv).rgb * mix(1.0, uExpK, 0.7), 0.0, 1.0); float l = clamp(lum(texture2D(uCol, uv).rgb) * uExpK, 0.0, 1.0);   /* (3.93: as bright as a clear day, whatever the weather) */
-        vec2 uc = pinUV(s, uv); vec3 paper = vec3(0.965, 0.95, 0.9) - th(floor(uc * 1500.0)) * 0.05 - th(floor(uc * 220.0)) * 0.025;
+        vec2 pa = paperAt(s); vec3 paper = vec3(0.965, 0.95, 0.9) - th(floor(pa * 800.0)) * 0.05 - th(floor(pa * 117.0)) * 0.025;
         /* (3.91) each surface its own strokes: where this point is in the world and which way it faces, so a near hill and a far one never share a line */
         vec2 dS = px * 2.0 * uSpan; float dR = lin(uv + vec2(px.x, 0.0)), dU = lin(uv + vec2(0.0, px.y));
         vec3 p0 = wpAt(s, d0), nr = cross(wpAt(s + vec2(dS.x, 0.0), dR) - p0, wpAt(s + vec2(0.0, dS.y), dU) - p0); nr = length(nr) > 1e-7 ? normalize(nr) : vec3(0.0, 1.0, 0.0);
@@ -13662,8 +13665,8 @@ const THERM_FN = `
         }
         vec3 cc = clamp(mix(vec3(l), c, 1.7) * 1.05, 0.0, 1.0);   /* 9: the colour of each thing, richer (3.90: more) */
         float lc = l, ns = 1.0 - sky;
-        vec3 pp = paper - th(floor(uc * 45.0)) * 0.025 - th(floor(uc * 95.0 + 3.0)) * 0.02;   /* (3.89) the paper: faint blotches, like real paper's grain */
-        float pg = th(floor(uc * 650.0)) * 0.55 + th(floor(uc * 160.0)) * 0.45;   /* the paper's tooth: the pencil skips the low spots */
+        vec3 pp = paper - th(floor(pa * 24.0)) * 0.025 - th(floor(pa * 50.0 + 3.0)) * 0.02;   /* (3.89) the paper: faint blotches, like real paper's grain */
+        float pg = th(floor(pa * 340.0)) * 0.55 + th(floor(pa * 84.0)) * 0.45;   /* the paper's tooth: the pencil skips the low spots */
         vec3 col = mix(pp, cc, (sky > 0.5 ? 0.66 : 0.6 + 0.22 * (1.0 - lc)) * (0.74 + 0.26 * pg));   /* (3.90) a good wash of each thing's colour, the sky too, the paper showing through */
         float dk = clamp((0.55 - lc) / 0.45, 0.0, 1.0), wp1 = 0.06 + 0.16 * dk;   /* pressure: darker things, thicker, darker strokes */
         float s1 = pLay(q, wt, S0, fL, 0.785, wp1, 1.0) * smoothstep(0.55, 0.4, lc) * ns;   /* (3.92) cross-hatched: a second direction comes in soon after the first, a third in the darkest */
