@@ -315,7 +315,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.20";              // Just Trees
+const VERSION = "4.21";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -375,7 +375,7 @@ function applySize() {                      // map size from the setup screen; d
   SEG = Math.round(S / (S > 2000 ? 4 : isTouch ? 3.76 : 2.78)); /* 3 km: a vertex every 4 m (XXL: 2.8 m) */ TILE = S > 2000 ? 200 : 160; /* XXXL: a bit bigger squares */ NT = Math.ceil(S / TILE); AREA = (S / 640) * (S / 640);
   if (HIKEMAP === "endless") { S = EN_WIN; HALF = S / 2; EDGE = 1e9; SEG = 800; TILE = EN_C; NT = 0; AREA = (EN_C / 640) * (EN_C / 640); }   // counts per 200 m square; no edge
 }
-const EYE = 1.65, CH_BIG = 1.21;                            // (other players and bots are drawn bigger: 10%, 3.49 another 10%)
+const EYE = 1.65, CH_BIG = 1.36;                            // (other players and bots are drawn bigger: 10%, 3.49 another 10%, 4.21 another 12.5%)
 /* ---- map shape: an organic outline inside the square (a coastline on islands, a soft boundary on endless maps) ---- */
 let edgeShape = { island: false, R0: 1e9, f: () => 1e9 };
 /* an arena = a map built in Map Lab: the usual settings and seed plus its own shape (length, width, roundness, coast wobble), a slide
@@ -15806,7 +15806,7 @@ function vruiOpen(stage) {
   if (stage === "mode" && !VRUI.classic) { if (MP.code) mpLeave(); stage = "home"; }   // 3.40: the home screen is the first menu for everyone
   if ((stage === "mode" || stage === "home") && !rulesOk()) stage = "rules";       // the rules come first, once
   if (stage !== "tag") VRUI.keyFor = null;
-  if (stage === "home" || stage === "mode" || stage === "setup" || stage === "lobby") try { if (ARCH.on || ARCH.want) archOff(); if (BW.on || BW.want) bwOff(); BW.want = false; } catch (_) {}   // (the menus: out of the new modes)
+  if (stage === "home" || stage === "mode" || (stage === "setup" && !(VRUI.stage === "preview" && (ARCH.want || BW.want))) || stage === "lobby") try { if (ARCH.on || ARCH.want) archOff(); if (BW.on || BW.want) bwOff(); BW.want = false; } catch (_) {}   // (the menus: out of the new modes)
   if (LAB.on && stage !== "lab" && stage !== "tag" && stage !== "pause" && stage !== "height") labLeave();   // out of Map Lab // the keyboard types a gamer tag unless it was opened for the dev key or a creature's name
   if (stage === "mode" && MP.code) mpLeave();                    // back to the main menu leaves an online game
   if (stage === "mode" || stage === "home" || stage === "mp" || stage === "rooms") verCheck();
@@ -18311,7 +18311,7 @@ function archRing(x, y, z, fx, fz) {                                  // a hoop 
 function archClear() {
   for (const T of ARCH.tg) { scene.remove(T.g); for (const m of T.stuck) scene.remove(m); } for (const B of ARCH.bl) scene.remove(B.g); for (const Q of ARCH.rings) scene.remove(Q.g);
   for (const A of ARCH.stuck) scene.remove(A); for (const Q of ARCH.pops) scene.remove(Q.m);
-  ARCH.tg = []; ARCH.bl = []; ARCH.rings = []; ARCH.stuck = []; ARCH.pops = [];
+  ARCH.tg = []; ARCH.bl = []; ARCH.rings = []; ARCH.cells = null; ARCH.stuck = []; ARCH.pops = [];
   if (ARCH.horse) { scene.remove(ARCH.horse.g); ARCH.horse = null; } ARCH.ride = false;
   if (ARCH.pathM) { scene.remove(ARCH.pathM); ARCH.pathM.geometry.dispose(); ARCH.pathM = null; }
   if (ARCH.hud) ARCH.hud.visible = false;
@@ -18321,9 +18321,20 @@ function archStart() {                                               // the firs
   ARCH.ringN = ARCH.tgtN = ARCH.killPts = 0; ARCH.k0 = hunt.kills;
   clearLoot(); vr.own.bow = Math.max(vr.own.bow || 0, 3); vr.bowMode = true; vr.gunOut = false;
   const a = archOpenDir(); ARCH.yaw = a; ARCH.x0 = P.x; ARCH.z0 = P.z;
-  if (ARCH.kind === "field") { for (const A of beasts.slice()) enAnimDrop(A); ARCH.nextB = 2; ARCH.nextT = 0; for (let k = 0; k < 22; k++) archFieldTarget(true);
+  if (ARCH.kind === "field") { for (const A of beasts.slice()) enAnimDrop(A); ARCH.nextB = 2; ARCH.nextT = 0; ARCH.cells = new Map(); archFieldSync();
     vrBanner("Targets: walk anywhere, shoot anything. Balloons come up round you (the small ones and gold ones are worth more).", 5, 2); }
   else { archHorse(); ARCH.ride = !!ROAD.pts; ARCH.h = a; ARCH.sp = 0; if (!ROAD.pts) vrBanner("No road on this map", 3, 2); vrBanner("Horseback: gallop down the road. Shoot through the rings, hit the targets, hunt the game at the sides.", 5, 2); }
+}
+const ARCH_CELL = 38, ARCH_NEAR = 150;                                  // (4.21) targets all over the map: one spot per 38 m square, made as you come near and the same one each time
+function archFieldSync() {
+  if (EDGE > 5000) return; const C = ARCH.cells || (ARCH.cells = new Map()), cx = Math.floor(P.x / ARCH_CELL), cz = Math.floor(P.z / ARCH_CELL), n = Math.ceil(ARCH_NEAR / ARCH_CELL);
+  for (const [key, T] of C) { const [i, j] = key.split(",").map(Number); if (Math.hypot((i + .5) * ARCH_CELL - P.x, (j + .5) * ARCH_CELL - P.z) > ARCH_NEAR + 50) { if (T) archDropTarget(T); C.delete(key); } }
+  for (let i = cx - n; i <= cx + n; i++) for (let j = cz - n; j <= cz + n; j++) { const key = i + "," + j; if (C.has(key) || Math.hypot((i + .5) * ARCH_CELL - P.x, (j + .5) * ARCH_CELL - P.z) > ARCH_NEAR) continue;
+    let h = (Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(seed | 0, 83492791)) >>> 0; const rnd = () => { h = (Math.imul(h ^ (h >>> 15), 2246822507) + 0x9e3779b9) >>> 0; return (h >>> 8) / 16777216; };
+    let T = null; if (rnd() < .85) for (let k = 0; k < 4 && !T; k++) { const x = (i + .1 + rnd() * .8) * ARCH_CELL, z = (j + .1 + rnd() * .8) * ARCH_CELL;
+      if (Math.abs(x) > EDGE - 8 || Math.abs(z) > EDGE - 8 || H(x, z) < water + .3 || nearObstacle(x, z, 1.6) || slopeNy(x, z) < .8) continue;
+      const a = rnd() * 6.283, r = .3 + rnd() * .6, up = rnd() < .2 ? 1 + rnd() * 2.5 : 0; T = archTarget(x, z, r, x + Math.sin(a) * 10, z + Math.cos(a) * 10, up); }
+    C.set(key, T); }
 }
 function archFieldTarget(first) {                                     // a target somewhere round you (further off once you're under way, more often ahead of you)
   const f = new THREE.Vector3(); camera.getWorldDirection(f);
@@ -18459,7 +18470,7 @@ function archHud(I) {                                                // a little
   ARCH.hud.visible = true; const q = I.headQ; ARCH.hud.position.copy(I.head).add(new THREE.Vector3(0, -.2, -.55).applyQuaternion(q)); ARCH.hud.quaternion.copy(q);
 }
 function archTick(I, dt) {                                           // (from pvpHud, every frame)
-  if (ARCH.want && state === "play" && !ARCH.inited) archStart();
+  if (ARCH.want && state === "play" && !ARCH.inited) { if (gameMode === "hunt") archStart(); else ARCH.want = ""; }
   if (!ARCH.on || state !== "play") { if (ARCH.hud) ARCH.hud.visible = false; return; }
   vr.bowMode = true; vr.gunOut = false; vr.nadeMode = vr.flareMode = vr.gpsMode = false;
   if (!GEO.on) geoPopTick(dt);
@@ -18470,8 +18481,7 @@ function archTick(I, dt) {                                           // (from pv
     for (let i = ARCH.bl.length - 1; i >= 0; i--) { const B = ARCH.bl[i]; if (B.dead) { ARCH.bl.splice(i, 1); continue; } B.g.position.y += B.vy * dt; B.g.position.x += Math.sin(ARCH.t * 1.3 + B.ph) * dt * .4;
       if (B.g.position.y - B.y0 > 30 || Math.hypot(B.g.position.x - P.x, B.g.position.z - P.z) > 90) { scene.remove(B.g); ARCH.bl.splice(i, 1); } }
     if ((ARCH.nextT -= dt) <= 0) { ARCH.nextT = 1;
-      for (const T of ARCH.tg.slice()) if (Math.hypot(T.g.position.x - P.x, T.g.position.z - P.z) > 100) archDropTarget(T);
-      for (let k = 0; k < 3 && ARCH.tg.length < 22; k++) archFieldTarget(false);
+      archFieldSync();   // (4.21) the targets near you (the same ones when you come back)
       for (const A of beasts.slice()) if (!A.dead) enAnimDrop(A); }   // (no animals here: just targets)
   }
   if (K === "ride") { ARCH.kills = hunt.kills - (ARCH.k0 || 0); const pts = ARCH.kills * 10; ARCH.score += pts - ARCH.killPts; ARCH.killPts = pts;
