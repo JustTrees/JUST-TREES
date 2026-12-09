@@ -315,7 +315,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.04";              // Just Trees
+const VERSION = "4.05";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -12394,7 +12394,7 @@ const vr = { on: false, base: null, ox: 0, oy: 0, oz: 0, yaw: 0, stand: 1.6, gun
   prev: {}, mark: null, markT: 0, wristT: 0, avatar: null, gun: null, gunKind: "", head: new THREE.Vector3(0, 1.6, 0), headQ: new THREE.Quaternion(), gp: new THREE.Vector3(), gq: new THREE.Quaternion(),
   readInputs: null, crouchK: 0, moveAmt: 0, lastP: [0, 0], zoomK: 1, zoomOpen: 1, zoomWas: false, binoQ: new THREE.Quaternion(), headLocalY: 1.6, hOff: 0, hCal: false };
 try { const hs = parseFloat(localStorage.getItem("jt-height-off")); if (isFinite(hs)) vr.hOff = hs; } catch (_) {}
-const VR_SCOPE_FOV = [18, 9, 5, 3, 2], VR_BINO_FOV = [30, 18, 11, 7, 4.6, 3], VR_BINO_FOV2 = [30, 18, 11, 7, 4.6, 3, 1.8];   // (they start much wider: about 2.7× and 4.5× before the old 7.5×)
+const VR_SCOPE_FOV = [18, 9, 5, 3, 2], VR_BINO_FOV = [60, 30, 18, 11, 7, 4.6, 3], VR_BINO_FOV2 = [60, 30, 18, 11, 7, 4.6, 3, 1.8];   // (they start much wider: about 2.7× and 4.5× before the old 7.5×)
 const zoomDamp = (k, at, lo, hi) => Math.max(lo, Math.min(hi, Math.pow(at / Math.max(1, k), .38)));   // how quickly a zoomed view follows: 1 at "at"×, slower above, quicker below
 const binoFovs = () => geoHas("tbinos") ? VR_BINO_FOV2 : VR_BINO_FOV;   // the binocular upgrade (Geocaching): one more step // VR sniper ≈ 4.6×, 9×, 17×, 28×, 42×; binoculars ≈ 7.5×, 12×, 18×, 28× (hunting is a long-shot game)
 const scopeFovs = () => vr.gunKind !== "hunt" ? ZOOM_FOV.pvp.slice(1) : lootMode() ? VR_SCOPE_FOV.slice(0, Math.max(1, Math.min(5, vr.own.hunt || 1))) : VR_SCOPE_FOV;   // better stars, more zoom steps (red = all 5)
@@ -13511,8 +13511,9 @@ const THERM_FN = `
       float th(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float lin(vec2 uv){ float d = texture2D(uDepth, uv).r; return uNear * uFar / (uFar - d * (uFar - uNear)); }
       uniform vec3 uCamP; uniform mat3 uRot; uniform vec4 uTB; uniform float uExpK; uniform vec3 uMid; uniform float uPin;
-      vec2 pinUV(vec2 s, vec2 uv){ if (uPin < 0.5) return uv; float d = lin(uv); vec3 v = (uCamP + uRot * vec3(s * d, -d) - uMid) * uRot; return 0.5 + (v.xy / max(1e-4, -v.z)) / (2.0 * uSpan); }   /* (4.02) in the headset: where this point of the world sits in the picture from between your eyes, so grain, shimmer and strokes stay on the thing in both eyes */
-      vec2 paperAt(vec2 s){ vec3 d = uRot * normalize(vec3(s, -1.0));   /* (4.03) the paper: on a big sphere round you (3 m), so it stays put as you look round, and in the headset both eyes see it at the same place */
+      uniform float uZk;   /* (4.05) the zoom the picture was taken at (s is the zoomed direction): the world directions divide it out */
+      vec2 pinUV(vec2 s, vec2 uv){ if (uPin < 0.5) return uv; float d = lin(uv); vec3 v = (uCamP + uRot * vec3(s / uZk * d, -d) - uMid) * uRot; return 0.5 + (v.xy / max(1e-4, -v.z)) * uZk / (2.0 * uSpan); }   /* (4.02) in the headset: where this point of the world sits in the picture from between your eyes, so grain, shimmer and strokes stay on the thing in both eyes */
+      vec2 paperAt(vec2 s){ vec3 d = uRot * normalize(vec3(s / uZk, -1.0));   /* (4.03) the paper: on a big sphere round you (3 m), so it stays put as you look round, and in the headset both eyes see it at the same place */
         if (uPin > 0.5) { vec3 o = uCamP - uMid; float b = dot(o, d), c = dot(o, o) - 9.0; d = normalize(o + d * (-b + sqrt(max(0.0, b * b - c)))); }
         return vec2(atan(d.x, -d.z), asin(clamp(d.y, -1.0, 1.0))); }
       uniform float uGl;                                      /* 3.71: 1 = the termite glasses: crisper lines, far ones fainter, warm bodies with a sharp edge */
@@ -13522,7 +13523,7 @@ const THERM_FN = `
         float fr = floor(uTime * 20.0); vec2 uc = pinUV(s, uv); vec2 j = (vec2(th(vec2(fr, floor(uc.y * 260.0))), th(vec2(floor(uc.x * 260.0), fr + 7.0))) - 0.5) * px * (uGl > 0.5 ? 0.3 : 1.6);   /* the shimmer (the glasses: less smear) */
         float d0 = lin(uv + j);
         float lx = lin(uv + j + vec2(px.x, 0.0)) + lin(uv + j - vec2(px.x, 0.0)) - 2.0 * d0, ly = lin(uv + j + vec2(0.0, px.y)) + lin(uv + j - vec2(0.0, px.y)) - 2.0 * d0;
-        float e = (abs(lx) + abs(ly)) / d0, sky = step(uFar * 0.98, d0);
+        float e = (uGl > 0.5 ? max(lx, 0.0) + max(ly, 0.0) : abs(lx) + abs(ly)) / d0, sky = step(uFar * 0.98, d0);   /* (4.05: the glasses: only the near side of an edge is marked: a line half as thick) */
         float edge = (uGl > 0.5 ? smoothstep(0.008, 0.022, e) * mix(1.0, 0.4, smoothstep(60.0, 450.0, d0)) : smoothstep(0.004, 0.03, e)) * (1.0 - sky) * (uGl > 0.5 ? 0.92 + 0.08 * th(vec2(fr, uc.x * 50.0 + uc.y)) : 0.75 + 0.25 * th(vec2(fr, uv.x * 50.0 + uv.y)));   /* (3.87: the glasses steadier) */   /* (the glasses: a harder edge, and far trees fainter) */
         vec3 col = vec3(0.07, 0.0, 0.0) * exp(-d0 / 300.0) * (1.0 - sky) + vec3(1.0, 0.16, 0.06) * edge;
         if (uGl > 0.5) {                                      /* warm bodies: solid white with one crisp bright line round the shape (no shimmer on them) */
@@ -13537,9 +13538,11 @@ const THERM_FN = `
       /* (uExpK, 3.93: how much darker the weather makes things; the pencils undo it) */   /* 3.81: where the picture was taken from (the blueprint's heights), and its title block */
       float lum(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
       float edgeAt(vec2 uv, vec2 px, float d0){ float lx = lin(uv + vec2(px.x, 0.0)) + lin(uv - vec2(px.x, 0.0)) - 2.0 * d0, ly = lin(uv + vec2(0.0, px.y)) + lin(uv - vec2(0.0, px.y)) - 2.0 * d0; return (abs(lx) + abs(ly)) / d0; }
+      float edgeAt1(vec2 uv, vec2 px, float d0){ float lx = lin(uv + vec2(px.x, 0.0)) + lin(uv - vec2(px.x, 0.0)) - 2.0 * d0, ly = lin(uv + vec2(0.0, px.y)) + lin(uv - vec2(0.0, px.y)) - 2.0 * d0; return (max(lx, 0.0) + max(ly, 0.0)) / d0; }   /* (4.05) one-sided: thin lines */
+      float colEdge1(vec2 uv, vec2 px){ float c0 = lum(texture2D(uCol, uv).rgb); return abs(lum(texture2D(uCol, uv + vec2(px.x, 0.0)).rgb) - c0) + abs(lum(texture2D(uCol, uv + vec2(0.0, px.y)).rgb) - c0); }
       float colEdge(vec2 uv, vec2 px){ return abs(lum(texture2D(uCol, uv + vec2(px.x, 0.0)).rgb) - lum(texture2D(uCol, uv - vec2(px.x, 0.0)).rgb)) + abs(lum(texture2D(uCol, uv + vec2(0.0, px.y)).rgb) - lum(texture2D(uCol, uv - vec2(0.0, px.y)).rgb)); }
       float hatch(vec2 s, vec2 dir, float f, float w){ float t = fract(dot(s, dir) * f); return 1.0 - smoothstep(w, w + 0.18, abs(t - 0.5) * 2.0); }
-      vec3 wpAt(vec2 sv, float d){ return uCamP + uRot * vec3(sv * d, -d); }   /* (3.91) a point of the picture, in the world */
+      vec3 wpAt(vec2 sv, float d){ return uCamP + uRot * vec3(sv / uZk * d, -d); }   /* (3.91) a point of the picture, in the world */
       float sHat(vec3 q, vec3 wt, float S, vec2 dir, float wd){ return hatch(q.zy / S, dir, 1.0, wd) * wt.x + hatch(q.xz / S, dir, 1.0, wd) * wt.y + hatch(q.xy / S, dir, 1.0, wd) * wt.z; }
       float sLay(vec3 q, vec3 wt, float S0, float fL, vec2 dir, float wd){ return mix(sHat(q, wt, S0, dir, wd), sHat(q, wt, S0 * 2.0, dir, wd), fL); }   /* strokes on the surface itself, the same size on screen near and far */
       float pHat2(vec2 p, float S, float base, float wd, float sd){   /* (3.92) coloured-pencil strokes on a surface: little patches each at its own slant, short strokes with gaps, a gentle bend */
@@ -13619,13 +13622,13 @@ const THERM_FN = `
         if (uGl < 4.5) {                                      /* 4: blueprint: white lines on blue paper, the land in contours */
           float d0 = lin(uv), sky = step(uFar * 0.98, d0), e = edgeAt(uv, px, d0), far = smoothstep(150.0, 900.0, d0);
           vec3 c = texture2D(uCol, uv).rgb, col = vec3(0.10, 0.29, 0.58) + vec3(0.05, 0.07, 0.09) * lum(c) * (1.0 - sky);
-          vec3 wp = uCamP + uRot * vec3(s * d0, -d0); float mpp = d0 * 2.0 * uSpan * uPx;   /* where this point is in the world; metres per pixel there */
+          vec3 wp = uCamP + uRot * vec3(s / uZk * d0, -d0); float mpp = d0 * 2.0 * uSpan * uPx / uZk;   /* where this point is in the world; metres per pixel there */
           /* (3.87) the elevation lines: every 5 m close by, every 25 m further, every 100 m far off, so the mountains are always banded */
           float c5 = fract(wp.y / 5.0), dm = min(c5, 1.0 - c5) * 5.0, c25 = fract(wp.y / 25.0), dm25 = min(c25, 1.0 - c25) * 25.0, c100 = fract(wp.y / 100.0), dm100 = min(c100, 1.0 - c100) * 100.0;
           float cont = (1.0 - smoothstep(mpp * 0.6, mpp * 1.5, dm)) * 0.55 * (1.0 - smoothstep(0.35, 0.7, mpp))
                      + (1.0 - smoothstep(mpp * 0.7, mpp * 1.8, dm25)) * 0.75 * (1.0 - smoothstep(2.0, 4.0, mpp))
                      + (1.0 - smoothstep(mpp * 0.8, mpp * 2.0, dm100)) * 0.85;
-          cont = min(cont, 1.0) * (1.0 - sky) * smoothstep(0.015, 0.05, abs((uRot * normalize(vec3(s, -1.0))).y));   /* (not along the level of your own eyes, where every point is the same height) */
+          cont = min(cont, 1.0) * (1.0 - sky) * smoothstep(0.015, 0.05, abs((uRot * normalize(vec3(s / uZk, -1.0))).y));   /* (not along the level of your own eyes, where every point is the same height) */
           float line = smoothstep(0.006, 0.02, e) * mix(1.0, 0.45, far) * (1.0 - sky);
           float det = smoothstep(0.2, 0.42, colEdge(uv, px)) * 0.22 * (1.0 - far) * (1.0 - sky);
           return mix(col, vec3(0.93, 0.97, 1.0), clamp(max(line, max(cont, det)), 0.0, 1.0));
@@ -13640,21 +13643,21 @@ const THERM_FN = `
           return clamp(vec3(l * 1.05, l * 0.9, l * 0.68) + vec3(0.03, 0.02, 0.0), 0.0, 1.0);   /* sepia */
         }
         /* 6: pencil on paper; 9: coloured pencils (3.88: steady, no redrawing; 3.91: the strokes drawn on each surface) */
-        float d0 = lin(uv), sky = step(uFar * 0.98, d0), e = edgeAt(uv, px, d0), far = smoothstep(120.0, 700.0, d0);
+        float d0 = lin(uv), sky = step(uFar * 0.98, d0), e = uGl > 8.5 ? edgeAt1(uv, px, d0) : edgeAt(uv, px, d0), far = smoothstep(120.0, 700.0, d0);
         vec3 c = clamp(texture2D(uCol, uv).rgb * mix(1.0, uExpK, 0.7), 0.0, 1.0); float l = clamp(lum(texture2D(uCol, uv).rgb) * uExpK, 0.0, 1.0);   /* (3.93: as bright as a clear day, whatever the weather) */
         vec2 pa = paperAt(s); vec3 paper = vec3(0.965, 0.95, 0.9) - th(floor(pa * 800.0)) * 0.05 - th(floor(pa * 117.0)) * 0.025;
         /* (3.91) each surface its own strokes: where this point is in the world and which way it faces, so a near hill and a far one never share a line */
         vec2 dS = px * 2.0 * uSpan; float dR = lin(uv + vec2(px.x, 0.0)), dU = lin(uv + vec2(0.0, px.y));
         vec3 p0 = wpAt(s, d0), nr = cross(wpAt(s + vec2(dS.x, 0.0), dR) - p0, wpAt(s + vec2(0.0, dS.y), dU) - p0); nr = length(nr) > 1e-7 ? normalize(nr) : vec3(0.0, 1.0, 0.0);
         vec3 wt = pow(abs(nr), vec3(4.0)); wt /= (wt.x + wt.y + wt.z + 1e-5);
-        float mpp = d0 * dS.x / max(0.3, abs(dot(nr, normalize(uRot * vec3(s, -1.0)))));
+        float mpp = d0 * dS.x / uZk / max(0.3, abs(dot(nr, normalize(uRot * vec3(s, -1.0)))));
         float Lg = log2(max(mpp, 1e-4) * 6.0), S0 = exp2(min(floor(Lg), 6.0)), fL = fract(Lg);
         vec3 q = p0 - floor(uCamP / 64.0) * 64.0;
-        if (d0 < 1.6) { q = uPin > 0.5 ? (p0 - uMid) * uRot : vec3(s * d0, -d0); vec3 nv = nr * uRot; wt = pow(abs(nv), vec3(4.0)); wt /= (wt.x + wt.y + wt.z + 1e-5); }   /* what's in your hands moves with you: its strokes go with it */   /* the direction you're looking, so turning your head the strokes stay put on things */
-        float ce = smoothstep(0.1, 0.32, colEdge(uv, px * 1.5)) * (1.0 - far * 0.6), ol = smoothstep(0.008, 0.026, e) * mix(0.95, 0.35, far) * (1.0 - sky);
+        if (d0 < 1.6) { q = uPin > 0.5 ? (p0 - uMid) * uRot : vec3(s / uZk * d0, -d0); vec3 nv = nr * uRot; wt = pow(abs(nv), vec3(4.0)); wt /= (wt.x + wt.y + wt.z + 1e-5); }   /* what's in your hands moves with you: its strokes go with it */   /* the direction you're looking, so turning your head the strokes stay put on things */
+        float ce = smoothstep(0.1, 0.32, uGl > 8.5 ? colEdge1(uv, px) * 1.4 : colEdge(uv, px * 1.5)) * (1.0 - far * 0.6), ol = smoothstep(0.008, 0.026, e) * mix(0.95, 0.35, far) * (1.0 - sky);
         if (uGl < 8.5) {
           l = mix(l, 0.92, sky * 0.7);
-          vec3 dw = uPin > 0.5 && sky < 0.5 ? normalize(p0 - uMid) : uRot * normalize(vec3(s, -1.0)); vec2 an = vec2(atan(dw.x, -dw.z), asin(clamp(dw.y, -1.0, 1.0)));   /* (3.92: the sketchbook as in 3.90: strokes by the direction you look) */
+          vec3 dw = uPin > 0.5 && sky < 0.5 ? normalize(p0 - uMid) : uRot * normalize(vec3(s / uZk, -1.0)); vec2 an = vec2(atan(dw.x, -dw.z), asin(clamp(dw.y, -1.0, 1.0)));   /* (3.92: the sketchbook as in 3.90: strokes by the direction you look) */
           float h1 = hatch(an, vec2(0.7071, 0.7071), 115.0, 0.06) * smoothstep(0.5, 0.36, l);
           float h2 = hatch(an, vec2(0.7071, -0.7071), 115.0, 0.06) * smoothstep(0.32, 0.2, l);
           float h3 = hatch(an, vec2(0.96, 0.28), 150.0, 0.08) * smoothstep(0.16, 0.06, l);
@@ -13678,13 +13681,14 @@ const THERM_FN = `
         col = mix(col, mix(cc * 0.35, vec3(0.18, 0.17, 0.2), 0.35), clamp(max(ol, ce * 0.45), 0.0, 1.0));   /* outlines in a darker shade of the same colour */
         return col;
       }
+      vec3 lensPic(vec2 s){ return uGl > 2.5 ? glassLook(s) : thermal(s); }   /* (4.05) a scope or binoculars: the thermal picture, or the look of the glasses you have on */
 `;                                                         // the thermal picture (shared by the scope, the binoculars and the SMG's mini-sight)
 function zoomOverlay() {
   if (zoomOv) return zoomOv;
   zoomOv = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false,
     uniforms: { uK: { value: 1 }, uMode: { value: 0 }, uOpen: { value: 1 }, uRoll: { value: 0 }, uTxt: { value: null }, uTxtOn: { value: 0 },
       uTherm: { value: 0 }, uDepth: { value: null }, uCol: { value: null }, uTime: { value: 0 }, uNear: { value: .5 }, uFar: { value: 3000 }, uPx: { value: 1 / 1024 }, uSpan: { value: .51 }, uGl: { value: 0 },
-      uCamP: { value: new THREE.Vector3() }, uRot: { value: new THREE.Matrix3() }, uTB: { value: new THREE.Vector4(.3, -.7, .5, .25) }, uExpK: { value: 1 }, uMid: { value: new THREE.Vector3() }, uPin: { value: 0 } },
+      uCamP: { value: new THREE.Vector3() }, uRot: { value: new THREE.Matrix3() }, uTB: { value: new THREE.Vector4(.3, -.7, .5, .25) }, uExpK: { value: 1 }, uMid: { value: new THREE.Vector3() }, uPin: { value: 0 }, uZk: { value: 1 } },
     vertexShader: "varying vec2 vN; varying vec2 vC; varying vec2 vS; void main(){ vN = position.xy; vec4 c = projectionMatrix * vec4(0.0, 0.0, -1.0, 1.0); vC = c.xy / c.w; vS = vec2(projectionMatrix[0][0], projectionMatrix[1][1]); gl_Position = vec4(position.xy, 0.0, 1.0); }",
     fragmentShader: `uniform float uK; uniform float uMode; uniform float uOpen; uniform float uRoll; uniform sampler2D uTxt; uniform float uTxtOn; varying vec2 vN; varying vec2 vC; varying vec2 vS;
       uniform float uTherm; uniform sampler2D uDepth; uniform sampler2D uCol; uniform float uTime; uniform float uNear; uniform float uFar; uniform float uPx; uniform float uSpan;
@@ -13703,7 +13707,7 @@ function zoomOverlay() {
           float line = (abs(t.x) < 0.0022 || abs(t.y) < 0.0022) ? 1.0 : 0.0;
           float post = ((abs(t.x) < 0.008 && abs(t.y) > 0.16) || (abs(t.y) < 0.008 && abs(t.x) > 0.16)) ? 1.0 : 0.0;
           if (uTherm > 0.5) {                                 /* 2.64: no world drawn behind: the lens shows the thermal picture, red crosshairs */
-            vec3 tc = r < R ? thermal(sU) : vec3(0.0); tc = mix(tc, vec3(0.95, 0.3, 0.22), max(line, post) * 0.8 * step(r, R)); a = 1.0; gl_FragColor = vec4(tc * (1.0 - max(smoothstep(R - 0.025, R + 0.004, r), smoothstep(R * 0.72, R, r) * 0.5)), 1.0);
+            vec3 tc = r < R ? lensPic(sU) : vec3(0.0); tc = mix(tc, vec3(0.95, 0.3, 0.22), max(line, post) * 0.8 * step(r, R)); a = 1.0; gl_FragColor = vec4(tc * (1.0 - max(smoothstep(R - 0.025, R + 0.004, r), smoothstep(R * 0.72, R, r) * 0.5)), 1.0);
             if (uTxtOn > 0.5 && uOpen > 0.97) { vec2 uv2 = vec2((t.x - 0.44) / 0.32, (t.y + 0.53) / 0.16); if (uv2.x > 0.0 && uv2.x < 1.0 && uv2.y > 0.0 && uv2.y < 1.0) { vec4 q = texture2D(uTxt, uv2); gl_FragColor.rgb = mix(gl_FragColor.rgb, q.rgb, q.a); } }
             return;
           }
@@ -13715,7 +13719,7 @@ function zoomOverlay() {
         } else {
           float r = min(length(t - vec2(-0.25, 0.0)), length(t - vec2(0.25, 0.0))), R = 0.4 * uOpen;
           a = smoothstep(R - 0.07, R + 0.01, r);
-          if (uTherm > 0.5) { vec3 tc = r < R + 0.01 ? thermal(sU) : vec3(0.0); gl_FragColor = vec4(tc * (1.0 - a), 1.0); return; }   /* 2.66: thermal binoculars */
+          if (uTherm > 0.5) { vec3 tc = r < R + 0.01 ? lensPic(sU) : vec3(0.0); gl_FragColor = vec4(tc * (1.0 - a), 1.0); return; }   /* 2.66: thermal binoculars */
           if (uTxtOn > 0.5 && uOpen > 0.97) { vec2 uv = vec2((t.x - 0.44) / 0.32, (t.y + 0.53) / 0.16); if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) { vec4 tc = texture2D(uTxt, uv); float oa = max(a, tc.a); gl_FragColor = vec4(tc.rgb * (tc.a / max(oa, 0.0001)), oa); return; } }   /* 2.72: the upgraded binoculars' distance */
         }
         gl_FragColor = vec4(0.0, 0.0, 0.0, a);
@@ -13811,10 +13815,11 @@ function thermPrep(q, k, span = .51, near = .5, gl = 0, eye, hold) {   // (eye: 
   const cam = T.cam; cam.fov = 2 * Math.atan(span / k) * 180 / Math.PI; cam.near = near; cam.updateProjectionMatrix(); cam.position.copy(eye ? eye.pos : vr.head); cam.quaternion.copy(q); cam.updateMatrixWorld();
   if (!hold) thermRender(RT, cam, drawn && gl !== 10 && gl !== 12, gl === 6 || gl >= 9, gl === 12);   // (the blacklight keeps the warm bodies marked)
   const U = eye ? eye.U : zoomOverlay().material.uniforms;
-  if (U.uCamP) { U.uCamP.value.copy(cam.position); U.uRot.value.setFromMatrix4(cam.matrixWorld); } if (U.uPin) U.uPin.value = 0; U.uTherm.value = 1; U.uDepth.value = RT.depthTexture; U.uCol.value = RT.texture; U.uGl.value = gl || 0; U.uTime.value = performance.now() / 1000; U.uK.value = 1; U.uPx.value = 1 / NN; U.uSpan.value = span; U.uNear.value = near;
+  if (U.uCamP) { U.uCamP.value.copy(cam.position); U.uRot.value.setFromMatrix4(cam.matrixWorld); } if (U.uPin) U.uPin.value = 0; if (U.uZk) U.uZk.value = k; U.uTherm.value = 1; U.uDepth.value = RT.depthTexture; U.uCol.value = RT.texture; U.uGl.value = gl || 0; U.uTime.value = performance.now() / 1000; U.uK.value = 1; U.uPx.value = 1 / NN; U.uSpan.value = span; U.uNear.value = near;
 }
 const LOOKG = { tmglass: 1, gtglass: 3, bpglass: 4, fmglass: 5, skglass: 6, btglass: 7, ptglass: 8, cpglass: 9, blglass: 10, tcglass: 11, gfglass: 12, ssglass: 13 };   // (3.81) the glasses drawn as one picture over your view, and their look in the shader
 const glassLook = () => { for (const k in LOOKG) if (GEO.worn.has(k)) return LOOKG[k]; return 0; };
+const lensGlass = () => GEO.on && state === "play" && !GEO.sleep && !UNDER.on ? glassLook() : 0;   // (4.05) glasses on: the scope and binoculars show their look too
 const glassThermOn = () => GEO.on && state === "play" && !VRUI.on && !GEO.sleep && !UNDER.on && glassLook() > 0;
 /* ---- (3.94) the blacklight glasses' own things: animals leave glowing tracks (a footprint every 1.4 m, for 2½ minutes), and the cache
    you're after has a glowing mark over it. Drawn only into the glasses' picture, in key colours the shader turns to neon. ---- */
@@ -13876,9 +13881,10 @@ function glassThermRender() {                                  // 3.70: termite 
   if (XC && DEV.glass3d && XC.cameras.length === 2) {          // (4.01) in the headset each eye gets its own picture, from where that eye is: the art in real 3D, not one flat picture for both
     if (!T.ovE) T.ovE = [0, 1].map(i => { const m = new THREE.Mesh(ov.geometry, ov.material.clone()); m.frustumCulled = false; m.layers.set(i + 1); m.visible = false; scene.add(m); return m; });   // (4.04: three r149's left eye sees layers 0 and 1, the right eye 0 and 2: so the left picture on layer 1, the right on layer 2, each seen by its own eye only. 4.01 had them the wrong way round: far things looked fine, close things didn't line up)
     const drawn = (gl >= 4 && gl <= 6) || gl === 9 || gl === 10 || gl === 12 || gl === 13, sc = new THREE.Vector3();
+    const NE = !drawn || gl === 9 ? 1536 : 1280;   // (4.05: the termite looks and the coloured pencils sharper, their lines thinner)
     const mid = new THREE.Vector3().setFromMatrixPosition(XC.cameras[0].matrixWorld).add(new THREE.Vector3().setFromMatrixPosition(XC.cameras[1].matrixWorld)).multiplyScalar(.5);   // (4.02) between your eyes
     T.ovE.forEach((m, i) => { const c = XC.cameras[i], pos = new THREE.Vector3(), eq = new THREE.Quaternion(); c.matrixWorld.decompose(pos, eq, sc);
-      thermPrep(eq, 1, span, .05, gl, { U: m.material.uniforms, pos, key: (drawn ? "rs" : "rt") + (i ? "R" : "L"), N: drawn ? 1280 : 1152, smooth: drawn }, hold);
+      thermPrep(eq, 1, span, .05, gl, { U: m.material.uniforms, pos, key: (drawn ? "rs" : "rt") + NE + (i ? "R" : "L"), N: NE, smooth: drawn }, hold);
       const V = m.material.uniforms; V.uMode.value = 2; V.uK.value = 1; V.uOpen.value = 1; V.uRoll.value = 0; V.uTxtOn.value = 0; V.uExpK.value = 1; V.uMid.value.copy(mid); V.uPin.value = 1; if (gl === 4) bpTitle(V, xrOn);
       m.renderOrder = 990 + i; });
     T.ovE.forEach(m => { m.visible = true; });   // (only once both pictures are taken: the left one mustn't end up in the right eye's picture)
@@ -13900,7 +13906,8 @@ function pcxThermRender() {                                    // a PC: the ther
   const ov = zoomOverlay(), U = ov.material.uniforms, q = camera.quaternion.clone(), k = .5 / (.72 * Math.tan(camera.fov * Math.PI / 360));
   U.uK.value = k; U.uMode.value = vr.scoped ? 0 : 1; U.uOpen.value = 1; U.uRoll.value = 0;
   const ro = vr.scoped && vr.gunKind === "hunt", bro = !vr.scoped && vr.binos && geoHas("tbinos"); U.uTxtOn.value = ro || bro ? 1 : 0; if (ro) U.uTxt.value = scopeReadout(); else if (bro) U.uTxt.value = binoReadout(q);
-  thermPrep(q, k, vr.scoped ? .51 : .66); U.uK.value = k;   // (thermPrep sets the headset's 1)
+  const gz = thermalOk() ? 0 : lensGlass(); if (gz === 10) blShow(true);
+  thermPrep(q, k, vr.scoped ? .51 : .66, .5, gz); U.uK.value = k; U.uExpK.value = 1; if (gz === 10) blShow(false);   // (thermPrep sets the headset's 1) (4.05: with glasses on, their look)
   camera.updateMatrixWorld(); ov.visible = true; THERM.ovScene.add(ov); renderer.render(THERM.ovScene, camera); scene.add(ov); ov.visible = false;
 }
 function vrZoomRender() {
@@ -13913,8 +13920,9 @@ function vrZoomRender() {
   const was = hide.map(o => o && o.visible); hide.forEach(o => { if (o) o.visible = false; }); ov.visible = true;
   camera.quaternion.copy(q); camera.updateMatrixWorld(); cullTiles();           // keep the trees you're looking at through the lens
   U.uTherm.value = 0;
-  if (thermalOk()) {                                          // the thermal scope: the overlay alone, drawn from the one picture
-    thermPrep(q, k, vr.scoped ? .51 : .66);
+  const gz = thermalOk() ? 0 : lensGlass();
+  if (thermalOk() || gz) {                                    // the thermal scope (or, 4.05, the look of the glasses you have on): the overlay alone, drawn from the one picture
+    if (gz === 10) blShow(true); thermPrep(q, k, vr.scoped ? .51 : .66, .5, gz); if (gz === 10) blShow(false); U.uExpK.value = 1;
     THERM.ovScene.add(ov); renderer.render(THERM.ovScene, camera); scene.add(ov);
     hide.forEach((o, i) => { if (o) o.visible = was[i]; }); ov.visible = false; return;
   }
@@ -21403,7 +21411,7 @@ function loop(now) {
     if (DEV.ok) perfApply();
     statuesBefore(); skyPaintTick(); torchStale();
     const pr0 = pf0 ? perfT() : 0;
-    if (vr.on && state === "play" && (vr.scoped || vr.binos) && renderer.xr.isPresenting) vrZoomRender(); else if (PCX.on && state === "play" && !VRUI.on && thermalOk()) pcxThermRender(); else if (glassThermOn()) glassThermRender(); else renderer.render(scene, camera);
+    if (vr.on && state === "play" && (vr.scoped || vr.binos) && renderer.xr.isPresenting) vrZoomRender(); else if (PCX.on && state === "play" && !VRUI.on && (thermalOk() || ((vr.scoped || vr.binos) && lensGlass()))) pcxThermRender(); else if (glassThermOn()) glassThermRender(); else renderer.render(scene, camera);
     statuesAfter(); skyPaintAfter();
     if (pf0) { perfAdd("draw", perfT() - pr0); SPD.calls = renderer.info.render.calls; SPD.tris = renderer.info.render.triangles; }
     if (PHOTO.want) { try { photoShoot(); } catch (e) { PHOTO.want = false; console.warn("photo", e); } }
