@@ -29,7 +29,7 @@ async def main():
           return o; }""")
         png = r.pop("png"); open(sys.argv[2] if len(sys.argv) > 2 else "/dev/null", "wb").write(base64.b64decode(png.split(",")[1]))
         print("lab", json.dumps(r))
-        ok = r["lab"] == [True, 40, 5, True]   # (3.70: + termite glasses, 3.73: + cyborg glasses, 3.80: cyborg glasses gone, 3.81: + 4 glasses, 3.85: + 2, 3.88: + coloured pencils, 3.94: + blacklight, chameleon)
+        ok = r["lab"] == [True, 41, 5, True]   # (3.70: + termite glasses, 3.73: + cyborg glasses, 3.80: cyborg glasses gone, 3.81: + 4 glasses, 3.85: + 2, 3.88: + coloured pencils, 3.94: + blacklight, chameleon, 3.95: + glowforest)
         ok = ok and r["charKept"] == 7 and r["tweak"][1] > r["tweak"][0] and r["tweak"][2] == 1.2 and (r["night"] >= 22 or r["night"] <= 0) \
              and r["refill"] == [100, 100, 4] and r["lake"][0] and r["lake"][1] < 130 and r["sea"][0] == 1 and r["sea"][1] and r["sea"][2] < 40 and r["pred"] >= 1 and r["cache"] < 60
         print("PASS" if ok and not errs else "FAIL", errs[:5]); await b.close()
