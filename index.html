@@ -315,7 +315,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.05";              // Just Trees
+const VERSION = "4.06";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -13647,10 +13647,10 @@ const THERM_FN = `
         vec3 c = clamp(texture2D(uCol, uv).rgb * mix(1.0, uExpK, 0.7), 0.0, 1.0); float l = clamp(lum(texture2D(uCol, uv).rgb) * uExpK, 0.0, 1.0);   /* (3.93: as bright as a clear day, whatever the weather) */
         vec2 pa = paperAt(s); vec3 paper = vec3(0.965, 0.95, 0.9) - th(floor(pa * 800.0)) * 0.05 - th(floor(pa * 117.0)) * 0.025;
         /* (3.91) each surface its own strokes: where this point is in the world and which way it faces, so a near hill and a far one never share a line */
-        vec2 dS = px * 2.0 * uSpan; float dR = lin(uv + vec2(px.x, 0.0)), dU = lin(uv + vec2(0.0, px.y));
-        vec3 p0 = wpAt(s, d0), nr = cross(wpAt(s + vec2(dS.x, 0.0), dR) - p0, wpAt(s + vec2(0.0, dS.y), dU) - p0); nr = length(nr) > 1e-7 ? normalize(nr) : vec3(0.0, 1.0, 0.0);
+        vec2 dS = px * 2.0 * uSpan; float dR = lin(uv + vec2(px.x, 0.0) * 2.0), dU = lin(uv + vec2(0.0, px.y) * 2.0);   /* (4.06: two pixels over: a steadier slope, the same in both eyes) */
+        vec3 p0 = wpAt(s, d0), nr = cross(wpAt(s + vec2(dS.x, 0.0) * 2.0, dR) - p0, wpAt(s + vec2(0.0, dS.y) * 2.0, dU) - p0); nr = length(nr) > 1e-7 ? normalize(nr) : vec3(0.0, 1.0, 0.0);
         vec3 wt = pow(abs(nr), vec3(4.0)); wt /= (wt.x + wt.y + wt.z + 1e-5);
-        float mpp = d0 * dS.x / uZk / max(0.3, abs(dot(nr, normalize(uRot * vec3(s, -1.0)))));
+        float mpp = (uPin > 0.5 ? length(p0 - uMid) : d0) * dS.x / uZk / max(0.3, abs(dot(nr, uPin > 0.5 ? normalize(p0 - uMid) : normalize(uRot * vec3(s / uZk, -1.0)))));   /* (4.06) the stroke size from between your eyes: both eyes pick the same strokes */
         float Lg = log2(max(mpp, 1e-4) * 6.0), S0 = exp2(min(floor(Lg), 6.0)), fL = fract(Lg);
         vec3 q = p0 - floor(uCamP / 64.0) * 64.0;
         if (d0 < 1.6) { q = uPin > 0.5 ? (p0 - uMid) * uRot : vec3(s / uZk * d0, -d0); vec3 nv = nr * uRot; wt = pow(abs(nv), vec3(4.0)); wt /= (wt.x + wt.y + wt.z + 1e-5); }   /* what's in your hands moves with you: its strokes go with it */   /* the direction you're looking, so turning your head the strokes stay put on things */
@@ -13673,8 +13673,8 @@ const THERM_FN = `
         vec3 col = mix(pp, cc, (sky > 0.5 ? 0.66 : 0.6 + 0.22 * (1.0 - lc)) * (0.74 + 0.26 * pg));   /* (3.90) a good wash of each thing's colour, the sky too, the paper showing through */
         float dk = clamp((0.55 - lc) / 0.45, 0.0, 1.0), wp1 = 0.06 + 0.16 * dk;   /* pressure: darker things, thicker, darker strokes */
         float s1 = pLay(q, wt, S0, fL, 0.785, wp1, 1.0) * smoothstep(0.55, 0.4, lc) * ns;   /* (3.92) cross-hatched: a second direction comes in soon after the first, a third in the darkest */
-        float s2 = pLay(q, wt, S0, fL, -0.785, wp1 * 0.9, 5.0) * smoothstep(0.44, 0.3, lc) * ns;
-        float s3 = pLay(q, wt, S0 * 0.8, fL, 0.2, wp1 * 0.8, 9.0) * smoothstep(0.2, 0.08, lc) * ns;
+        float s2 = pLay(q, wt, S0, fL, -0.785, wp1 * 0.9, 5.0) * smoothstep(0.38, 0.24, lc) * ns;   /* (4.06: the second and third directions only in the darker shade: fewer crossings under a cloudy sky) */
+        float s3 = pLay(q, wt, S0 * 0.8, fL, 0.2, wp1 * 0.8, 9.0) * smoothstep(0.13, 0.05, lc) * ns;
         col = mix(col, cc * (0.8 - 0.15 * dk), s1 * 0.8 * (1.0 - far * 0.5));
         col = mix(col, cc * (0.64 - 0.12 * dk), s2 * 0.85 * (1.0 - far * 0.5));
         col = mix(col, cc * 0.38, s3 * 0.9);
