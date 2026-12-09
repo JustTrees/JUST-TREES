@@ -12397,7 +12397,7 @@ const vr = { on: false, base: null, ox: 0, oy: 0, oz: 0, yaw: 0, stand: 1.6, gun
 try { const hs = parseFloat(localStorage.getItem("jt-height-off")); if (isFinite(hs)) vr.hOff = hs; } catch (_) {}
 const VR_SCOPE_FOV = [18, 9, 5, 3, 2], VR_BINO_FOV = [60, 30, 18, 11, 7, 4.6, 3], VR_BINO_FOV2 = [60, 30, 18, 11, 7, 4.6, 3, 1.8];   // (they start much wider: about 2.7× and 4.5× before the old 7.5×)
 const zoomDamp = (k, at, lo, hi) => Math.max(lo, Math.min(hi, Math.pow(at / Math.max(1, k), .38)));   // how quickly a zoomed view follows: 1 at "at"×, slower above, quicker below
-const binoFovs = () => geoHas("tbinos") ? VR_BINO_FOV2 : VR_BINO_FOV;   // the binocular upgrade (Geocaching): one more step // VR sniper ≈ 4.6×, 9×, 17×, 28×, 42×; binoculars ≈ 7.5×, 12×, 18×, 28× (hunting is a long-shot game)
+const binoFovs = () => geoHas("tbinos") || (typeof BW !== "undefined" && BW.on && bwRegDone("woods")) ? VR_BINO_FOV2 : VR_BINO_FOV;   // the binocular upgrade (Geocaching): one more step // VR sniper ≈ 4.6×, 9×, 17×, 28×, 42×; binoculars ≈ 7.5×, 12×, 18×, 28× (hunting is a long-shot game)
 const scopeFovs = () => vr.gunKind !== "hunt" ? ZOOM_FOV.pvp.slice(1) : lootMode() ? VR_SCOPE_FOV.slice(0, Math.max(1, Math.min(5, vr.own.hunt || 1))) : VR_SCOPE_FOV;   // better stars, more zoom steps (red = all 5)
 const XRV = { ok: false };
 renderer.xr.enabled = true;
@@ -12977,6 +12977,7 @@ function vrTick(dt) {
   if (huntV && gameMode === "hunt" && vr.bowMode && main && off && state === "play" && !P.gliding && !(vr.cl && vr.cl.hold)) bowTick(dt, I, main, off, mainSide, offSide); else bowHide();   // the bow
   // binoculars (Hiking): both hands up at your face, both grips held
   vr.binos = (gameMode === "hike" || !vr.gunOut) && !!main && !!off && main.grip > .5 && off.grip > .5 && main.pos.distanceTo(I.head) < .3 && off.pos.distanceTo(I.head) < .3;
+  if (BW.on && main && state === "play" && !vr.binos && edge("bwcall", main.a)) bwCall(); else if (!BW.on) edge("bwcall", 0);   // bird watching: A whistles your call
   if (vr.binos && BW.on && state === "play") { if (edge("photo", main ? main.trig : 0)) bwSnap(); }   // bird watching: the trigger takes the bird's picture
   else if (vr.binos && DEV.ok && state === "play" && edge("photo", main ? main.trig : 0)) PHOTO.want = true; else if (!vr.binos) edge("photo", 0);   // the Dev camera
   if (vr.binos) { const B = vrBinos(); B.visible = true; B.position.copy(main.pos).add(off.pos).multiplyScalar(.5); B.quaternion.copy(main.rayQ).slerp(off.rayQ, .5); vr.zoom = Math.max(0, Math.min(binoFovs().length - 1, vr.zoom)); }
@@ -18354,7 +18355,7 @@ const BW_SP = [
   { id: "tanager", n: "Scarlet Tanager", c: [0xe41e1e, 0x161616, 0xe41e1e, 0xc0b898, 0xe41e1e], s: .9, at: "perch", song: "warble", f: 2600, r: 3 },
   { id: "bunting", n: "Indigo Bunting", c: [0x2a3ad8, 0x1e2ab0, 0x2a3ad8, 0x888888, 0x2a44e4], s: .7, at: "perch", song: "trill", f: 5000, r: 2 },
   { id: "wren", n: "Carolina Wren", c: [0x9e5e2c, 0x7a4620, 0x9e5e2c, 0x777777, 0xe4b47e], s: .65, at: "ground", song: "teakettle", f: 3200, r: 1 },
-  { id: "owl", n: "Barred Owl", c: [0x8c7c68, 0x6c5c4a, 0x9c8c76, 0xe0c060, 0xdcd0bc], owl: 1, s: 2.2, at: "perch", song: "hoot", f: 330, r: 3 },
+  { id: "owl", night: 1, n: "Barred Owl", c: [0x8c7c68, 0x6c5c4a, 0x9c8c76, 0xe0c060, 0xdcd0bc], owl: 1, s: 2.2, at: "perch", song: "hoot", f: 330, r: 3 },
   { id: "heron", n: "Great Blue Heron", c: [0x6c7c92, 0x5c6c82, 0xeeeef2, 0xe0b030, 0x8494aa], tall: 1, s: 3, at: "water", song: "croak", f: 300, r: 2 },
   { id: "kingfisher", n: "Belted Kingfisher", c: [0x4a6a9a, 0x3a5a8a, 0x4a6a9a, 0x222222, 0xf2f2f0], crest: 1, s: 1, at: "perch", song: "rattle", f: 3000, r: 3, wet: 1 },
   { id: "hummingbird", n: "Ruby-throated Hummingbird", c: [0x3a8e3a, 0x2a6a2a, 0x3a8e3a, 0x222222, 0xd01a3a], s: .4, at: "hover", song: "chip", f: 6000, r: 3 },
@@ -18383,10 +18384,14 @@ const BW_SP = [
   { id: "kingvulture", n: "King Vulture", c: [0xf0ece4, 0x1c1c1c, 0xe8702a, 0xe8302a, 0xf0ece4], face: 0x9a3ad0, s: 3.2, at: "soar", song: "croak", f: 300, r: 3, b: ["rainforest", "tropical"] },
   { id: "harpy", n: "Harpy Eagle", c: [0x5a5a62, 0x2a2a30, 0xa8a8b0, 0x222222, 0xf0f0ec], crestFan: [0x2a2a30], billK: ["cone", 0x222222, .3], s: 3.4, at: "perch", song: "scream", f: 2000, r: 4, b: ["rainforest"] },
   { id: "painted", n: "Painted Bunting", c: [0xe0302a, 0x3aa840, 0x2a40d8, 0x888888, 0xe0302a], s: .7, at: "perch", song: "warble", f: 4200, r: 3, b: ["temperate", "swamp", "badlands"] },
-  { id: "lyrebird", n: "Superb Lyrebird", c: [0x6a4a34, 0x5a3e2a, 0x6a4a34, 0x333333, 0x7a5a40], lyre: [0xc07a40, 0xece4d4], s: 1.8, at: "ground", song: "mimic", f: 2000, r: 4, b: ["redwood", "temperate", "rainforest"] }
+  { id: "lyrebird", n: "Superb Lyrebird", c: [0x6a4a34, 0x5a3e2a, 0x6a4a34, 0x333333, 0x7a5a40], lyre: [0xc07a40, 0xece4d4], s: 1.8, at: "ground", song: "mimic", f: 2000, r: 4, b: ["redwood", "temperate", "rainforest"] },
+  // night birds: only out after dark
+  { id: "whippoorwill", night: 1, n: "Eastern Whip-poor-will", c: [0x7a6448, 0x5e4a34, 0x846c50, 0x333333, 0x9a8264], s: .9, at: "ground", song: "whippoor", f: 1800, r: 2 },
+  { id: "barnowl", night: 1, n: "Barn Owl", c: [0xd8a868, 0xc89858, 0xf4ece0, 0xe8d8c0, 0xf8f2e8], owl: 1, face: 0xfaf6ee, s: 2, at: "perch", song: "screech", f: 1100, r: 3 },
+  { id: "nighthawk", night: 1, n: "Common Nighthawk", c: [0x4a4038, 0x3a322c, 0x4a4038, 0x333333, 0x8a8070], s: 1.2, at: "soar", song: "chip", f: 3000, r: 2 }
 ];
 const BW = { on: false, want: false, inited: false, birds: [], book: {}, t: 0, nextS: 0, amb: 0, aimT: 0, aim: null, snap: null, rt: null, buf: null, cam: null, mats: new Map(), img: new Map(), pg: 0 };
-try { BW.book = JSON.parse(localStorage.getItem("jt-birdbook") || "{}"); } catch (_) {}
+try { BW.book = JSON.parse(localStorage.getItem("jt-birdbook") || "{}"); BW.call = localStorage.getItem("jt-birdcall") || ""; } catch (_) {}
 const bwMat = c => { let m = BW.mats.get(c); if (!m) BW.mats.set(c, m = amat(c)); return m; };
 const bwBiome = () => biomeOf(set.lat * set.hemi);
 function bwGo() { BW.want = true; set.geoNet = false; set.comp = false; set.arena = null; setMode("hike"); mapRules(); renderSetup(); startNew(); }
@@ -18440,8 +18445,8 @@ function bwBuild(sp) {                                               // a small 
   g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
   return { g, body, head, wings, s, ly, fan };
 }
-function bwSpot(sp, near) {                                          // where a bird of this kind could be, 25-90 m from you (near: a short hop from there)
-  const c = near || [P.x, P.z], r0 = near ? 12 : 25, r1 = near ? 55 : 90;
+function bwSpot(sp, near, R0, R1) {                                          // where a bird of this kind could be, 25-90 m from you (near: a short hop from there)
+  const c = near || [P.x, P.z], r0 = R0 || (near ? 12 : 25), r1 = R1 || (near ? 55 : 90);
   for (let k = 0; k < 30; k++) {
     const a = Math.random() * 6.283, d = r0 + Math.random() * (r1 - r0), x = c[0] + Math.cos(a) * d, z = c[1] + Math.sin(a) * d;
     if (Math.abs(x) > EDGE - 8 || Math.abs(z) > EDGE - 8) continue; const h = H(x, z);
@@ -18460,17 +18465,46 @@ function bwSpot(sp, near) {                                          // where a 
   }
   return null;
 }
+const BW_REG = [                                                        // the book's regions: fill one for its reward
+  { id: "woods", n: "Woods", gift: "Sharper binoculars (one more zoom step)" },
+  { id: "wet", n: "Wetlands", gift: "Quiet feet: birds let you come twice as close" },
+  { id: "tropics", n: "Tropics", gift: "Sweet whistle: your calls are answered far more often" },
+  { id: "desert", n: "Desert", gift: "Steady hands: good pictures from further away" },
+  { id: "north", n: "Far North", gift: "Bird sense: you hear which way a new bird is" },
+  { id: "night", n: "Night", gift: "Night eyes: owls and nightjars come out at dusk too" }];
+const bwReg = sp => sp.night ? "night" : sp.at === "water" || sp.id === "kingfisher" ? "wet" : !sp.b ? "woods" : /rainforest|tropical/.test(sp.b[0]) ? "tropics" : /tundra|polar|boreal/.test(sp.b[0]) ? "north" : /desert|badlands/.test(sp.b[0]) ? "desert" : "woods";
+const bwRegDone = id => BW_SP.every(sp => bwReg(sp) !== id || BW.book[sp.id]);
+const bwGift = id => bwRegDone(id);
 const BW_TIER = [null, { n: "Common", col: "#e8e8e0", w: 4 }, { n: "Uncommon", col: "#7ee08a", w: 2 }, { n: "Rare", col: "#6ab4ff", w: .7 }, { n: "Legendary", col: "#ffcf3a", w: .2 }];
+function bwDark() { return nightNow() || (bwGift("night") && (hourNow > 18.5 || hourNow < 6)); }
+function bwDawn() { return !nightNow() && hourNow > 4.5 && hourNow < 8.5; }       // the dawn chorus
 function bwPick() {                                                  // which bird turns up: the ones that live here, the rare ones much less often (one legendary at a time)
-  const b = bwBiome(), leg = BW.birds.some(B => B.sp.r === 4), L = BW_SP.filter(sp => (!sp.b || sp.b.includes(b)) && !(leg && sp.r === 4)), wt = sp => BW_TIER[sp.r].w * (sp.b ? 1.5 : 1);
+  const b = bwBiome(), leg = BW.birds.some(B => B.sp.r === 4), dk = bwDark(), L = BW_SP.filter(sp => (!sp.b || sp.b.includes(b)) && !(leg && sp.r === 4) && (dk || !sp.night)),
+    wt = sp => BW_TIER[sp.r].w * (sp.b ? 1.5 : 1) * (dk ? (sp.night ? 6 : .12) : 1);   // after dark: the night birds, and a few late day birds
   let r = Math.random() * L.reduce((a, sp) => a + wt(sp), 0);
   for (const sp of L) { r -= wt(sp); if (r <= 0) return sp; } return L[0];
 }
-function bwSpawn() {
-  const sp = bwPick(), at = bwSpot(sp); if (!at) return;
+function bwSpawn(force) {
+  const sp = force || bwPick(), at = bwSpot(sp); if (!at) return null;
   const M = bwBuild(sp), B = { sp, M, x: at[0], y: at[1], z: at[2], st: sp.at === "soar" ? "soar" : "sit", t: 0, song: 1 + Math.random() * 6, stay: 20 + Math.random() * 50, yaw: Math.random() * 6.283,
     cx: at[0], cz: at[2], cr: 18 + Math.random() * 20, ca: Math.random() * 6.283, hop: 0 };
-  M.g.position.set(B.x, B.y, B.z); scene.add(M.g); BW.birds.push(B);
+  M.g.position.set(B.x, B.y, B.z); scene.add(M.g); BW.birds.push(B); return B;
+}
+function bwCall() {                                                  // A (PC: F): whistle the call you've picked; a bird of that kind may answer and come in
+  const sp = BW_SP.find(s => s.id === BW.call); if (!sp) { vrBanner("Photograph a bird to learn its call", 2, 2); return; }
+  if (BW.callT > 0) return; BW.callT = 4; bwVoice(sp.song, sp.f, .8, 0);
+  if (sp.b && !sp.b.includes(bwBiome())) { setTimeout(() => vrBanner("No answer: no " + sp.n + "s live here", 2.5, 2), 1500); return; }
+  if (sp.night && !bwDark()) { setTimeout(() => vrBanner("No answer: the " + sp.n + " only comes out at night", 2.5, 2), 1500); return; }
+  const odds = [0, .9, .7, .45, .25][sp.r] * (bwGift("tropics") ? 1.6 : 1);
+  setTimeout(() => {
+    if (!BW.on) return; if (Math.random() > odds) { vrBanner("No answer this time…", 1.8, 1); return; }
+    const dd = b => Math.hypot(b.x - P.x, b.z - P.z); let B = BW.birds.filter(b => b.sp.id === sp.id).sort((a, b) => dd(a) - dd(b))[0];
+    if (!B) { B = bwSpawn(sp); if (!B) { vrBanner("No answer this time…", 1.8, 1); return; } }
+    bwSong(B, Math.min(60, dd(B))); B.called = 25; B.stay = 25 + Math.random() * 15;
+    setTimeout(() => { if (!BW.birds.includes(B)) return;
+      if (B.st === "soar") { B.cx = P.x; B.cz = P.z; B.cr = 15 + Math.random() * 10; return; }
+      const to = bwSpot(sp.at === "ground" || sp.at === "water" || sp.at === "hover" ? sp : { at: "perch" }, [P.x, P.z], 9, 26) || bwSpot(sp.at === "ground" || sp.at === "water" || sp.at === "hover" ? sp : { at: "perch" }, [P.x, P.z], 9, 45); if (to) bwFly(B, to); }, 1200 + Math.random() * 1000);
+  }, 1500 + Math.random() * 1500);
 }
 function bwFly(B, to) { B.st = "fly"; B.f0 = [B.x, B.y, B.z]; B.f1 = to; B.ft = 0; B.fd = Math.max(1, Math.hypot(to[0] - B.x, to[2] - B.z) / 9); B.yaw = Math.atan2(to[0] - B.x, to[2] - B.z); }
 function bwDrop(B) { scene.remove(B.M.g); BW.birds.splice(BW.birds.indexOf(B), 1); }
@@ -18485,13 +18519,13 @@ function bwStart() {
 function bwTick(I, dt) {                                             // (from pvpHud, every frame)
   if (BW.want && state === "play" && !BW.inited) bwStart();
   if (!BW.on || state !== "play") return;
-  BW.t += dt; const want = 14;
+  BW.t += dt; const want = bwDawn() ? 20 : bwDark() ? 8 : 14;
   if ((BW.nextS -= dt) <= 0) { BW.nextS = 1.2; if (BW.birds.length < want) bwSpawn(); }
   const ex = P.x, ez = P.z;
   for (const B of BW.birds.slice()) {
     const sp = B.sp, M = B.M, d = Math.hypot(B.x - ex, B.z - ez); B.t += dt;
     if (d > 160) { bwDrop(B); continue; }
-    const scare = sp.at === "soar" ? 0 : sp.s > 2 ? 14 : sp.at === "ground" ? 9 : 6;
+    const scare = (sp.at === "soar" ? 0 : sp.s > 2 ? 14 : sp.at === "ground" ? 9 : 6) * (bwGift("wet") ? .5 : 1) * (B.called > 0 ? .5 : 1);
     if (B.st === "sit" || B.st === "hover") {
       if (d < scare || (B.stay -= dt) <= 0) { const to = bwSpot(sp.at === "ground" || sp.at === "water" || sp.at === "hover" ? sp : { at: "perch" }, [B.x, B.z]) || [B.x + (Math.random() - .5) * 60, B.y + 10, B.z + (Math.random() - .5) * 60];
         if (d < scare) { const ax = B.x - ex, az = B.z - ez, L = Math.max(.1, Math.hypot(ax, az)), aw = bwSpot(sp.at === "perch" ? { at: "perch" } : sp, [B.x + ax / L * 30, B.z + az / L * 30]); if (aw) to.splice(0, 3, ...aw); }
@@ -18515,9 +18549,14 @@ function bwTick(I, dt) {                                             // (from pv
       M.body.rotation.z = -.25; if (d > 120) { B.cx += (ex - B.cx) * dt * .05; B.cz += (ez - B.cz) * dt * .05; }
     }
     M.g.position.set(B.x, B.y, B.z); M.g.rotation.y = B.yaw;
-    if ((B.song -= dt) <= 0) { B.song = (sp.song === "drum" || sp.song === "hoot" || sp.song === "scream" ? 9 : 3.5) + Math.random() * 7; if (d < 110) bwSong(B, d); }
+    if ((B.song -= dt) <= 0) { B.song = ((sp.song === "drum" || sp.song === "hoot" || sp.song === "scream" ? 9 : 3.5) + Math.random() * 7) * (bwDawn() ? .5 : 1) * (bwDark() && !sp.night ? 4 : 1); if (d < 110) bwSong(B, d); }
   }
   if ((BW.amb -= dt) <= 0) { BW.amb = 5 + Math.random() * 9; bwAmbient(); }
+  if (BW.callT > 0) BW.callT -= dt; for (const B of BW.birds) if (B.called > 0) B.called -= dt;
+  if (bwGift("north") && (BW.senseT = (BW.senseT || 20) - dt) <= 0) { BW.senseT = 40;                // bird sense: which way the nearest new bird is
+    let best = null, bd = 130; for (const B of BW.birds) { const d = Math.hypot(B.x - P.x, B.z - P.z); if (!BW.book[B.sp.id] && d < bd) { bd = d; best = B; } }
+    if (best) { const f = new THREE.Vector3(); camera.getWorldDirection(f); const a = angDiff(Math.atan2(-(best.x - P.x), -(best.z - P.z)), Math.atan2(-f.x, -f.z));
+      vrBanner("Bird sense: a new bird " + (Math.abs(a) < .6 ? "ahead" : Math.abs(a) > 2.4 ? "behind you" : a > 0 ? "to your left" : "to your right") + ", about " + Math.round(bd / 10) * 10 + " m", 3, 1); } }
   bwAimTick(dt);
 }
 /* ---- the birds' songs, made up from tones and noise ---- */
@@ -18553,6 +18592,7 @@ function bwVoice(type, f, level, pan) {
     case "squawk": for (let k = 0; k < 1 + (Math.random() * 2 | 0); k++) { harsh(t, .45, f * 1.2, f * .7, V * 2, f * 1.3); t += .6; } break;
     case "frog": for (let k = 0; k < 2 + (Math.random() * 3 | 0); k++) { harsh(t, .18, f, f * .8, V * 1.4, f * 3); t += .32; } break;
     case "peeper": for (let k = 0; k < 6; k++) { tone(t, .12, f * .85, f * 1.1, V * .5); t += r(.25, .6); } break;
+    case "whippoor": for (let k = 0; k < 3; k++) { tone(t, .12, f * .9, f * 1.1, V * 1.2); tone(t + .14, .1, f * 1.3, f * .8, V); tone(t + .26, .2, f * .8, f * 1.4, V * 1.3); t += .7; } break;   // whip-poor-WILL
     case "peacock": for (let k = 0; k < 2; k++) { harsh(t, .25, f * .9, f * 1.6, V * 2, f * 1.5); harsh(t + .25, .45, f * 1.6, f * .9, V * 2.2, f * 1.6); t += 1; } break;   // may-AWW
     case "clatter": for (let k = 0; k < 24; k++) { noise(t, .04, f * (1 + (k % 2) * .3), 3, V * 2 * (1 - k * .03)); t += .07; } break;    // the shoebill's bill
     case "quack": for (let k = 0; k < 2 + (Math.random() * 3 | 0); k++) { harsh(t, .16, f * 1.1, f * .85, V * 1.8, 1100); t += .24; } break;
@@ -18578,11 +18618,11 @@ function bwFind() {                                                  // the bird
   const V = bwView(), half = V.fov * Math.PI / 360; let best = null, bs = 1e9;
   for (const B of BW.birds) { const v = new THREE.Vector3(B.x, B.y + B.M.ly + B.M.s * .35, B.z).sub(V.pos), d = v.length(); if (d < 1 || d > 160) continue;
     const ang = v.angleTo(V.dir); if (ang > half * .45) continue;
-    const size = B.M.s * 1.1 / d / (half * 2), sc = ang / half - size; if (sc < bs) { bs = sc; best = { B, d, ang, size, fill: size, mid: 1 - ang / (half * .45) }; } }
+    const size = B.M.s * 1.1 / d / (half * 2), sc = ang / half - size * .3; if (sc < bs) { bs = sc; best = { B, d, ang, size, fill: size, mid: 1 - ang / (half * .45) }; } }
   if (best && !losClear(bwView().pos.x, bwView().pos.y, bwView().pos.z, best.B.x, best.B.y + best.B.M.ly + best.B.M.s * .3, best.B.z)) best.hid = true;
   return best;
 }
-function bwStars(h) { return h.hid ? 0 : h.size < .04 ? 0 : h.size < .08 ? 1 : h.size > .16 && h.mid > .4 ? 3 : 2; }   // (size: the bird's length over the picture's height)
+function bwStars(h) { const k = bwGift("desert") ? .7 : 1; return h.hid ? 0 : h.size < .04 * k ? 0 : h.size < .08 * k ? 1 : h.size > .16 * k && h.mid > .4 ? 3 : 2; }   // (size: the bird's length over the picture's height)
 function bwAimTick(dt) {                                              // binoculars up: say what's in the middle (once it's in your book you know its name)
   if (!vr.binos) { BW.aim = null; return; }
   if ((BW.aimT -= dt) > 0) return; BW.aimT = .4; const h = bwFind(); BW.aim = h;
@@ -18595,13 +18635,17 @@ function bwSnap() {                                                  // the trig
   if (!h) { vrBanner("No bird in the middle of the picture", 1.4, 2); return true; }
   const st = bwStars(h), sp = h.B.sp; if (!st) { vrBanner(h.hid ? "Something's in the way" : "Too small to tell: zoom in or get closer", 1.6, 2); return true; }
   const E = BW.book[sp.id], fresh = !E, better = E && st > (E.st || 0);
-  if (fresh || better) { BW.book[sp.id] = { st, n: (E ? E.n : 0) + 1, at: E ? E.at : Date.now(), where: bwBiome() }; BW.snap = sp.id; }
+  const regWas = bwRegDone(bwReg(sp));
+  if (fresh || better) { BW.book[sp.id] = Object.assign(E || {}, { st, n: (E ? E.n : 0) + 1, at: E ? E.at : Date.now(), where: bwBiome() }); BW.snap = sp.id; }
+  if (fresh) { BW.call = sp.id; try { localStorage.setItem("jt-birdcall", sp.id); } catch (_) {} }
   else E.n++;
   bwSave();
   const n = Object.keys(BW.book).length;
   if (fresh) { vrBanner("New bird! " + sp.n + " · " + BW_TIER[sp.r].n + " " + "★".repeat(st) + " (" + n + " of " + BW_SP.length + ")", 4, 3);
     gunFoley(sp.r >= 3 ? [[.1, 880, .12, .1], [.22, 1108, .12, .1], [.34, 1320, .12, .1], [.46, 1760, .35, .12]] : [[.1, 880, .12, .1], [.22, 1320, .25, .1]]); }
   else vrBanner(sp.n + " " + "★".repeat(st) + (better ? " · a better picture for your book" : " · already in your book"), 2.2, 2);
+  if (fresh) setTimeout(() => vrBanner("You've learned the " + sp.n + "'s call: press A (PC: F) to call it", 3.5, 2), 4200);
+  if (!regWas && bwRegDone(bwReg(sp))) { const R = BW_REG.find(q => q.id === bwReg(sp)); setTimeout(() => { vrBanner(R.n + " page complete! Reward: " + R.gift, 6, 3); gunFoley([[0, 660, .15, .12], [.15, 880, .15, .12], [.3, 1100, .15, .12], [.45, 1320, .5, .14]]); }, 8000); }
   return true;
 }
 function bwSnapRender() {                                            // (after the frame) the picture for the book: the binoculars' view, small
@@ -18619,28 +18663,35 @@ function bwSnapRender() {                                            // (after t
   const E = BW.book[id]; if (!E) return; E.pic = cv.toDataURL("image/jpeg", .7); BW.img.delete(id); bwSave();
 }
 /* ---- the bird book: a page of cards, a picture for each bird you've photographed ---- */
+function bwPages() {                                                // the book's pages: each region on its own pages, 12 birds to a page
+  const out = []; for (const R of BW_REG) { const L = BW_SP.filter(sp => bwReg(sp) === R.id); for (let k = 0; k < L.length; k += 12) out.push({ R, L: L.slice(k, k + 12), all: L }); } return out;
+}
 function bwBookPanel() {
-  const Bk = uiPanel("birdbook", 1600, 1000, 2.0, 84, 1.45), PER = 12;
+  const Bk = uiPanel("birdbook", 1600, 1000, 2.0, 84, 1.45);
   Bk.paint = (g, P) => {
-    const n = Object.keys(BW.book).length; uiBg(g, P, "BIRD BOOK · " + n + " of " + BW_SP.length);
-    const pages = Math.ceil(BW_SP.length / PER); BW.pg = Math.max(0, Math.min(pages - 1, BW.pg));
-    BW_SP.slice(BW.pg * PER, BW.pg * PER + PER).forEach((sp, i) => {
-      const x = 60 + (i % 4) * 375, y = 120 + Math.floor(i / 4) * 255, E = BW.book[sp.id];
-      g.fillStyle = E ? "rgba(255,255,255,.1)" : "rgba(0,0,0,.25)"; uiRound(g, x, y, 355, 240, 14); g.fill();
-      if (E) { g.strokeStyle = BW_TIER[sp.r].col; g.lineWidth = sp.r >= 3 ? 5 : 2; uiRound(g, x + 2, y + 2, 351, 236, 13); g.stroke(); }
-      if (E && E.pic) { let im = BW.img.get(sp.id); if (!im) { im = new Image(); im.onload = () => uiDraw(Bk); im.src = E.pic; BW.img.set(sp.id, im); } if (im.complete && im.naturalWidth) g.drawImage(im, x + 10, y + 10, 335, 188); }
+    const pages = bwPages(); BW.pg = Math.max(0, Math.min(pages.length - 1, BW.pg || 0)); const pg = pages[BW.pg], got = pg.all.filter(sp => BW.book[sp.id]).length, done = got === pg.all.length;
+    uiBg(g, P, "BIRD BOOK · " + Object.keys(BW.book).length + " of " + BW_SP.length);
+    g.font = "bold 28px sans-serif"; g.textAlign = "left"; g.fillStyle = done ? UIC.sun : UIC.text; g.fillText(pg.R.n + " · " + got + " of " + pg.all.length + (done ? " · COMPLETE" : ""), 60, 136);
+    g.textAlign = "right"; g.font = "24px sans-serif"; g.fillStyle = done ? UIC.sun : UIC.dim; g.fillText((done ? "Reward: " : "Fill the page: ") + pg.R.gift, 1540, 136);
+    pg.L.forEach((sp, i) => {
+      const x = 60 + (i % 4) * 375, y = 155 + Math.floor(i / 4) * 245, E = BW.book[sp.id], mine = BW.call === sp.id;
+      g.fillStyle = E ? "rgba(255,255,255,.1)" : "rgba(0,0,0,.25)"; uiRound(g, x, y, 355, 230, 14); g.fill();
+      if (E) { g.strokeStyle = mine ? "#ffffff" : BW_TIER[sp.r].col; g.lineWidth = mine ? 7 : sp.r >= 3 ? 5 : 2; uiRound(g, x + 2, y + 2, 351, 226, 13); g.stroke(); }
+      if (E && E.pic) { let im = BW.img.get(sp.id); if (!im) { im = new Image(); im.onload = () => uiDraw(Bk); im.src = E.pic; BW.img.set(sp.id, im); } if (im.complete && im.naturalWidth) g.drawImage(im, x + 10, y + 10, 335, 180); }
       else { g.fillStyle = E ? "#" + sp.c[0].toString(16).padStart(6, "0") : "rgba(255,255,255,.12)"; g.beginPath(); g.ellipse(x + 177, y + 110, 60, 40, 0, 0, 7); g.fill(); g.beginPath(); g.arc(x + 230, y + 80, 28, 0, 7); g.fill();
         if (!E) { g.fillStyle = UIC.dim; g.font = "bold 60px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("?", x + 177, y + 105); } }
-      g.textAlign = "center"; g.textBaseline = "alphabetic"; g.font = "bold 26px sans-serif"; g.fillStyle = E ? UIC.text : UIC.dim;
-      g.fillText(E ? sp.n : sp.b ? "??? (" + sp.b[0] + ")" : "???", x + 177, y + 222);
+      g.textAlign = "center"; g.textBaseline = "alphabetic"; g.font = "bold 25px sans-serif"; g.fillStyle = E ? UIC.text : UIC.dim;
+      g.fillText(E ? sp.n : sp.night ? "??? (at night)" : sp.b ? "??? (" + sp.b[0] + ")" : "???", x + 177, y + 216);
       if (E) { g.font = "24px sans-serif"; g.fillStyle = UIC.sun; g.fillText("★".repeat(E.st) + "☆".repeat(3 - E.st), x + 300, y + 40); }
+      if (mine) { g.font = "bold 22px sans-serif"; g.fillStyle = "#ffffff"; g.fillText("♪ your call", x + 290, y + 180); }
       g.font = "bold 20px sans-serif"; g.fillStyle = BW_TIER[sp.r].col; g.textAlign = "left"; g.fillText(BW_TIER[sp.r].n.toUpperCase(), x + 18, y + 36);
     });
-    g.font = "28px sans-serif"; g.fillStyle = UIC.dim; g.textAlign = "center"; g.fillText("Page " + (BW.pg + 1) + " of " + pages, 800, 955);
+    g.font = "26px sans-serif"; g.fillStyle = UIC.dim; g.textAlign = "center"; g.fillText("Tap a bird to pick its call (A / F)  ·  page " + (BW.pg + 1) + " of " + pages.length, 740, 955);
   };
-  uiBtn(Bk, 1100, 910, 200, 76, "‹", () => { BW.pg--; }, { fs: 44, personal: true });
-  uiBtn(Bk, 1320, 910, 200, 76, "›", () => { BW.pg++; }, { fs: 44, personal: true });
-  uiBtn(Bk, 80, 910, 300, 76, "Back", () => vruiOpen(state === "play" ? "pause" : "wip"), { fs: 36, personal: true });
+  for (let i = 0; i < 12; i++) uiBtn(Bk, 60 + (i % 4) * 375, 155 + Math.floor(i / 4) * 245, 355, 230, "", () => { const pg = bwPages()[BW.pg], sp = pg && pg.L[i]; if (sp && BW.book[sp.id]) { BW.call = sp.id; try { localStorage.setItem("jt-birdcall", sp.id); } catch (_) {} if (SND.ctx) bwVoice(sp.song, sp.f, .6, 0); } }, { ghost: true, personal: true });
+  uiBtn(Bk, 1180, 910, 160, 76, "‹", () => { BW.pg--; }, { fs: 44, personal: true });
+  uiBtn(Bk, 1360, 910, 160, 76, "›", () => { BW.pg++; }, { fs: 44, personal: true });
+  uiBtn(Bk, 80, 910, 260, 76, "Back", () => vruiOpen(state === "play" ? "pause" : "wip"), { fs: 36, personal: true });
 }
 function pvpHud(I, dt) {
   archTick(I, dt); bwTick(I, dt);
