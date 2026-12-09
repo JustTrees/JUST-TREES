@@ -315,7 +315,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.10";              // Just Trees
+const VERSION = "4.11";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -525,6 +525,7 @@ function hourText(h) {
 let gameMode = "hike";                       // "hike", "hunt" or "pvp"
 let hourNow = 10;                            // the hour the world is lit for
 let GLOBE = null;                                              // the Geocaching globe (see globeSetup)
+var BIRDWORLD = false;                                          // (4.11) Bird watching: its own little planet, 10 km round
 const GEO = { on: false, caches: [], found: new Set(), target: null, tT: 0, saveT: 0, mz: 0, foods: [], warn: 100, beepT: 0, objs: new Map(), gps: null, reAt: false,
   items: new Set(), food: 100, water: 100, cant: 0, aid: 1, spray: 4, worn: new Set(), sprays: [], frT: 0, sipT: 0, nvK: 0, held: null, heldObj: null, leaves: [], pops: [] };   // (the gear)
 const COMP_SIZES = [["medium", "M", 10], ["large", "L", 15], ["xl", "XL", 20], ["xxl", "XXL", 25], ["xxxl", "XXXL", 35]];   // Competitive Treeocashing: map size → the top level (Bigg Wigg)
@@ -4327,7 +4328,7 @@ function* enMake(ch) {
     if ((k & 7) === 7 && enOver()) { yield "trees"; E.cur = ch; }
     const x = x0 + R() * C0, z = z0 + R() * C0, e = envAt(x, z, R);
     if (e.dens <= 0 || R() * attMax > e.attempts) continue;
-    const t = e.treeAt(x, z, H(x, z), R, enWrap(x), enWrap(z)); if (t) { t.env = e; trees.push(t); }
+    const t = e.treeAt(x, z, H(x, z), R, enWrap(x), enWrap(z)); if (t && !archRoadOff(x, z)) { t.env = e; trees.push(t); }
   }
   {                                                  // a lone tree or a few small hardy ones near some bare summits
     const V1 = EN_GW, g = ch.hg, W = 7, rm = new Float32Array(V1 * V1), mx = new Float32Array(V1 * V1);
@@ -8853,8 +8854,8 @@ function generate() {
   clearSquad(); vbClear(); if (!LAB.on) statPing();
   HIKEMAP = ARENA ? null : HIKE_FORCE || (gameMode === "hike" && VR_ON && vr.on ? (set.hikeMap === "endless" ? "endless" : "island") : gameMode === "hunt" && VR_ON && vr.on && huntEndless() ? "endless" : VR_ON && vr.on && pvpEndless() ? "endless" : null);   // (Bot battle can be endless) // (Hunting can be Endless)
   const EN = HIKEMAP === "endless";
-  GLOBE = EN ? { R: GLB.R, tp: [0, 0, 0], llT: 0, utc: 0, lat: 0, lon: 0, p: [0, 0, 1], ax: [1, 0, 0], az: [0, 0, 1], Nf: null, Ef: null } : null;   // Geocaching: the little globe
-  CURVE.x = GLOBE ? 1 / (2 * GLB.R) : 0; if (GEO.on && !(GLOBE && geoMode())) geoStop();   // (every endless map is the planet; Treeocashing only when it's Treeocashing)
+  GLOBE = EN ? { R: BIRDWORLD ? 10000 / (2 * Math.PI) : GLB.R, tp: [0, 0, 0], llT: 0, utc: 0, lat: 0, lon: 0, p: [0, 0, 1], ax: [1, 0, 0], az: [0, 0, 1], Nf: null, Ef: null } : null;   // Geocaching: the little globe
+  CURVE.x = GLOBE ? 1 / (2 * GLOBE.R) : 0; if (GEO.on && !(GLOBE && geoMode())) geoStop();   // (every endless map is the planet; Treeocashing only when it's Treeocashing)
   const full = !GEO.labWant && DEV.ok && DEV.full && (set.geoNet || geoMode()) && !set.comp; GEO.fullWant = full;   // Dev: Full level (online or solo Treeocashing)
   if (GLOBE) GLOBE.sv = !geoMode() || set.comp ? null : GEO.labWant ? { n: 49, found: Array.from({ length: 49 }, (_, i) => i + 1), score: 0, kills: 0 } : full ? { n: GEO_TOP, found: Array.from({ length: GEO_TOP }, (_, i) => i + 1), score: 0, kills: 0 } : geoLoad();   // (the Gear Lab: everything, saved nowhere) // (the planet is this game's own; only your level carries over)
   ENDLESS = EN ? { chunks: new Map(), cells: new Set(), want: [], job: null, cur: null, scanT: 0, scanX: 1e9, scanZ: 1e9, solidQ: new Set(), shQ: new Set(), dropQ: new Set(), ts: 0, slice: 1e9, seen: new Set(), shoreC: [0, 0], farC0: [0, 0], farT: 0, nearDirty: true, mapBusy: false } : null;
@@ -9120,7 +9121,7 @@ function generate() {
     if (ARENA) rand = arenaRand(seed, k);                          // each try on its own
     const x = (rand() - .5) * (S - 30), z = (rand() - .5) * (S - 30), h = H0(x, z);
     const t = treeAt(x, z, h, rand, x, z); if (!t) continue;
-    if (ARENA && arenaOff(ARENA.treesOff, x, z)) { treesCut++; continue; }
+    if ((ARENA && arenaOff(ARENA.treesOff, x, z)) || archRoadOff(x, z)) { treesCut++; continue; }
     allTrees.push(t);
     t.ob = addObstacle(x, z, 1, false, 1); setTreeSize(t);
   }
@@ -9142,7 +9143,7 @@ function generate() {
         let kind = TROPIC(biome) ? "broad" : biome === "desert" ? "joshua" : "fir"; if (kind === "broad" && season === "winter") kind = "bare";
         const s = (.3 + rand() * .3) * (biome === "tundra" ? .8 : 1), vi = pickVar(kind, false), v = .78 + rand() * .4;
         const t = { x, y: 0, z, s, ry: rand() * Math.PI * 2, c: new THREE.Color(v, v, v), vi, kind, peak: true };
-        stretch(t); if (ARENA && arenaOff(ARENA.treesOff, x, z)) { placed++; continue; }
+        stretch(t); if ((ARENA && arenaOff(ARENA.treesOff, x, z)) || archRoadOff(x, z)) { placed++; continue; }
         allTrees.push(t);
         t.ob = addObstacle(x, z, 1, false, 1); setTreeSize(t);
         placed++;
@@ -9383,7 +9384,7 @@ function generate() {
   const RGr = rockGeos(), RG = { ...RGr, ...sectionGeos() }, rr = {}; for (const k in RG) rr[k] = [];
   const tone = { swamp: [.78, .84, .74], badlands: [1.3, .62, .44], rainforest: [.8, .86, .76], desert: [1.14, .8, .6], tropical: [.86, .84, .8], temperate: [1, .97, .93], boreal: [.95, .95, .95], tundra: [.98, .94, .9], polar: [.9, .94, 1] }[TB(biome)];
   const rc = () => { const v = .8 + rand() * .35; return new THREE.Color(v * tone[0], v * tone[1], v * tone[2]); };
-  const aRocks = ARENA && ARENA.rocks !== undefined ? ARENA.rocks : 1, rockCut = (x, z) => !!ARENA && arenaOff(ARENA.rocksOff, x, z);   // an arena's amount of rocks, and the ones taken away
+  const aRocks = ARENA && ARENA.rocks !== undefined ? ARENA.rocks : 1, rockCut = (x, z) => (!!ARENA && arenaOff(ARENA.rocksOff, x, z)) || archRoadOff(x, z, 6);   // an arena's amount of rocks, and the ones taken away
   const rockAt = (k, x, z, s, sink, extra = {}) => rockCut(x, z) || inLava(x, z, s * 1.6 + 2) || (biome === "badlands" && slopeNy(x, z) < .8) ? 0 : rr[k].push({ x, y: seat(x, z, s * .7, s * sink), z, s, ry: rand() * 6.28, tx: (rand() - .5) * .4, tz: (rand() - .5) * .4, c: rc(), ...extra });
   const rpos = () => [(rand() - .5) * (S - 30), (rand() - .5) * (S - 30)];
   const grad = (x, z) => { const e = 2; return [(H(x + e, z) - H(x - e, z)) / (2 * e), (H(x, z + e) - H(x, z - e)) / (2 * e)]; };
@@ -9510,7 +9511,7 @@ function generate() {
     else [x, z] = rpos();
     const h = H(x, z);
     if (h < water + .3 || slopeNy(x, z) < .7 || Math.abs(x) > HALF - 5 || Math.abs(z) > HALF - 5 || nearRiver(x, z, 1) || inLava(x, z, 3)) continue;
-    if (ARENA && arenaOff(ARENA.treesOff, x, z)) continue;
+    if ((ARENA && arenaOff(ARENA.treesOff, x, z)) || archRoadOff(x, z, 3.5)) continue;
     const kind = bushKind(), vi = Math.floor(rand() * BUSHV), v = .78 + rand() * .4;
     const s = (biome === "tundra" || biome === "polar") ? .45 + rand() * .45 : biome === "rainforest" ? 1.3 + rand() * 1.4 : biome === "badlands" ? .9 + rand() * 1.6 : .7 + rand() * .6;   // rainforest: thick undergrowth
     bushRecs[kind][vi].push({ x, y: seat(x, z, s * .5, .06), z, s, ry: rand() * 6.28, c: new THREE.Color(v, v, v), tile: tileOf(x, z) });
@@ -12907,8 +12908,8 @@ function vrTick(dt) {
   vr.moveAmt += ((mag > .15 ? 1 : 0) - vr.moveAmt) * Math.min(1, dt * 6);
   let turn = 0;
   if (main) {
-    const zoomed = vr.scoped || vr.binos, upDown = Math.abs(main.sy) > Math.abs(main.sx);   // (4.07) scoped or in the binoculars: up/down zooms, left/right still turns you
-    if (zoomed) { if (edge("zin", upDown ? -main.sy : 0)) vr.zoom++; if (edge("zout", upDown ? main.sy : 0)) vr.zoom--; }
+    const camZ = BW.on && BW.camOut && !vr.binos, zoomed = vr.scoped || vr.binos || camZ, upDown = Math.abs(main.sy) > Math.abs(main.sx);   // (4.07) scoped or in the binoculars: up/down zooms, left/right still turns you
+    if (zoomed) { if (edge("zin", upDown ? -main.sy : 0)) { if (camZ) BW.camZ = Math.min(camZoomMax(), BW.camZ + 1); else vr.zoom++; } if (edge("zout", upDown ? main.sy : 0)) { if (camZ) BW.camZ = Math.max(0, BW.camZ - 1); else vr.zoom--; } }
     if (zoomed && upDown) { edge("tr", 0); edge("tl", 0); }
     else if (set.turn === "smooth") { const a = Math.abs(main.sx); if (a > .2) turn = -Math.sign(main.sx) * TURN_SMOOTH * dt * Math.min(1, (a - .2) / .7); }   // smooth turning, faster the further you push
     else { if (edge("tr", main.sx)) turn = -Math.PI / 6; if (edge("tl", -main.sx)) turn = Math.PI / 6; }
@@ -12968,7 +12969,7 @@ function vrTick(dt) {
       if (edge("trig", main.trig) && !GUN.auto) fire();
       if (edge("b", main.b)) placeMark(G.localToWorld(new THREE.Vector3(...S.muzzle)), _v1.set(0, 0, -1).applyQuaternion(G.quaternion).clone());
     }
-  } else { fireHeld = false; vr.two = false; vr.scoped = false; vr.ads = false; vr.climb = 0; vr.gunInit = false; if (vr.rl) vr.rl.grab = null; if (vr.cross) vr.cross.visible = false; if (!huntV && main && edge("b", main.b)) placeMark(main.rayPos, _v1.set(0, 0, -1).applyQuaternion(main.rayQ).clone()); }
+  } else { fireHeld = false; vr.two = false; vr.scoped = false; vr.ads = false; vr.climb = 0; vr.gunInit = false; if (vr.rl) vr.rl.grab = null; if (vr.cross) vr.cross.visible = false; if (!huntV && !BW.on && main && edge("b", main.b)) placeMark(main.rayPos, _v1.set(0, 0, -1).applyQuaternion(main.rayQ).clone()); }
   if (huntV && vr.nadeMode && main && state === "play" && !(GEO.packOpen || GEO.trigLock || GEO.sleep) && !P.gliding && !(MP.dead > 0) && !(vr.cl && vr.cl.hold === mainSide)) {
     nadeTickArc(main, I.head); if (edge("trig", main.trig)) vrThrowNade(main);
   } else nadeHide();
@@ -12977,8 +12978,9 @@ function vrTick(dt) {
   if (huntV && gameMode === "hunt" && vr.bowMode && main && off && state === "play" && !P.gliding && !(vr.cl && vr.cl.hold)) bowTick(dt, I, main, off, mainSide, offSide); else bowHide();   // the bow
   // binoculars (Hiking): both hands up at your face, both grips held
   vr.binos = (gameMode === "hike" || !vr.gunOut) && !!main && !!off && main.grip > .5 && off.grip > .5 && main.pos.distanceTo(I.head) < .3 && off.pos.distanceTo(I.head) < .3;
-  if (BW.on && main && state === "play" && !vr.binos && edge("bwcall", main.a)) bwCall(); else if (!BW.on) edge("bwcall", 0);   // bird watching: A whistles your call
-  if (vr.binos && BW.on && state === "play") { if (edge("photo", main ? main.trig : 0)) bwSnap(); }   // bird watching: the trigger takes the bird's picture
+  if (BW.on && main && state === "play" && !vr.binos && edge("bwcall", main.b)) bwCall(); else if (!BW.on) edge("bwcall", 0);   // bird watching: B whistles your call (4.11: A is the camera)
+  bwCamTick(main, dt);                                                  // (4.11) the camera
+  if (BW.on) edge("photo", 0);
   else if (vr.binos && DEV.ok && state === "play" && edge("photo", main ? main.trig : 0)) PHOTO.want = true; else if (!vr.binos) edge("photo", 0);   // the Dev camera
   if (vr.binos) { const B = vrBinos(); B.visible = true; B.position.copy(main.pos).add(off.pos).multiplyScalar(.5); B.quaternion.copy(main.rayQ).slerp(off.rayQ, .5); vr.zoom = Math.max(0, Math.min(binoFovs().length - 1, vr.zoom)); }
   else if (binos) binos.visible = false;
@@ -13520,7 +13522,7 @@ const THERM_FN = `
       vec2 pinUV(vec2 s, vec2 uv){ if (uPin < 0.5) return uv; float d = lin(uv); vec3 v = (uCamP + uRot * vec3(s / uZk * d, -d) - uMid) * uRot; return 0.5 + (v.xy / max(1e-4, -v.z)) * uZk / (2.0 * uSpan); }   /* (4.02) in the headset: where this point of the world sits in the picture from between your eyes, so grain, shimmer and strokes stay on the thing in both eyes */
       vec2 paperAt(vec2 s){ vec3 d = uRot * normalize(vec3(s / uZk, -1.0));   /* (4.03) the paper: on a big sphere round you (3 m), so it stays put as you look round, and in the headset both eyes see it at the same place */
         if (uPin > 0.5) { vec3 o = uCamP - uMid; float b = dot(o, d), c = dot(o, o) - 9.0; d = normalize(o + d * (-b + sqrt(max(0.0, b * b - c)))); }
-        return vec2(atan(d.x, -d.z), asin(clamp(d.y, -1.0, 1.0))); }
+        return vec2(atan(d.x, -d.z), asin(clamp(d.y, -1.0, 1.0))) * uZk; }   /* (zoomed in: the grain stays its size on screen) */
       uniform float uGl;                                      /* 3.71: 1 = the termite glasses: crisper lines, far ones fainter, warm bodies with a sharp edge */
       float hotAt(vec2 uv){ vec4 m = texture2D(uCol, uv); return step(0.85, m.r) * step(m.g, 0.15) * step(0.85, m.b); }
       vec3 thermal(vec2 s){                                   /* 2.64: the thermal scope: black, red jittery outlines of everything, warm bodies glowing */
@@ -14383,7 +14385,7 @@ function vruiParts() {
   uiBtn(M, 90, 850, 380, 90, "Exit VR", () => { vrExit(); }, { fs: 34, personal: true });
   uiBtn(M, 1070, 850, 240, 90, "Dev", () => vruiOpen("dev"), { fs: 36, hide: () => !DEV.ok, paintCol: "#3a4a6a" });
   uiBtn(M, 300, 20, 800, 110, "", () => devTitleTap(), { ghost: true });
-  bwBookPanel();                                                       // (4.08) the bird book
+  bwBookPanel(); bwRollPanel(); bwBirdPanel();                        // (4.08) the bird book (4.11: the camera roll, a bird's page)
   devPanels(); glabPanel(); gunLabPanel(); geoHostPanel(); labPanel(); arenasPanel(); vbPanel();
   // ---- online: host a room (you're straight in its lobby, with a code to share) or join one ----
   const MPP = uiPanel("mp", 1400, 900, 2.0, 74, 1.45);
@@ -14516,6 +14518,9 @@ function vruiParts() {
   // ---- the little map turning in front of you ----
   const Pv = uiPanel("preview", 1600, 430, 2.2, 56, 2.05);
   Pv.paint = (g, P) => {
+    if (geoPickOn() && BIRDWORLD) { uiBg(g, P); g.textAlign = "center"; g.font = "bold 52px sans-serif"; g.fillStyle = UIC.text; g.fillText("Bird watching · the bird world", 800, 90);   // (4.11)
+      g.font = "34px sans-serif"; g.fillStyle = UIC.dim; g.fillText("Bird level " + bwLevel() + " · a world 10 km round · every kind of land close together", 800, 150); g.font = "bold 30px sans-serif"; g.fillStyle = UIC.sun;
+      g.fillText(GEO.pickP ? "You'll start at " + geoFmt(glLatLon(GEO.pickP)[0], "N", "S") + " " + geoFmt(glLatLon(GEO.pickP)[1], "E", "W") + " · point again to change it" : "Point at the globe and pull the trigger to choose where you start", 800, 262); return; }
     if (geoPickOn()) { uiBg(g, P); g.textAlign = "center"; const others = MP.code ? mpOpen().length : 0, hostL = mpGuest() ? mpOpen().find(L => L.id === MP.hostId) : null;   // (3.81) Treeocashing
       g.font = "bold 52px sans-serif"; g.fillStyle = UIC.text; g.fillText("Treeocashing · " + (hostL ? (hostL.tag || "Someone") + "'s planet" : "a new planet"), 800, 90);
       g.font = "34px sans-serif"; g.fillStyle = UIC.dim; g.fillText("Level " + GEO.found.size + " · a planet 50 km round" + (others ? " · " + (others + 1) + " players on it" : ""), 800, 150);
@@ -14571,6 +14576,8 @@ function vruiParts() {
   Pa.paint = (g, P) => { uiBg(g, P, "Paused"); g.textAlign = "center"; g.font = "28px sans-serif"; g.fillStyle = UIC.dim; uiWrap(g, gameMode === "hunt" ? $("huntStats").textContent : mapSummary()[0], 550, 140, 1000, 34);
     if (state === "play") { g.font = "bold 28px sans-serif"; g.fillStyle = UIC.sun; g.fillText("The game keeps going for everyone while this is open", 550, 184); } };   // online, only you stop
   [["Resume", () => vruiResume(), { primary: true, personal: true }],
+   ["Camera roll", () => { BW.rollSel = null; BW.rollAll = null; vruiOpen("camroll"); }, { personal: true, hide: () => !BW.on }],
+   ["Lens filter", () => { const L = [0, ...camFilters().map(f => f[1])], i = L.indexOf(BW.filter || 0); BW.filter = L[(i + 1) % L.length]; }, { personal: true, hide: () => !BW.on || !camFilters().length, labelFn: () => "Lens filter · " + (BW.filter ? (CAM_FILTERS.find(f => f[1] === BW.filter) || [0, 0, "?"])[2] : "none") }],
    ["Bird book", () => vruiOpen("birdbook"), { personal: true, hide: () => !BW.on, labelFn: () => "Bird book · " + Object.keys(BW.book).length + " of " + BW_SP.length }],
    ["Trail guide", () => { GUIDE.sel = 0; GUIDE.pg = 0; const L = guidePages(), i = L.findIndex(p => !p.lock && !GUIDE.seen.has(p.k)); if (i >= 0) { GUIDE.sel = i; GUIDE.pg = Math.floor(i / 9); } vruiOpen("guide"); },
      { personal: true, hide: () => !GEO.on || set.comp, labelFn: () => { const n = guideNew(); return "Trail guide" + (n ? " · " + n + " new" : ""); } }],   // (3.47)
@@ -15733,7 +15740,7 @@ function vruiOpen(stage) {
   if (stage === "setup" && MP.code) stage = "lobby";             // online, the map settings sit beside the lobby
   if (stage !== "lobby" || VRUI.stage !== "lobby") VRUI.edit = false;
   const I = vr.readInputs ? vr.readInputs() : null;
-  const inWorld = stage === "pause" || stage === "perf" || stage === "guide" || (stage === "birdbook" && state === "play") || (stage === "height" && VRUI.afterH === "pause");   // set your height without leaving the game
+  const inWorld = stage === "pause" || stage === "perf" || stage === "guide" || ((stage === "birdbook" || stage === "camroll" || stage === "bwbird") && state === "play") || (stage === "height" && VRUI.afterH === "pause");   // set your height without leaving the game
   vruiPlace(I, inWorld);
   if (!inWorld && ((renderer.xr.isPresenting && vr.base) || PCX.on)) { if (vr.base) renderer.xr.setReferenceSpace(vr.base); vr.ox = vr.oy = vr.oz = 0; vr.yaw = 0; }
   VRUI.inWorld = inWorld;
@@ -15892,7 +15899,7 @@ function pickSpawn(p) {                                     // the nearest good 
 /* (3.81) Treeocashing's start: the whole planet as a big floating globe (the hand map's globe, bumps and all, shared), slowly turning.
    Point at it and pull the trigger: the nearest land to that spot is where you'll start (a pin shows it). Play builds the land there
    behind the fade and puts your next cache close by. Not pointing at it = you start where the game picked (online: by your friends). */
-const geoPickOn = any => (any || VRUI.stage === "preview") && GEO.on && !!GLOBE && !COMP.on && !set.comp;
+const geoPickOn = any => (any || VRUI.stage === "preview") && (GEO.on || BIRDWORLD) && !!GLOBE && !COMP.on && !set.comp;
 function geoPickGlobe() {
   const outer = new THREE.Group(), spin = new THREE.Group(); outer.add(spin);
   const U0 = geoGlobe().userData;
@@ -15930,7 +15937,7 @@ function geoPickAt(lp) {                                          // pointed at 
 }
 function geoPickGo() {                                            // (behind the fade) start where you pointed: the land built there, your next cache close by
   const q = GEO.pickP; GEO.pickP = null; if (!q || !GLOBE) return;
-  geoTeleport(q); geoNearCache();
+  geoTeleport(q); if (GEO.on) geoNearCache();
 }
 // a little model of the map: the land, water, every tree as a tiny cone, and a yellow pin where you'll start
 function buildDiorama() {
@@ -17734,7 +17741,7 @@ function arrowsTick(dt) {
     const R = ARROWS[i], st = Math.min(.05, dt); R.t += st;
     const a = R.p, b = _bw1.copy(a).addScaledVector(R.v, st); b.y -= .5 * BOW.g * st * st; R.v.y -= BOW.g * st;
     const seg = a.distanceTo(b); let done = R.t > BOW.life || outMap(b.x, b.z) || b.y < -500;
-    if (seg > 1e-6 && !done && ARCH.on) { const ah = archHit(a, b); if (ah) { const dir = _bw2.subVectors(b, a).normalize().clone(); archOnHit(ah, R, dir); if (R.fire && ah.T) fireSpot(ah.p, null, 2); done = true; a.copy(ah.p); } }
+    if (seg > 1e-6 && !done && ARCH.on) { archRings(a, b); const ah = archHit(a, b); if (ah) { const dir = _bw2.subVectors(b, a).normalize().clone(); archOnHit(ah, R, dir); if (R.fire && ah.T) fireSpot(ah.p, null, 2); done = true; a.copy(ah.p); } }
     if (seg > 1e-6 && !done) {
       const d = _bw2.subVectors(b, a).divideScalar(seg), h = castShot(a, d, seg, R.cs);
       if (h.kind) {
@@ -18099,6 +18106,7 @@ function ufoTick(I, dt) {
   const guest = !!MP.code && !MP.host;
   if (!guest) {
     const night = ufoNight(), nk = Math.floor(((GLOBE ? GLOBE.utc : hourNow) + (GLOBE ? 0 : 0)) / 24 * 1) + (GEO.found ? GEO.found.size * 0 : 0);
+    if (night && UFO.night !== "n" && BIRDWORLD) { UFO.night = "n"; let nn = 0; try { nn = (+localStorage.getItem("jt-birdnights") || 0) + 1; localStorage.setItem("jt-birdnights", String(nn)); } catch (_) {} UFO.plan = nn % 3 === 0 ? { kind: "close", at: 30 + Math.random() * 150 } : Math.random() < .3 ? { kind: "light", at: 10 + Math.random() * 300 } : null; }   // (4.11) the bird world: every third night, a close encounter
     if (night && UFO.night !== "n") { UFO.night = "n"; const r = Math.random(); UFO.plan = r < 1 / 500 ? { kind: "close", at: 20 + Math.random() * 200 } : r < .1 ? { kind: "light", at: 10 + Math.random() * 300 } : null; }
     if (!night && UFO.night !== "d") { UFO.night = "d"; UFO.plan = Math.random() < 1 / 60 ? { kind: "glint", at: 30 + Math.random() * 500 } : null; }
     if (UFO.plan && !UFO.s && (UFO.plan.at -= dt) <= 0) { ufoStart(UFO.plan.kind); UFO.plan = null; }
@@ -18175,28 +18183,30 @@ function ufoNet(o) {                                                    // a gue
   S.x = o.p[0]; S.y = o.p[1]; S.z = o.p[2]; S.dim = o.d; if (o.w && !S.wob) S.wob = o.w; if (o.b && !S.blinkN) { S.blinkN = o.b; S.blinkT = -1; } S.trio = !!o.tr; S.flee = o.f; S.ca = o.c;
   if (o.k === "close") { UFO.hush = .9; ufoHum(.8); }
 }
-/* ---- (4.08) ARCHERY: a bow-only mode with three games.
-   range: stand at the line, five targets out to 45 m, three ends of six arrows, rings score 10 to 1.
-   balloons: balloons drift up from the field in front of you for 60 s; pop them (gold ones are worth 5).
-   ride: you're on horseback, cantering along a trail that's laid as you go through the hills; game appears along the way: hunt it from the saddle. ---- */
-const ARCH = { on: false, kind: "", inited: false, score: 0, best: {}, t: 0, tg: [], bl: [], stuck: [], pops: [], hud: null, hudCv: null, hudKey: "", phase: "", end: 0, shots: 0, msgT: 0,
-  ride: false, h: 0, sp: 0, gait: 0, horse: null, eye: new THREE.Vector3(), nextGame: 0, kills: 0, x0: 0, z0: 0, yaw: 0 };
+/* ---- ARCHERY (4.08; 4.11 two games). A bow-only mode.
+   field: targets everywhere round you as you walk, no animals; balloons come up from the ground round you and rise, all sizes and colours. Endless; your best score is kept.
+   ride: galloping down a road cut through the trees, curving through the hills; rings to shoot through, targets and game along the sides. Endless too. ---- */
+const ARCH = { on: false, kind: "", inited: false, score: 0, best: {}, t: 0, tg: [], bl: [], rings: [], stuck: [], pops: [], hud: null, hudCv: null, hudKey: "", phase: "", msgT: 0,
+  ride: false, h: 0, sp: 0, gait: 0, horse: null, eye: new THREE.Vector3(), kills: 0, x0: 0, z0: 0, yaw: 0, nextB: 0, nextT: 0, ringN: 0, tgtN: 0, killPts: 0 };
 try { ARCH.best = JSON.parse(localStorage.getItem("jt-arch-best") || "{}"); } catch (_) {}
-const ARCH_NAME = { range: "Target range", balloons: "Balloon pop", ride: "Horseback hunt" };
-function archGo(kind) { ARCH.want = kind; set.geoNet = false; set.comp = false; set.arena = null; setMode("hunt"); set.huntMap = "island"; set.dino = false; mapRules(); renderSetup(); startNew(); }
-function archOpenDir() {                                             // the clearest way to shoot from here: the fewest trunks over the next 50 m, flat and dry
+const ARCH_NAME = { field: "Targets", ride: "Horseback" };
+function archGo(kind) {                                               // one tap: a new place, a few things shaken up, and off you go
+  ARCH.want = kind; set.geoNet = false; set.comp = false; set.arena = null; setMode("hunt"); set.huntMap = "island"; set.dino = false;
+  if (kind === "ride") { set.density = .75 + Math.random() * .2; set.size = "large"; set.rough = .45 + Math.random() * .4; set.weather = ["clear", "clear", "cloudy", "fog", "rain"][Math.floor(Math.random() * 5)]; set.hour = 8 + Math.random() * 9; }   // thick woods to cut the road through, daylight
+  mapRules(); renderSetup(); startNew();
+}
+function archOpenDir() {                                             // the clearest way to look from here: the fewest trunks over the next 50 m, flat and dry
   let best = 0, bs = -1e9;
   for (let k = 0; k < 24; k++) { const a = k / 24 * 6.283, fx = -Math.sin(a), fz = -Math.cos(a); let sc = 0;
     for (let d = 4; d <= 52; d += 4) { const x = P.x + fx * d, z = P.z + fz * d; if (H(x, z) < water + .3) sc -= 6; if (lvBlocked(x, z, groundAt(x, z), 9)) sc -= 3; sc -= Math.abs(H(x, z) - H(P.x, P.z)) * .08; }
-    for (let side = -1; side <= 1; side += 2) for (let d = 10; d <= 45; d += 7) { const x = P.x + fx * d - fz * side * 6, z = P.z + fz * d + fx * side * 6; if (lvBlocked(x, z, groundAt(x, z), 9)) sc -= 1; }
     if (sc > bs) { bs = sc; best = a; } }
   return best;
 }
-function archClearTrees(fx, fz, len, wid) {                          // the range is mown: the trees in the lane are hidden (their trunks no longer stop arrows)
-  const cx = Math.floor(P.x / 8), cz = Math.floor(P.z / 8), R = Math.ceil((len + 10) / 8);
-  for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) { const list = obstacles.get(obK(cx + i, cz + j)); if (!list) continue;
-    for (let k = list.length - 1; k >= 0; k--) { const o = list[k], dx = o.x - P.x, dz = o.z - P.z, along = dx * fx + dz * fz, side = Math.abs(-dx * fz + dz * fx);
-      if (along > -3 && along < len && side < wid) { list.splice(k, 1); if (o.inst) { const [m, idx] = o.inst; const M = new THREE.Matrix4(); m.getMatrixAt(idx, M); M.scale(new THREE.Vector3(0, 0, 0)); m.setMatrixAt(idx, M); m.instanceMatrix.needsUpdate = true; } } } }
+function archClearAt(x, z, rad) {                                     // the trees within rad of a point are cut (hidden; their trunks no longer stop arrows or the horse)
+  const R = Math.ceil(rad / 8) + 1, ci = Math.floor(x / 8), cj = Math.floor(z / 8);
+  for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) { const list = obstacles.get(obK(ci + i, cj + j)); if (!list) continue;
+    for (let k = list.length - 1; k >= 0; k--) { const o = list[k]; if (o.tr === undefined || Math.hypot(o.x - x, o.z - z) > rad) continue; list.splice(k, 1);
+      if (o.inst) { const [m, idx] = o.inst; const M = new THREE.Matrix4(); m.getMatrixAt(idx, M); M.scale(new THREE.Vector3(0, 0, 0)); m.setMatrixAt(idx, M); m.instanceMatrix.needsUpdate = true; } } }
 }
 function archTargetTex() {
   if (ARCH.ttex) return ARCH.ttex; const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d");
@@ -18206,77 +18216,144 @@ function archTargetTex() {
   g.strokeStyle = "#222"; g.lineWidth = 1; g.beginPath(); g.moveTo(124, 128); g.lineTo(132, 128); g.moveTo(128, 124); g.lineTo(128, 132); g.stroke();
   return ARCH.ttex = new THREE.CanvasTexture(c);
 }
+const ARCH_MAT = {};
+const archMat = c => ARCH_MAT[c] || (ARCH_MAT[c] = new THREE.MeshLambertMaterial({ color: c }));
+function archTarget(x, z, r, lx, lz, up) {                            // a target on a straw bale and two legs, facing (lx, lz); up: raised on a taller stand
+  const gy = groundAt(x, z), g = new THREE.Group(), fy = 1.25 + r * .3 + (up || 0);
+  const face = new THREE.Mesh(ARCH.faceG || (ARCH.faceG = new THREE.CircleGeometry(1, 48)), ARCH.faceM || (ARCH.faceM = new THREE.MeshLambertMaterial({ map: archTargetTex() }))); face.scale.setScalar(r); face.position.y = fy;
+  const bale = new THREE.Mesh(ARCH.baleG || (ARCH.baleG = new THREE.CylinderGeometry(1.08, 1.08, .3, 32).rotateX(Math.PI / 2)), archMat(0xc9a85a)); bale.scale.set(r, r, 1); bale.position.set(0, fy, -.16);
+  for (const s2 of [-1, 1]) { const L = fy + r * .7 + .2, leg = new THREE.Mesh(ARCH.legG || (ARCH.legG = new THREE.BoxGeometry(.06, 1, .06)), archMat(0x6a4a2a)); leg.scale.y = L; leg.position.set(s2 * r * .7, L / 2 - .2, -.3); leg.rotation.x = -.18; g.add(leg); }
+  g.add(face, bale); g.position.set(x, gy, z); g.lookAt(lx, gy, lz); scene.add(g); g.updateMatrixWorld(true);
+  const T = { g, face, r, stuck: [] }; ARCH.tg.push(T); return T;
+}
+function archDropTarget(T) { scene.remove(T.g); for (const m of T.stuck) scene.remove(m); ARCH.tg.splice(ARCH.tg.indexOf(T), 1); }
+function archRing(x, y, z, fx, fz) {                                  // a hoop on a post: shoot through it; it faces along the road
+  const g = new THREE.Group(), r = .75, gy = groundAt(x, z);
+  const hoop = new THREE.Mesh(ARCH.hoopG || (ARCH.hoopG = new THREE.TorusGeometry(.75, .06, 8, 40)), archMat(0xe8402a)); hoop.position.y = y;
+  const post = new THREE.Mesh(ARCH.legG || (ARCH.legG = new THREE.BoxGeometry(.06, 1, .06)), archMat(0x6a4a2a)); post.scale.set(1.6, y - r, 1.6); post.position.y = (y - r) / 2;
+  g.add(hoop, post); g.position.set(x, gy, z); g.rotation.y = Math.atan2(fx, fz); scene.add(g); g.updateMatrixWorld(true);
+  const c = hoop.getWorldPosition(new THREE.Vector3()), n = new THREE.Vector3(fx, 0, fz).normalize();
+  ARCH.rings.push({ g, hoop, c, n, r, done: false });
+}
 function archClear() {
-  for (const T of ARCH.tg) scene.remove(T.g); for (const B of ARCH.bl) scene.remove(B.g); for (const A of ARCH.stuck) scene.remove(A); for (const Q of ARCH.pops) scene.remove(Q.m);
-  ARCH.tg = []; ARCH.bl = []; ARCH.stuck = []; ARCH.pops = [];
+  for (const T of ARCH.tg) { scene.remove(T.g); for (const m of T.stuck) scene.remove(m); } for (const B of ARCH.bl) scene.remove(B.g); for (const Q of ARCH.rings) scene.remove(Q.g);
+  for (const A of ARCH.stuck) scene.remove(A); for (const Q of ARCH.pops) scene.remove(Q.m);
+  ARCH.tg = []; ARCH.bl = []; ARCH.rings = []; ARCH.stuck = []; ARCH.pops = [];
   if (ARCH.horse) { scene.remove(ARCH.horse.g); ARCH.horse = null; } ARCH.ride = false;
-  if (ARCH.pathM) { scene.remove(ARCH.pathM); ARCH.pathM.geometry.dispose(); ARCH.pathM = null; } ARCH.path = null;
+  if (ARCH.pathM) { scene.remove(ARCH.pathM); ARCH.pathM.geometry.dispose(); ARCH.pathM = null; }
   if (ARCH.hud) ARCH.hud.visible = false;
 }
-function archStart() {                                               // the first frame of an archery game: the bow in your hand, the field set out
-  archClear(); ARCH.inited = true; ARCH.kind = ARCH.want; ARCH.want = ""; ARCH.on = true; ARCH.score = 0; ARCH.shots = 0; ARCH.end = 0; ARCH.t = 0; ARCH.kills = 0; ARCH.phase = "play";
+function archStart() {                                               // the first frame of an archery game: the bow in your hand, and off you go
+  archClear(); ARCH.inited = true; ARCH.kind = ARCH.want === "ride" ? "ride" : "field"; ARCH.want = ""; ARCH.on = true; ARCH.score = 0; ARCH.t = 0; ARCH.kills = 0; ARCH.phase = "play";
+  ARCH.ringN = ARCH.tgtN = ARCH.killPts = 0; ARCH.k0 = hunt.kills;
   clearLoot(); vr.own.bow = Math.max(vr.own.bow || 0, 3); vr.bowMode = true; vr.gunOut = false;
-  const a = archOpenDir(), fx = -Math.sin(a), fz = -Math.cos(a); ARCH.yaw = a; ARCH.x0 = P.x; ARCH.z0 = P.z;
-  if (ARCH.kind !== "ride") { for (const A of beasts.slice()) enAnimDrop(A); archClearTrees(fx, fz, 55, ARCH.kind === "balloons" ? 22 : 9); }
-  if (ARCH.kind === "range") {
-    const D = [[10, -2.5, .4], [18, 2.5, .5], [26, -3, .6], [35, 3, .7], [45, 0, .8]];
-    for (const [d, sd, r] of D) { const x = P.x + fx * d - fz * sd, z = P.z + fz * d + fx * sd, gy = groundAt(x, z), g = new THREE.Group();
-      const face = new THREE.Mesh(new THREE.CircleGeometry(r, 48), new THREE.MeshLambertMaterial({ map: archTargetTex() })); face.position.y = 1.25 + r * .3;
-      const bale = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.08, r * 1.08, .3, 32).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xc9a85a })); bale.position.set(0, face.position.y, -.16);
-      for (const s2 of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(.06, 1.6 + r, .06), new THREE.MeshLambertMaterial({ color: 0x6a4a2a })); leg.position.set(s2 * r * .7, (1.6 + r) / 2 - .2, -.3); leg.rotation.x = -.18; g.add(leg); }
-      g.add(face, bale); g.position.set(x, gy, z); g.lookAt(P.x, gy, P.z); scene.add(g); g.updateMatrixWorld(true);
-      ARCH.tg.push({ g, face, r, d }); }
-    vrBanner("Target range: 3 ends of 6 arrows. Bullseye 10.", 4, 2);
-  } else if (ARCH.kind === "balloons") { ARCH.nextB = 1; vrBanner("Balloon pop: 60 seconds. Gold balloons are worth 5.", 4, 2); }
-  else { archHorse(); ARCH.ride = true; ARCH.h = a; ARCH.sp = 0; ARCH.nextGame = 3; vrBanner("Horseback hunt: the horse follows the trail. Hunt from the saddle.", 4, 2); }
+  const a = archOpenDir(); ARCH.yaw = a; ARCH.x0 = P.x; ARCH.z0 = P.z;
+  if (ARCH.kind === "field") { for (const A of beasts.slice()) enAnimDrop(A); ARCH.nextB = 2; ARCH.nextT = 0; for (let k = 0; k < 22; k++) archFieldTarget(true);
+    vrBanner("Targets: walk anywhere, shoot anything. Balloons come up round you (the small ones and gold ones are worth more).", 5, 2); }
+  else { archHorse(); ARCH.ride = !!ROAD.pts; ARCH.h = a; ARCH.sp = 0; if (!ROAD.pts) vrBanner("No road on this map", 3, 2); vrBanner("Horseback: gallop down the road. Shoot through the rings, hit the targets, hunt the game at the sides.", 5, 2); }
 }
-function archHorse() {                                               // a horse: blocky, brown, a dark mane; legs that swing at a canter
+function archFieldTarget(first) {                                     // a target somewhere round you (further off once you're under way, more often ahead of you)
+  const f = new THREE.Vector3(); camera.getWorldDirection(f);
+  for (let k = 0; k < 20; k++) {
+    const a = first || Math.random() < .4 ? Math.random() * 6.283 : Math.atan2(f.x, f.z) + (Math.random() - .5) * 2.2, d = first ? 10 + Math.random() * 55 : 40 + Math.random() * 40;
+    const x = P.x + Math.sin(a) * d, z = P.z + Math.cos(a) * d; if (Math.abs(x) > EDGE - 8 || Math.abs(z) > EDGE - 8 || H(x, z) < water + .3 || nearObstacle(x, z, 1.6) || slopeNy(x, z) < .8) continue;
+    const r = .3 + Math.random() * .6, up = Math.random() < .2 ? 1 + Math.random() * 2.5 : 0;
+    return archTarget(x, z, r, P.x + (Math.random() - .5) * 20, P.z + (Math.random() - .5) * 20, up);
+  }
+  return null;
+}
+function archBalloon() {                                              // one comes up from the ground somewhere round you
+  for (let k = 0; k < 10; k++) {
+    const a = Math.random() * 6.283, d = 7 + Math.random() * 45, x = P.x + Math.sin(a) * d, z = P.z + Math.cos(a) * d; if (H(x, z) < water + .2 || nearObstacle(x, z, .8)) continue;
+    const gold = Math.random() < .07, cols = [0xe8302a, 0x2a7ae8, 0x2ac85a, 0xf0a020, 0xc03ad0, 0xf05aa0, 0x20d0d0, 0xf4f4f4], col = gold ? 0xffc81a : cols[Math.floor(Math.random() * cols.length)];
+    const r = gold ? .24 : .18 + Math.random() * .42, g = new THREE.Group(), b = new THREE.Mesh(ARCH.balG || (ARCH.balG = new THREE.SphereGeometry(1, 18, 14)), ARCH_MAT["b" + col] || (ARCH_MAT["b" + col] = new THREE.MeshPhongMaterial({ color: col, shininess: 90, specular: 0x666666 })));
+    b.scale.set(r, r * 1.2, r); g.add(b);
+    const s2 = new THREE.Mesh(ARCH.strG || (ARCH.strG = new THREE.CylinderGeometry(.004, .004, 1.1, 4)), archMat(0xeeeeee)); s2.position.y = -r * 1.2 - .55; g.add(s2);
+    g.position.set(x, groundAt(x, z) + .3, z); scene.add(g);
+    ARCH.bl.push({ g, r: r * 1.1, col, gold, pts: gold ? 5 : r < .28 ? 3 : r < .4 ? 2 : 1, vy: (gold ? 2.4 : .8 + Math.random() * 1.2), ph: Math.random() * 6, dead: false, y0: g.position.y }); return;
+  }
+}
+function archHorse() {                                               // a horse: blocky, brown, a dark mane; legs that swing at a gallop
   const g = new THREE.Group(), M = c => new THREE.MeshLambertMaterial({ color: c }), brown = M(0x7a4a26), dark = M(0x2a1a10), box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; };
-  box(.6, .6, 1.7, brown, 0, 1.25, 0);                                  // body
+  box(.6, .6, 1.7, brown, 0, 1.25, 0);
   const neck = box(.32, .9, .4, brown, 0, 1.75, -.85); neck.rotation.x = .55;
   const head = box(.26, .3, .62, brown, 0, 2.12, -1.3); head.rotation.x = .3;
-  box(.08, .7, .5, dark, 0, 1.85, -.8).rotation.x = .55;                // mane
+  box(.08, .7, .5, dark, 0, 1.85, -.8).rotation.x = .55;
   const tail = box(.1, .7, .12, dark, 0, 1.15, .95); tail.rotation.x = -.5;
-  box(.5, .08, .6, M(0x3a2414), 0, 1.58, .05);                          // saddle
+  box(.5, .08, .6, M(0x3a2414), 0, 1.58, .05);
   const legs = []; for (const [x, z] of [[-.2, -.65], [.2, -.65], [-.2, .65], [.2, .65]]) { const p = new THREE.Group(); p.position.set(x, 1.0, z); const l = new THREE.Mesh(new THREE.BoxGeometry(.14, 1.0, .14), brown); l.position.y = -.5; p.add(l); const hf = new THREE.Mesh(new THREE.BoxGeometry(.16, .12, .18), dark); hf.position.y = -1.0; p.add(hf); g.add(p); legs.push(p); }
-  scene.add(g); ARCH.horse = { g, legs, head, tail };
+  scene.add(g); ARCH.horse = { g, legs, head, tail, neck };
 }
-function archPathStep(p) {                                            // the next 3 m of the trail from p: round trees, water and steep ground, never off the island, wandering a little
-  const edge = Math.max(Math.abs(p.x), Math.abs(p.z)) > EDGE * .72, home = Math.atan2(p.x, p.z);
-  ARCH.trail += (Math.random() - .5) * .22; if (edge) ARCH.trail += angDiff(home, ARCH.trail) * .25; ARCH.trail += angDiff(p.h, ARCH.trail) * .04;
-  let bh = p.h, bs = 1e9; const h0 = H(p.x, p.z);
-  for (let k = -5; k <= 5; k++) { const hh = p.h + k * .12, fx = -Math.sin(hh), fz = -Math.cos(hh); let sc = Math.abs(angDiff(hh, ARCH.trail)) * 2;
-    for (const d of [3, 7, 12]) { const x = p.x + fx * d, z = p.z + fz * d; if (H(x, z) < water + .4) sc += 8; if (lvBlocked(x, z, groundAt(x, z), .5)) sc += d < 8 ? 6 : 2; sc += Math.max(0, Math.abs(H(x, z) - h0) / d - .3) * 10; }
-    if (sc < bs) { bs = sc; bh = hh; } }
-  return { x: p.x - Math.sin(bh) * 3, z: p.z - Math.cos(bh) * 3, h: bh };
+/* the road (4.11): one loop round the island, laid out when the map is made (so the trees, bushes and rocks on it never grow). Its line is smooth: a
+   wandering circle, kept on dry land and off the steepest ground, then evened out many times so it never kinks. The horse gallops round it forever. */
+const ROAD = { want: false, pts: null, grid: null, len: 0 };
+function roadBuild() {
+  const N = 720, Rm = EDGE, rs = new Float32Array(N), p1 = Math.random() * 6.28, p2 = Math.random() * 6.28, p3 = Math.random() * 6.28;
+  for (let i = 0; i < N; i++) { const a = i / N * 6.2832, pref = Rm * (.46 + .07 * Math.sin(3 * a + p1) + .05 * Math.sin(5 * a + p2) + .03 * Math.sin(2 * a + p3)); let best = pref, bs = 1e9;
+    for (let dr = -.3; dr <= .3; dr += .015) { const r = pref + dr * Rm; if (r < .15 * Rm || r > .82 * Rm) continue; const x = Math.cos(a) * r, z = Math.sin(a) * r, h = H(x, z);
+      const c = Math.abs(dr) + (h < water + 1.2 ? 6 : 0) + Math.max(0, .9 - slopeNy(x, z)) * 4 + (inLava(x, z, 4) ? 6 : 0); if (c < bs) { bs = c; best = r; } }
+    rs[i] = best; }
+  for (let pass = 0; pass < 14; pass++) { const o = rs.slice(); for (let i = 0; i < N; i++) rs[i] = (o[(i - 2 + N) % N] + 2 * o[(i - 1 + N) % N] + 3 * o[i] + 2 * o[(i + 1) % N] + o[(i + 2) % N]) / 9; }
+  const raw = []; for (let i = 0; i < N; i++) { const a = i / N * 6.2832; raw.push([Math.cos(a) * rs[i], Math.sin(a) * rs[i]]); }
+  const pts = []; let acc = 0; pts.push({ x: raw[0][0], z: raw[0][1] });                 // every 2 m along it
+  for (let i = 1; i <= N; i++) { const a = raw[i - 1], b = raw[i % N], L = Math.hypot(b[0] - a[0], b[1] - a[1]); let t = 2 - acc;
+    while (t <= L) { pts.push({ x: a[0] + (b[0] - a[0]) * t / L, z: a[1] + (b[1] - a[1]) * t / L }); t += 2; } acc = L - (t - 2); }
+  const n = pts.length; for (let i = 0; i < n; i++) { const a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n]; pts[i].h = Math.atan2(-(b.x - a.x), -(b.z - a.z)); pts[i].s = i * 2; }
+  const grid = new Map(); for (const p of pts) { const k = Math.floor(p.x / 8) * 100003 + Math.floor(p.z / 8); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(p); }
+  ROAD.pts = pts; ROAD.grid = grid; ROAD.len = n * 2;
 }
-function archPathDraw() {                                             // the trail itself: a ribbon of trodden dirt laid on the ground
-  const L = ARCH.path; if (L.length < 2) return; const n = L.length, pos = new Float32Array(n * 6), idx = [];
-  for (let i = 0; i < n; i++) { const p = L[i], q = L[Math.min(n - 1, i + 1)], r = L[Math.max(0, i - 1)], dx = q.x - r.x, dz = q.z - r.z, l = Math.hypot(dx, dz) || 1, sx = -dz / l * 1.1, sz = dx / l * 1.1;
-    pos.set([p.x + sx, groundAt(p.x + sx, p.z + sz) + .06, p.z + sz, p.x - sx, groundAt(p.x - sx, p.z - sz) + .06, p.z - sz], i * 6);
-    if (i < n - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); }
+function archRoadOff(x, z, w) {                                       // (the map's making) is this spot on the road? (w: how far either side is kept clear)
+  try { if (!ROAD.want) return false; } catch (_) { return false; }   // (the first map can be made before this part of the code has run)
+  if (!ROAD.pts) { try { roadBuild(); } catch (e) { console.warn("road", e); ROAD.want = false; return false; } }
+  const r = w || 4.5, ci = Math.floor(x / 8), cj = Math.floor(z / 8);
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = ROAD.grid.get((ci + i) * 100003 + cj + j); if (l) for (const p of l) if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) return true; }
+  return false;
+}
+function roadAt(s) {                                                  // a point on the road, s metres round it (smooth between its points), and its heading
+  const L = ROAD.pts, n = L.length, f = ((s / 2) % n + n) % n, i = Math.floor(f), u = f - i, p0 = L[(i - 1 + n) % n], p1 = L[i], p2 = L[(i + 1) % n], p3 = L[(i + 2) % n];
+  const cr = (a, b, c, d) => .5 * ((2 * b) + (-a + c) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (-a + 3 * b - 3 * c + d) * u * u * u);
+  return { x: cr(p0.x, p1.x, p2.x, p3.x), z: cr(p0.z, p1.z, p2.z, p3.z), h: p1.h + angDiff(p2.h, p1.h) * u };
+}
+function archRoadThing(q) {                                           // beside the road: a ring to shoot through, a target, or game coming out of the trees
+  const fx = -Math.sin(q.h), fz = -Math.cos(q.h), side = Math.random() < .5 ? -1 : 1, rx = -fz * side, rz = fx * side, r = Math.random();
+  if (r < .4) { const off = 1.5 + Math.random() * 2.2; archRing(q.x + rx * off, 2.2 + Math.random() * 1.5, q.z + rz * off, fx, fz); }
+  else if (r < .78) { const off = 3.4 + Math.random() * 1, x = q.x + rx * off, z = q.z + rz * off; if (H(x, z) > water + .3) archTarget(x, z, .4 + Math.random() * .35, q.x - fx * 15, q.z - fz * 15, Math.random() < .3 ? 1.2 : 0); }
+  else { const nat = (NATIVE[biomeOf(set.lat * set.hemi)] || NATIVE.temperate).map(n => n[0]).filter(k => !FLY[k] && !LEGEND[k] && !PRED[k] && k !== "monkey" && k !== "seal");
+    const kind = nat.length ? nat[Math.floor(Math.random() * nat.length)] : "buck", n = kind === "rabbit" ? 1 : 1 + Math.floor(Math.random() * 3);
+    for (let j = 0; j < n; j++) { const off = 2 + Math.random() * 6, x = q.x + rx * off + fx * j * 2, z = q.z + rz * off + fz * j * 2; if (H(x, z) < water + .5) continue; const A = addGround(kind, x, z, [x, z]); if (A) A.archRide = true; } }
+}
+function archPathDraw() {                                             // the road itself, all the way round: trodden dirt, 5 m wide (five points across, so it lies on the ground)
+  const L = ROAD.pts, n = L.length, W = 5, pos = new Float32Array((n + 1) * W * 3), idx = [];
+  for (let i = 0; i <= n; i++) { const p = L[i % n], cx = Math.cos(p.h), cz = -Math.sin(p.h);
+    for (let k = 0; k < W; k++) { const o = (k / (W - 1) - .5) * 5, x = p.x + cx * o, z = p.z + cz * o; pos.set([x, groundAt(x, z) + .12, z], (i * W + k) * 3); }
+    if (i < n) for (let k = 0; k < W - 1; k++) { const a = i * W + k, b = a + W; idx.push(a, a + 1, b, a + 1, b + 1, b); } }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  if (!ARCH.pathM) { ARCH.pathM = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x8a6a48, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); ARCH.pathM.receiveShadow = true; scene.add(ARCH.pathM); }
-  else { ARCH.pathM.geometry.dispose(); ARCH.pathM.geometry = g; }
+  ARCH.pathM = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x8a6a48, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); ARCH.pathM.receiveShadow = true; ARCH.pathM.frustumCulled = false; scene.add(ARCH.pathM);
 }
-function archRide(dt) {                                              // (from update) the horse canters along the trail; the trail is laid ahead as you go
-  const Hh = ARCH.horse; if (!Hh) return;
-  if (!ARCH.path) { ARCH.path = [{ x: P.x, z: P.z, h: ARCH.h }]; ARCH.trail = ARCH.h; ARCH.ps = 0; }
-  const L = ARCH.path; let grew = false;
-  while ((L.length - 1) * 3 - ARCH.ps < 120) { L.push(archPathStep(L[L.length - 1])); grew = true; }
-  while (ARCH.ps > 30) { L.shift(); ARCH.ps -= 3; grew = true; }
-  if (grew) archPathDraw();
-  ARCH.sp += (6.5 - ARCH.sp) * Math.min(1, dt * .6); ARCH.ps += ARCH.sp * dt;
-  const i = Math.min(L.length - 2, Math.floor(ARCH.ps / 3)), f = ARCH.ps / 3 - i, a = L[i], b = L[i + 1];
-  P.x = a.x + (b.x - a.x) * f; P.z = a.z + (b.z - a.z) * f;
-  const c = L[Math.min(L.length - 1, i + 2)], hw = Math.atan2(-(c.x - P.x), -(c.z - P.z));      // look a little ahead: smooth turns
-  ARCH.h += Math.max(-1.2 * dt, Math.min(1.2 * dt, angDiff(hw, ARCH.h)));
-  const fx = -Math.sin(ARCH.h), fz = -Math.cos(ARCH.h); ARCH.gait += dt * ARCH.sp * 1.4;
-  const gy = groundAt(P.x, P.z), bob = Math.abs(Math.sin(ARCH.gait)) * .07;
-  Hh.g.position.set(P.x, gy + bob * .5, P.z); Hh.g.rotation.y = ARCH.h;
-  Hh.legs.forEach((Lg, k) => { Lg.rotation.x = Math.sin(ARCH.gait + (k === 0 || k === 3 ? 0 : Math.PI)) * .55; }); Hh.tail.rotation.x = -.5 + Math.sin(ARCH.gait * .5) * .15;
+function archRide(dt) {                                              // (from update) the horse gallops round the road; your head rides the stride
+  const Hh = ARCH.horse; if (!Hh || !ROAD.pts) return;
+  if (!ARCH.pathM) { archPathDraw(); let bs = 1e9; for (const p of ROAD.pts) { const d = (p.x - P.x) ** 2 + (p.z - P.z) ** 2; if (d < bs) { bs = d; ARCH.ps = p.s; } } ARCH.thingS = ARCH.ps + 40; }
+  const want = ARCH.t < 2 ? 8 : 13.5;                                 // (a moment's canter, then the gallop)
+  ARCH.sp += (want - ARCH.sp) * Math.min(1, dt * .5); ARCH.ps += ARCH.sp * dt;
+  while (ARCH.thingS < ARCH.ps + 140) { archRoadThing(roadAt(ARCH.thingS)); ARCH.thingS += 16 + Math.random() * 20; }
+  const q = roadAt(ARCH.ps); P.x = q.x; P.z = q.z; ARCH.h = q.h;
+  const fx = -Math.sin(ARCH.h), fz = -Math.cos(ARCH.h); ARCH.gait += dt * (ARCH.sp > 10 ? 13.8 : ARCH.sp * 1.2);   // (a gallop: about 2.2 strides a second)
+  const gy = groundAt(P.x, P.z), bob = (ARCH.sp > 10 ? .12 : .06) * (.5 - .5 * Math.cos(ARCH.gait)), lurch = Math.sin(ARCH.gait + .9) * .05;   // up on each stride, a little rock forward
+  Hh.g.position.set(P.x, gy + bob * .6, P.z); Hh.g.rotation.y = ARCH.h; Hh.g.rotation.x = lurch * .6;
+  const gal = ARCH.sp > 10;
+  Hh.legs.forEach((Lg, k) => { Lg.rotation.x = Math.sin(ARCH.gait + (gal ? [0, .4, 2.6, 3.0][k] : (k === 0 || k === 3 ? 0 : Math.PI))) * (gal ? .85 : .55); });
+  Hh.tail.rotation.x = -.7 + Math.sin(ARCH.gait * .5) * .2; if (Hh.neck) Hh.neck.rotation.x = .55 + Math.sin(ARCH.gait) * .08;
   P.y = gy + 1.62 + bob; P.vy = 0; P.onGround = true;
-  ARCH.eye.set(P.x + fx * .05, gy + 2.45 + bob, P.z + fz * .05);
+  ARCH.eye.set(P.x + fx * (.05 + lurch), gy + 2.45 + bob, P.z + fz * (.05 + lurch));
+  for (let k = ARCH.rings.length - 1; k >= 0; k--) { const Q = ARCH.rings[k]; if ((Q.c.x - P.x) * fx + (Q.c.z - P.z) * fz < -50 || Q.c.distanceTo(new THREE.Vector3(P.x, Q.c.y, P.z)) > 200) { scene.remove(Q.g); ARCH.rings.splice(k, 1); } }
+  for (const T of ARCH.tg.slice()) { const p = T.g.position; if ((p.x - P.x) * fx + (p.z - P.z) * fz < -60 || Math.hypot(p.x - P.x, p.z - P.z) > 200) archDropTarget(T); }
+}
+function archRings(a, b) {                                            // (from arrowsTick) an arrow through a hoop: points (it flies on)
+  if (!ARCH.rings.length) return; const d = new THREE.Vector3().subVectors(b, a);
+  for (const Q of ARCH.rings) { if (Q.done) continue; const da = a.clone().sub(Q.c).dot(Q.n), db = b.clone().sub(Q.c).dot(Q.n); if (da * db > 0) continue;
+    const t = da / (da - db), p = a.clone().addScaledVector(d, t); if (p.distanceTo(Q.c) > Q.r * .92) continue;
+    Q.done = true; Q.hoop.material = archMat(0xffd23a); ARCH.score += 5; ARCH.ringN++; archPopText("+5", Q.c.clone().add(new THREE.Vector3(0, 1, 0)), "#ffd23a");
+    gunFoley([[0, 1320, .08, .14], [.08, 1760, .2, .14]]); geoPop(Q.c.clone(), 0xffd23a, 18, "heal"); }
 }
 function archHit(a, b) {                                             // (from arrowsTick) did this bit of an arrow's flight hit a target or a balloon? {p, kind}
   const d = new THREE.Vector3().subVectors(b, a), L = d.length(); if (L < 1e-6) return null; d.divideScalar(L);
@@ -18287,31 +18364,25 @@ function archHit(a, b) {                                             // (from ar
   return best;
 }
 function archOnHit(h, R, dir) {
-  if (h.T) { const m = arrowModel(); m.position.copy(h.p).addScaledVector(dir, -.62); m.lookAt(m.position.clone().sub(dir)); scene.add(m); ARCH.stuck.push(m);
+  if (h.T) { const m = arrowModel(); m.position.copy(h.p).addScaledVector(dir, -.62); m.lookAt(m.position.clone().sub(dir)); scene.add(m); h.T.stuck.push(m);
+    if (h.T.stuck.length > 8) scene.remove(h.T.stuck.shift());
     gunFoley(SFX_BOW.thud); archPopText(h.ring ? String(h.ring) : "M", h.p.clone().add(new THREE.Vector3(0, .5, 0)), h.ring >= 9 ? "#ffd23a" : "#ffffff");
-    if (ARCH.phase === "play") ARCH.score += h.ring; return; }
+    ARCH.score += h.ring; if (h.ring) ARCH.tgtN++; return; }
   if (h.B) { const B = h.B; B.dead = true; scene.remove(B.g); gunFoley([[0, 1400, .06, .25], [.01, 300, .12, .2]]); geoPop(B.g.position.clone(), B.col, 22, "heal");
-    archPopText(B.gold ? "+5" : "+1", B.g.position.clone().add(new THREE.Vector3(0, .4, 0)), B.gold ? "#ffd23a" : "#ffffff"); if (ARCH.phase === "play") ARCH.score += B.gold ? 5 : 1; }
+    archPopText("+" + B.pts, B.g.position.clone().add(new THREE.Vector3(0, .4, 0)), B.gold ? "#ffd23a" : "#ffffff"); ARCH.score += B.pts; }
 }
 function archPopText(txt, at, col) {
   const c = document.createElement("canvas"); c.width = 128; c.height = 64; const g = c.getContext("2d"); g.font = "bold 52px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
   g.lineWidth = 8; g.strokeStyle = "#000"; g.strokeText(txt, 64, 34); g.fillStyle = col; g.fillText(txt, 64, 34);
   const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true, fog: false })); m.scale.set(1.2, .6, 1); m.renderOrder = 990; m.position.copy(at); scene.add(m); ARCH.pops.push({ m, t: 0 });
 }
-function archBalloon() {
-  const a = ARCH.yaw + (Math.random() - .5) * 1.5, d = 12 + Math.random() * 26, x = ARCH.x0 - Math.sin(a) * d, z = ARCH.z0 - Math.cos(a) * d, gold = Math.random() < .1;
-  const cols = [0xe8302a, 0x2a7ae8, 0x2ac85a, 0xf0a020, 0xc03ad0, 0xf05aa0], col = gold ? 0xffc81a : cols[Math.floor(Math.random() * cols.length)], r = gold ? .26 : .36;
-  const g = new THREE.Group(), b = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), new THREE.MeshPhongMaterial({ color: col, shininess: 90, specular: 0x666666 })); b.scale.y = 1.2; g.add(b);
-  const s2 = new THREE.Mesh(new THREE.CylinderGeometry(.004, .004, 1.1, 4), new THREE.MeshBasicMaterial({ color: 0xeeeeee })); s2.position.y = -r * 1.2 - .55; g.add(s2);
-  g.position.set(x, groundAt(x, z) + .5, z); scene.add(g); ARCH.bl.push({ g, r: r * 1.1, col, gold, vy: (gold ? 2.6 : 1.1) + Math.random() * (1 + Math.min(1.5, ARCH.t / 30)), ph: Math.random() * 6, dead: false, y0: g.position.y });
-}
 function archHud(I) {                                                // a little score card low in your view
   if (!ARCH.hud) { ARCH.hudCv = document.createElement("canvas"); ARCH.hudCv.width = 640; ARCH.hudCv.height = 120;
     ARCH.hud = new THREE.Mesh(new THREE.PlaneGeometry(.32, .06), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(ARCH.hudCv), transparent: true, depthTest: false, fog: false, toneMapped: false })); ARCH.hud.renderOrder = 995; scene.add(ARCH.hud); }
-  const K = ARCH.kind, left = Math.max(0, Math.ceil(60 - ARCH.t)), best = ARCH.best[K] || 0;
-  const line = K === "range" ? `End ${Math.min(3, ARCH.end + 1)}/3 · arrow ${Math.min(6, ARCH.shots % 6 + (ARCH.phase === "play" ? 1 : 0))}/6 · score ${ARCH.score}` : K === "balloons" ? `${left} s · popped ${ARCH.score}` : `Game taken: ${ARCH.kills}`;
-  const key = line + ARCH.phase + best; if (key !== ARCH.hudKey) { ARCH.hudKey = key; const g = ARCH.hudCv.getContext("2d"); g.clearRect(0, 0, 640, 120); g.fillStyle = "rgba(20,30,22,.72)"; uiRound(g, 4, 4, 632, 112, 22); g.fill();
-    g.textAlign = "center"; g.fillStyle = "#ffd23a"; g.font = "bold 30px sans-serif"; g.fillText(ARCH_NAME[K] + (best ? "  ·  best " + best : ""), 320, 44); g.fillStyle = "#fff"; g.font = "bold 36px sans-serif"; g.fillText(ARCH.phase === "done" ? "Final: " + ARCH.score + " · again in a moment" : line, 320, 92); ARCH.hud.material.map.needsUpdate = true; }
+  const K = ARCH.kind, best = ARCH.best[K] || 0;
+  const line = K === "ride" ? `${ARCH.score} · rings ${ARCH.ringN} · targets ${ARCH.tgtN} · game ${ARCH.kills}` : `Score ${ARCH.score}`;
+  const key = line + best; if (key !== ARCH.hudKey) { ARCH.hudKey = key; const g = ARCH.hudCv.getContext("2d"); g.clearRect(0, 0, 640, 120); g.fillStyle = "rgba(20,30,22,.72)"; uiRound(g, 4, 4, 632, 112, 22); g.fill();
+    g.textAlign = "center"; g.fillStyle = "#ffd23a"; g.font = "bold 30px sans-serif"; g.fillText(ARCH_NAME[K] + "  ·  best " + best, 320, 44); g.fillStyle = "#fff"; g.font = "bold 36px sans-serif"; g.fillText(line, 320, 92); ARCH.hud.material.map.needsUpdate = true; }
   ARCH.hud.visible = true; const q = I.headQ; ARCH.hud.position.copy(I.head).add(new THREE.Vector3(0, -.2, -.55).applyQuaternion(q)); ARCH.hud.quaternion.copy(q);
 }
 function archTick(I, dt) {                                           // (from pvpHud, every frame)
@@ -18321,37 +18392,26 @@ function archTick(I, dt) {                                           // (from pv
   if (!GEO.on) geoPopTick(dt);
   for (let i = ARCH.pops.length - 1; i >= 0; i--) { const Q = ARCH.pops[i]; Q.t += dt; Q.m.position.y += dt * .5; Q.m.material.opacity = Math.max(0, 1 - Q.t / 1.4); if (Q.t > 1.4) { scene.remove(Q.m); ARCH.pops.splice(i, 1); } }
   ARCH.t += dt; const K = ARCH.kind;
-  if (K === "balloons" && ARCH.phase === "play") {
-    if ((ARCH.nextB -= dt) <= 0) { ARCH.nextB = Math.max(.45, 1.4 - ARCH.t / 60) * (.6 + Math.random() * .8); archBalloon(); }
+  if (K === "field") {
+    if ((ARCH.nextB -= dt) <= 0) { ARCH.nextB = .8 + Math.random() * 1.6; if (ARCH.bl.length < 18) archBalloon(); }
     for (let i = ARCH.bl.length - 1; i >= 0; i--) { const B = ARCH.bl[i]; if (B.dead) { ARCH.bl.splice(i, 1); continue; } B.g.position.y += B.vy * dt; B.g.position.x += Math.sin(ARCH.t * 1.3 + B.ph) * dt * .4;
-      if (B.g.position.y - B.y0 > 26) { scene.remove(B.g); ARCH.bl.splice(i, 1); } }
-    if (ARCH.t >= 60) archDone();
+      if (B.g.position.y - B.y0 > 30 || Math.hypot(B.g.position.x - P.x, B.g.position.z - P.z) > 90) { scene.remove(B.g); ARCH.bl.splice(i, 1); } }
+    if ((ARCH.nextT -= dt) <= 0) { ARCH.nextT = 1;
+      for (const T of ARCH.tg.slice()) if (Math.hypot(T.g.position.x - P.x, T.g.position.z - P.z) > 100) archDropTarget(T);
+      for (let k = 0; k < 3 && ARCH.tg.length < 22; k++) archFieldTarget(false);
+      for (const A of beasts.slice()) if (!A.dead) enAnimDrop(A); }   // (no animals here: just targets)
   }
-  if (K === "ride" && ARCH.phase === "play" && (ARCH.nextGame -= dt) <= 0) {      // game along the trail: a few at a time, ahead and off to one side
-    ARCH.nextGame = 7 + Math.random() * 6; const fx = -Math.sin(ARCH.h), fz = -Math.cos(ARCH.h), side = Math.random() < .5 ? -1 : 1, d = 45 + Math.random() * 35, off = 14 + Math.random() * 30;
-    const x = P.x + fx * d - fz * side * off, z = P.z + fz * d + fx * side * off, nat = (NATIVE[biomeOf(set.lat * set.hemi)] || NATIVE.temperate).map(n => n[0]).filter(k => !FLY[k] && !LEGEND[k] && !PRED[k] && k !== "monkey" && k !== "seal");
-    const kind = nat.length ? nat[Math.floor(Math.random() * nat.length)] : "buck", n = kind === "rabbit" ? 1 : 1 + Math.floor(Math.random() * 3);
-    if (H(x, z) > water + .5) for (let j = 0; j < n; j++) { const A = addGround(kind, x + (Math.random() - .5) * 8, z + (Math.random() - .5) * 8, [x, z]); if (A) A.archRide = true; }
-    for (const A of beasts.slice()) if (A.archRide && (A.dead ? A.deadT > 20 : Math.hypot(A.x - P.x, A.z - P.z) > 180)) enAnimDrop(A);
-  }
-  if (K === "ride") ARCH.kills = hunt.kills;
-  if (ARCH.phase === "done" && (ARCH.doneT -= dt) <= 0) { ARCH.want = K; ARCH.inited = false; if (K !== "ride") { P.x = ARCH.x0; P.z = ARCH.z0; } archStart(); }
+  if (K === "ride") { ARCH.kills = hunt.kills - (ARCH.k0 || 0); const pts = ARCH.kills * 10; ARCH.score += pts - ARCH.killPts; ARCH.killPts = pts;
+    for (const A of beasts.slice()) if (A.archRide && (A.dead ? A.deadT > 20 : Math.hypot(A.x - P.x, A.z - P.z) > 180)) enAnimDrop(A); }
+  if (ARCH.score > (ARCH.best[K] || 0)) { ARCH.best[K] = ARCH.score; if ((ARCH.saveT = (ARCH.saveT || 0) - dt) <= 0) { ARCH.saveT = 3; try { localStorage.setItem("jt-arch-best", JSON.stringify(ARCH.best)); } catch (_) {} } }
   archHud(I);
 }
-function archShot() {                                                // (from bowShoot) count an arrow in the range
-  if (!ARCH.on || ARCH.kind !== "range" || ARCH.phase !== "play") return;
-  ARCH.shots++; if (ARCH.shots % 6 === 0) { ARCH.end++; if (ARCH.end >= 3) setTimeout(archDone, 2500); else vrBanner("End " + ARCH.end + " done · score " + ARCH.score, 2, 2); }
-}
-function archDone() {
-  if (ARCH.phase !== "play") return; ARCH.phase = "done"; ARCH.doneT = 7; const K = ARCH.kind;
-  const nb = ARCH.score > (ARCH.best[K] || 0); if (nb) { ARCH.best[K] = ARCH.score; try { localStorage.setItem("jt-arch-best", JSON.stringify(ARCH.best)); } catch (_) {} }
-  vrBanner((nb ? "New best! " : "") + ARCH_NAME[K] + ": " + ARCH.score, 5, 3); gunFoley(nb ? [[0, 660, .15, .12], [.15, 880, .15, .12], [.3, 1320, .3, .12]] : [[0, 520, .2, .1], [.2, 440, .3, .1]]);
-  for (const B of ARCH.bl) scene.remove(B.g); ARCH.bl = [];
-}
+function archShot() {}                                               // (from bowShoot: the old range counted its ends here)
 function archOff() { ARCH.on = false; ARCH.want = ""; ARCH.inited = false; archClear(); }
 function modesNewMap() {                                           // (generate) a new map: a mode that was on carries on in it (from its first frame)
   const aw = ARCH.on && !ARCH.want && gameMode === "hunt" ? ARCH.kind : ARCH.want; archClear(); ARCH.on = false; ARCH.inited = false; ARCH.want = aw || "";
-  const bw = (BW.on && gameMode === "hike") || BW.want; bwOff(); BW.want = !!bw;
+  ROAD.want = ARCH.want === "ride"; ROAD.pts = null; ROAD.grid = null;   // (4.11: the horse's road is laid out as the map is made)
+  const bw = (BW.on && gameMode === "hike") || BW.want; bwOff(); BW.want = !!bw; BIRDWORLD = !!bw && gameMode === "hike";
 }
 /* ---- (4.08) BIRD WATCHING: a hike full of birds. Each species has its own look, its own song and its own habits (tree tops, the ground,
    soaring high, the shoreline, hovering by the bushes). Hold up the binoculars, zoom in, put a bird in the middle and pull the trigger
@@ -18411,8 +18471,8 @@ const BW_SP = [
 const BW = { on: false, want: false, inited: false, birds: [], book: {}, t: 0, nextS: 0, amb: 0, aimT: 0, aim: null, snap: null, rt: null, buf: null, cam: null, mats: new Map(), img: new Map(), pg: 0 };
 try { BW.book = JSON.parse(localStorage.getItem("jt-birdbook") || "{}"); BW.call = localStorage.getItem("jt-birdcall") || ""; } catch (_) {}
 const bwMat = c => { let m = BW.mats.get(c); if (!m) BW.mats.set(c, m = amat(c)); return m; };
-const bwBiome = () => biomeOf(set.lat * set.hemi);
-function bwGo() { BW.want = true; set.geoNet = false; set.comp = false; set.arena = null; setMode("hike"); mapRules(); renderSetup(); startNew(); }
+const bwBiome = () => { if (ENDLESS) { try { return enDom(P.x, P.z).b; } catch (_) {} } return biomeOf(set.lat * set.hemi); };   // (4.11: on the bird world, the land you're in)
+function bwGo() { BW.want = true; set.geoNet = false; set.comp = false; set.arena = null; setMode("hike"); set.hikeMap = "endless"; set.rough = .6; set.density = .55; set.land = "dramatic"; mapRules(); renderSetup(); startNew(); }   // (4.11: always the bird world)
 const birdGo = bwGo;
 function bwSave() { try { localStorage.setItem("jt-birdbook", JSON.stringify(BW.book)); } catch (_) { vrBanner("Your bird book is full (the browser ran out of room)", 2, 1); } }
 function bwBuild(sp) {                                               // a small bird: round body, head, beak, tail, two wings that fold
@@ -18532,7 +18592,7 @@ function bwStart() {
   bwClear(); BW.inited = true; BW.on = true; BW.want = false; BW.t = 0; BW.nextS = 0; BW.amb = 4;
   for (let k = 0; k < 10; k++) bwSpawn();
   const n = Object.keys(BW.book).length, here = BW_SP.filter(sp => !sp.b || sp.b.includes(bwBiome())).length;
-  vrBanner("Bird watching: raise your binoculars, zoom in, and photograph birds for your book (" + n + " of " + BW_SP.length + " · " + here + " live here)", 6, 3);
+  vrBanner("Bird watching: binoculars (both hands up) to spot, the camera (A, PC: F) to photograph · bird level " + bwLevel() + " · " + n + " of " + BW_SP.length + " in your book", 6, 3);
 }
 function bwTick(I, dt) {                                             // (from pvpHud, every frame)
   if (BW.want && state === "play" && !BW.inited) bwStart();
@@ -18632,12 +18692,12 @@ function bwView() {                                                  // where th
   if (vr.on && vr.binos) { pos.copy(vr.head); q.copy(zoomViewQ(vr.binoQ)); } else { camera.getWorldPosition(pos); camera.getWorldQuaternion(q); }
   return { pos, dir: new THREE.Vector3(0, 0, -1).applyQuaternion(q), fov: vr.binos ? binoFovs()[vr.zoom] || 11 : camera.fov };
 }
-function bwFind() {                                                  // the bird nearest the middle of the view, and how good a picture it would make
-  const V = bwView(), half = V.fov * Math.PI / 360; let best = null, bs = 1e9;
+function bwFind(V0) {                                                // the bird nearest the middle of the view (the binoculars', or the camera's), and how good a picture it would make
+  const V = V0 || bwView(), half = V.fov * Math.PI / 360; let best = null, bs = 1e9;
   for (const B of BW.birds) { const v = new THREE.Vector3(B.x, B.y + B.M.ly + B.M.s * .35, B.z).sub(V.pos), d = v.length(); if (d < 1 || d > 160) continue;
     const ang = v.angleTo(V.dir); if (ang > half * .45) continue;
     const size = B.M.s * 1.1 / d / (half * 2), sc = ang / half - size * .3; if (sc < bs) { bs = sc; best = { B, d, ang, size, fill: size, mid: 1 - ang / (half * .45) }; } }
-  if (best && !losClear(bwView().pos.x, bwView().pos.y, bwView().pos.z, best.B.x, best.B.y + best.B.M.ly + best.B.M.s * .3, best.B.z)) best.hid = true;
+  if (best && !losClear(V.pos.x, V.pos.y, V.pos.z, best.B.x, best.B.y + best.B.M.ly + best.B.M.s * .3, best.B.z)) best.hid = true;
   return best;
 }
 function bwStars(h) { const k = bwGift("desert") ? .7 : 1; return h.hid ? 0 : h.size < .04 * k ? 0 : h.size < .08 * k ? 1 : h.size > .16 * k && h.mid > .4 ? 3 : 2; }   // (size: the bird's length over the picture's height)
@@ -18680,6 +18740,193 @@ function bwSnapRender() {                                            // (after t
   for (let i = 3; i < d.length; i += 4) d[i] = 255; g.putImageData(img, 0, 0);
   const E = BW.book[id]; if (!E) return; E.pic = cv.toDataURL("image/jpeg", .7); BW.img.delete(id); bwSave();
 }
+/* ---- (4.11) THE CAMERA and the BIRD LEVEL. The binoculars spot birds; the camera takes their picture. A (PC: F) takes it out and puts it away,
+   the stick zooms, the trigger takes the photo. Photos earn points (how big, how centred, how sharp, how rare, a master shot), the points
+   your bird level, and the levels better kit: more zoom, a stabiliser, photo enhancement, auto-tracking for master shots, and at the top
+   the glasses' looks as lens filters. Every photo goes to the camera roll (10 per bird, the best kept); 5 per bird can go in the book. ---- */
+const BWL = { xp: 0 }; try { BWL.xp = +(localStorage.getItem("jt-birdxp") || 0) || 0; } catch (_) {}
+const BWL_AT = [0, 0, 100, 250, 500, 900, 1500, 2300, 3400, 4800, 6500, 8500, 11000, 14000, 17500, 21500, 26000, 31000, 37000, 44000, 52000];   // (the points each level starts at)
+function bwLevel() { let L = 1; for (let i = 2; i < BWL_AT.length; i++) if (BWL.xp >= BWL_AT[i]) L = i; return L; }
+const CAM_FOVS = [60, 30, 18, 11, 7, 4.6, 3, 1.8];
+const camZoomMax = () => { const L = bwLevel(); return L >= 10 ? 7 : L >= 7 ? 6 : L >= 5 ? 5 : L >= 3 ? 4 : 3; };
+const camStab = () => bwLevel() >= 6 ? 2 : bwLevel() >= 2 ? 1 : 0;
+const camEnh = () => bwLevel() >= 4;
+const camTrack = () => bwLevel() >= 8;
+const CAM_FILTERS = [[10, 6, "Pencil sketch"], [11, 9, "Coloured pencils"], [12, 5, "Old film"], [13, 4, "Blueprint"], [14, 13, "Neon paper"], [15, 10, "Blacklight"], [16, 3, "Green line art"]];
+const camFilters = () => CAM_FILTERS.filter(f => bwLevel() >= f[0]);
+function bwLevelGift(L) { const z = { 3: "more zoom", 5: "more zoom", 7: "more zoom", 10: "the longest lens" }[L], f = CAM_FILTERS.find(q => q[0] === L);
+  return [L === 2 ? "a stabiliser" : L === 6 ? "a better stabiliser" : L === 4 ? "photo enhancement (richer pictures, more points)" : L === 8 ? "auto-tracking: zoomed in, the camera follows a bird for a master shot" : "", z || "", f ? "a lens filter: " + f[2] : ""].filter(Boolean).join(", "); }
+function bwAddXp(n) {
+  const L0 = bwLevel(); BWL.xp += Math.round(n); try { localStorage.setItem("jt-birdxp", String(BWL.xp)); } catch (_) {}
+  const L1 = bwLevel(); if (L1 > L0) setTimeout(() => { const g = bwLevelGift(L1); vrBanner("Bird level " + L1 + "!" + (g ? " New: " + g : ""), 6, 3); gunFoley([[0, 660, .12, .12], [.12, 880, .12, .12], [.24, 1320, .4, .14]]); }, 2500);
+}
+function bwCamModel() {
+  if (BW.camM) return BW.camM; const g = new THREE.Group(), M = c => new THREE.MeshLambertMaterial({ color: c });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(.13, .085, .055), M(0x1c1c1e)); g.add(body);
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(.03, .085, .06), M(0x2a2a2c)); grip.position.set(.05, 0, .005); g.add(grip);
+  const lens = new THREE.Mesh(new THREE.CylinderGeometry(.026, .03, .07, 20).rotateX(Math.PI / 2), M(0x26262a)); lens.position.set(-.015, 0, -.06); g.add(lens);
+  const glass = new THREE.Mesh(new THREE.CircleGeometry(.022, 20), new THREE.MeshBasicMaterial({ color: 0x223344 })); glass.position.set(-.015, 0, -.0955); glass.rotation.y = Math.PI; g.add(glass);
+  const W = 384, Hh = 216; BW.vfRT = new THREE.WebGLRenderTarget(W, Hh); BW.vfRT.texture.encoding = THREE.sRGBEncoding; BW.vfCam = new THREE.PerspectiveCamera(30, W / Hh, .1, 3000);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(.112, .063), new THREE.MeshBasicMaterial({ map: BW.vfRT.texture, toneMapped: false, fog: false })); scr.position.set(0, .004, .0285); g.add(scr);
+  BW.hudCv = document.createElement("canvas"); BW.hudCv.width = 384; BW.hudCv.height = 216; BW.hudTex = new THREE.CanvasTexture(BW.hudCv);
+  const hud = new THREE.Mesh(new THREE.PlaneGeometry(.112, .063), new THREE.MeshBasicMaterial({ map: BW.hudTex, transparent: true, toneMapped: false, fog: false, depthWrite: false })); hud.position.set(0, .004, .029); hud.renderOrder = 3; g.add(hud);
+  g.traverse(o => { if (o.isMesh) o.frustumCulled = false; }); g.visible = false; scene.add(g); BW.camQ = new THREE.Quaternion(); BW.camZ = 1; BW.filter = 0;
+  return BW.camM = g;
+}
+function bwCamView() {                                                // where the camera's lens looks from, which way, how wide
+  const M = bwCamModel(), pos = new THREE.Vector3(-.015, 0, -.1).applyMatrix4(M.matrixWorld), q = BW.lockQ && BW.lock ? BW.lockQ : BW.camQ;
+  return { pos, q, dir: new THREE.Vector3(0, 0, -1).applyQuaternion(q), fov: CAM_FOVS[Math.min(BW.camZ, camZoomMax())] };
+}
+function bwCamTick(main, dt) {                                        // (each frame, in the bird world) the camera in your hand
+  const M = bwCamModel();
+  if (!BW.on || state !== "play") { M.visible = false; BW.camOut = false; edge("camA", 0); edge("camT", 0); return; }
+  if (main && !vr.binos && edge("camA", main.a)) { BW.camOut = !BW.camOut; gunFoley(BW.camOut ? [[0, 2200, .02, .1], [.05, 1600, .03, .08]] : [[0, 1400, .03, .08]]); if (BW.camOut) { BW.camQ.copy(main.rayQ || main.q); BW.lock = null; vrBanner("Camera: stick up/down zooms, trigger takes the photo · A puts it away", 3, 1); } }
+  if (!BW.camOut || !main || vr.binos) { M.visible = false; edge("camT", 0); return; }
+  M.visible = true; const hq = main.rayQ || main.q; M.quaternion.copy(hq); M.position.copy(main.pos).add(_v1.set(0, .03, -.05).applyQuaternion(hq)); M.updateMatrixWorld(true);
+  BW.camZ = Math.max(0, Math.min(camZoomMax(), BW.camZ));
+  const rate = [40, 12, 5][camStab()] * (BW.camZ >= 4 ? .8 : 1); BW.camQ.slerp(hq, 1 - Math.exp(-dt * rate));   // the stabiliser: the picture follows your hand, more calmly the better it is
+  BW.handW = (BW.handW || 0) * .8 + .2 * (BW.lastHQ ? 2 * Math.acos(Math.min(1, Math.abs(BW.lastHQ.dot(hq)))) / Math.max(dt, 1e-3) : 0); BW.lastHQ = (BW.lastHQ || new THREE.Quaternion()).copy(hq);
+  if (camTrack() && BW.camZ >= 3) {                                    // auto-tracking: a bird near the middle, zoomed in: the lens follows it
+    const V0 = { pos: bwCamView().pos, dir: new THREE.Vector3(0, 0, -1).applyQuaternion(BW.camQ), fov: CAM_FOVS[BW.camZ] }, half = V0.fov * Math.PI / 360;
+    if (BW.lock && (!BW.birds.includes(BW.lock) || bwAt(BW.lock).sub(V0.pos).angleTo(V0.dir) > half * 1.6)) { BW.lock = null; BW.lockT = 0; }
+    if (!BW.lock) { const h = bwFind(V0); if (h && !h.hid && h.ang < half * .3) { BW.lock = h.B; BW.lockT = 0; BW.lockQ = BW.camQ.clone(); gunFoley([[0, 3000, .02, .06]]); } }
+    if (BW.lock) { const t = bwAt(BW.lock), m = new THREE.Matrix4().lookAt(V0.pos, t, new THREE.Vector3(0, 1, 0)), want = new THREE.Quaternion().setFromRotationMatrix(m); BW.lockQ.slerp(want, 1 - Math.exp(-dt * 10)); BW.lockT += dt; }
+  } else { BW.lock = null; BW.lockT = 0; }
+  if (edge("camT", main.trig)) bwCamShoot();
+  if ((BW.hudT = (BW.hudT || 0) - dt) <= 0) { BW.hudT = .2; bwCamHud(); }
+}
+const bwAt = B => new THREE.Vector3(B.x, B.y + B.M.ly + B.M.s * .35, B.z);
+function bwCamHud() {                                                 // on the camera's screen: zoom, what's in the middle, the lock, the filter
+  const g = BW.hudCv.getContext("2d"), W = 384, Hh = 216; g.clearRect(0, 0, W, Hh);
+  g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = 2; for (const [x, y, dx, dy] of [[20, 20, 1, 1], [W - 20, 20, -1, 1], [20, Hh - 20, 1, -1], [W - 20, Hh - 20, -1, -1]]) { g.beginPath(); g.moveTo(x, y + dy * 18); g.lineTo(x, y); g.lineTo(x + dx * 18, y); g.stroke(); }
+  g.strokeRect(W / 2 - 14, Hh / 2 - 14, 28, 28);
+  const V = bwCamView(), h = bwFind(V); g.font = "bold 20px sans-serif"; g.fillStyle = "#fff"; g.textAlign = "left";
+  g.fillText((Math.tan(36 * Math.PI / 180) / Math.tan(V.fov * Math.PI / 360)).toFixed(1) + "×", 14, Hh - 12);
+  if (BW.filter) { g.textAlign = "right"; g.fillText((CAM_FILTERS.find(f => f[1] === BW.filter) || [0, 0, ""])[2], W - 14, Hh - 12); }
+  if (BW.lock) { g.fillStyle = "#ffd23a"; g.textAlign = "right"; g.fillText(BW.lockT > 1 ? "MASTER SHOT" : "TRACKING", W - 14, 30); g.strokeStyle = "#ffd23a"; g.strokeRect(W / 2 - 22, Hh / 2 - 22, 44, 44); }
+  if (h) { const st = bwStars(h), known = BW.book[h.B.sp.id]; g.textAlign = "center"; g.fillStyle = "#fff"; g.fillText((known ? h.B.sp.n : "?") + "  " + (h.hid ? "(hidden)" : "★".repeat(st) + "☆".repeat(3 - st)), W / 2, 30); }
+  BW.hudTex.needsUpdate = true;
+}
+function bwCamPrep() {                                                // (before the frame) the camera's screen: what the lens sees, ten times a second
+  const M = BW.camM; if (!M || !M.visible) return; const now = performance.now(); if (now - (BW.vfT || 0) < 100) return; BW.vfT = now;
+  const V = bwCamView(), cam = BW.vfCam; cam.fov = V.fov; cam.near = .1; cam.far = camera.far; cam.updateProjectionMatrix(); cam.position.copy(V.pos); cam.quaternion.copy(V.q); cam.updateMatrixWorld();
+  bwShot(BW.vfRT, cam, BW.filter, false);
+}
+function bwShot(rt, cam, gl, read) {                                  // one picture from cam into rt: plain, or through a lens filter (one of the glasses' looks); read: also hand back its pixels
+  const hide = [vr.gun, binos, BW.camM, VBAN.m, VHUD.m, ARCH.hud, vr.avatar && vr.avatar.group, vr.meC && vr.meC.top, vrHandsObj && vrHandsObj.L.g, vrHandsObj && vrHandsObj.R.g, wrist, vrMap, vignette, vr.cross, UW.mesh, VRUI.root, zoomOv];
+  const was = hide.map(o => o && o.visible); hide.forEach(o => { if (o) o.visible = false; });
+  const xrOn = renderer.xr.enabled, prev = renderer.getRenderTarget(); let px = null;
+  try {
+    renderer.xr.enabled = false;
+    if (gl) { const ov = zoomOverlay(), U = ov.material.uniforms, th = Math.tan(cam.fov * Math.PI / 360), k = Math.max(1, Math.tan(Math.PI / 6) / th), span = th * cam.aspect * 1.03 * k;   // (k: the zoom, so the filter's paper and strokes stay their size in the picture)
+      thermPrep(cam.quaternion, k, span, .05, gl, { U, pos: cam.position.clone(), key: "camL" + rt.width, N: rt.width >= 1000 ? 1536 : 768, smooth: true }, false);
+      U.uMode.value = 2; U.uK.value = k; U.uOpen.value = 1; U.uRoll.value = 0; U.uTxtOn.value = 0; U.uExpK.value = 1;
+      ov.visible = true; THERM.ovScene.add(ov); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(THERM.ovScene, cam); scene.add(ov); ov.visible = false; }
+    else { renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); }
+    if (read) { px = new Uint8Array(rt.width * rt.height * 4); renderer.readRenderTargetPixels(rt, 0, 0, rt.width, rt.height, px); }
+  } finally { renderer.setRenderTarget(prev); renderer.xr.enabled = xrOn; hide.forEach((o, i) => { if (o) o.visible = was[i]; }); }
+  return px;
+}
+function bwCamShoot() {                                               // the trigger: the photo, its points, into the camera roll
+  gunFoley([[0, 4200, .02, .16], [.04, 1600, .07, .08]]); buzz(set.hand === "right" ? "R" : "L", .5, 40);
+  const V = bwCamView(), h = bwFind(V), W = 1280, Hh = 720;
+  if (!BW.photoRT) { BW.photoRT = new THREE.WebGLRenderTarget(W, Hh); BW.photoRT.texture.encoding = THREE.sRGBEncoding; BW.photoRT.texture.internalFormat = "RGBA8"; BW.photoRT.isXRRenderTarget = true; BW.photoCam = new THREE.PerspectiveCamera(30, W / Hh, .1, 3000); }
+  const cam = BW.photoCam; cam.fov = V.fov; cam.far = camera.far; cam.updateProjectionMatrix(); cam.position.copy(V.pos); cam.quaternion.copy(V.q); cam.updateMatrixWorld();
+  const px = bwShot(BW.photoRT, cam, BW.filter, true), cv = document.createElement("canvas"); cv.width = W; cv.height = Hh;
+  { const g = cv.getContext("2d"), img = g.createImageData(W, Hh), d = img.data; for (let y = 0; y < Hh; y++) d.set(px.subarray((Hh - 1 - y) * W * 4, (Hh - y) * W * 4), y * W * 4); for (let i = 3; i < d.length; i += 4) d[i] = 255; g.putImageData(img, 0, 0);
+    if (camEnh()) { const c2 = document.createElement("canvas"); c2.width = W; c2.height = Hh; const g2 = c2.getContext("2d"); g2.filter = "contrast(1.08) saturate(1.18) brightness(1.03)"; g2.drawImage(cv, 0, 0); g.clearRect(0, 0, W, Hh); g.drawImage(c2, 0, 0); } }
+  if (!h || h.hid) { vrBanner(h ? "Something's in the way of the bird" : "No bird in the middle of the picture (kept in your camera roll anyway)", 2, 2); bwRollAdd(cv, null, 0, 0, false); return; }
+  let st = bwStars(h); const blur = camStab() === 0 && BW.handW > 1.2 && !BW.lock; if (blur && st > 1) st--;   // (a shaky hand, no stabiliser: a softer picture)
+  const sp = h.B.sp, master = !!(BW.lock === h.B && BW.lockT > 1 && st >= 2);
+  if (!st) { vrBanner("Too small to tell: zoom in or get closer", 1.6, 2); bwRollAdd(cv, null, 0, 0, false); return; }
+  BW.sess = BW.sess || {}; const rep = BW.sess[sp.id] = (BW.sess[sp.id] || 0) + 1;
+  const E = BW.book[sp.id], fresh = !E, regWas = bwRegDone(bwReg(sp));
+  let pts = [0, 10, 25, 50][st] * [1, 1, 1.6, 2.6, 5][sp.r] * (camEnh() ? 1.2 : 1) * (master ? 2 : 1) * Math.pow(.6, rep - 1) + (fresh ? 50 : 0); pts = Math.round(pts);
+  if (fresh) { BW.book[sp.id] = { st, n: 1, at: Date.now(), where: bwBiome() }; BW.call = sp.id; try { localStorage.setItem("jt-birdcall", sp.id); } catch (_) {} }
+  else { E.n = (E.n || 0) + 1; if (st > (E.st || 0)) E.st = st; }
+  bwRollAdd(cv, sp.id, pts, st, master, fresh);
+  bwSave(); bwAddXp(pts);
+  const n = Object.keys(BW.book).length;
+  if (fresh) { vrBanner("New bird! " + sp.n + " · " + BW_TIER[sp.r].n + " " + "★".repeat(st) + " · +" + pts + " (" + n + " of " + BW_SP.length + ")", 4, 3);
+    gunFoley(sp.r >= 3 ? [[.1, 880, .12, .1], [.22, 1108, .12, .1], [.34, 1320, .12, .1], [.46, 1760, .35, .12]] : [[.1, 880, .12, .1], [.22, 1320, .25, .1]]);
+    setTimeout(() => vrBanner("You've learned the " + sp.n + "'s call: press B (PC: V) to call it", 3.5, 2), 4200); }
+  else vrBanner((master ? "MASTER SHOT · " : "") + sp.n + " " + "★".repeat(st) + " · +" + pts, 2.2, 2);
+  if (!regWas && bwRegDone(bwReg(sp))) { const R = BW_REG.find(q => q.id === bwReg(sp)); setTimeout(() => { vrBanner(R.n + " page complete! Reward: " + R.gift, 6, 3); gunFoley([[0, 660, .15, .12], [.15, 880, .15, .12], [.3, 1100, .15, .12], [.45, 1320, .5, .14]]); }, 8000); }
+}
+/* the camera roll and the book's album: pictures kept in this browser (IndexedDB "jt-birds": "roll" and "book"), a small picture of each kept with them */
+function bwDb() {
+  if (!BW.db) BW.db = new Promise((ok, no) => { try { const r = indexedDB.open("jt-birds", 1); r.onupgradeneeded = () => { r.result.createObjectStore("roll", { keyPath: "id" }); r.result.createObjectStore("book", { keyPath: "id" }); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); } catch (e) { no(e); } });
+  return BW.db;
+}
+function bwReq(store, mode, f) { return bwDb().then(db => new Promise((ok, no) => { const tx = db.transaction(store, mode), rq = f(tx.objectStore(store)); tx.oncomplete = () => ok(rq ? rq.result : undefined); tx.onerror = () => no(tx.error); })); }
+function bwThumb(cv) { const c = document.createElement("canvas"); c.width = 384; c.height = 216; c.getContext("2d").drawImage(cv, 0, 0, 384, 216); return c.toDataURL("image/jpeg", .72); }
+function bwRollAdd(cv, bird, pts, st, master, toBook) {
+  const id = Date.now() + Math.floor(Math.random() * 1000), th = bwThumb(cv), bid = bird || "none";
+  cv.toBlob(blob => { if (!blob) return; const rec = { id, bird: bid, blob, th, pts, st, master: !!master, t: Date.now() };
+    bwReq("roll", "readwrite", s => s.put(rec)).then(() => bwReq("roll", "readonly", s => s.getAll())).then(all => {   // 10 a bird: the lowest scoring go
+      const mine = (all || []).filter(r => r.bird === bid).sort((a, b) => b.pts - a.pts || b.t - a.t); const gone = mine.slice(10);
+      return Promise.all(gone.map(r => bwReq("roll", "readwrite", s => s.delete(r.id)))); }).then(() => { if (toBook) bwBookAdd(rec); bwUiRefresh(); })
+      .catch(() => vrBanner("Couldn't keep the photo in this browser", 1.6, 0)); }, "image/jpeg", .9);
+}
+function bwBookAdd(rec) {                                              // a photo into the bird's album (5 at most)
+  if (!rec || rec.bird === "none") return Promise.resolve(false);
+  return bwReq("book", "readonly", s => s.getAll()).then(all => { const n = (all || []).filter(r => r.bird === rec.bird).length; if (n >= 5) { vrBanner("That bird's album is full (5): delete one in the bird book first", 2.5, 1); return false; }
+    if ((all || []).some(r => r.id === rec.id)) return false;
+    return bwReq("book", "readwrite", s => s.put(Object.assign({}, rec))).then(() => { const E = BW.book[rec.bird]; if (E) { E.pic = rec.th; BW.img.delete(rec.bird); bwSave(); } bwUiRefresh(); return true; }); });
+}
+function bwUiRefresh() { BW.rollAll = null; BW.bookAll = null; for (const k of ["birdbook", "camroll", "bwbird"]) if (VRUI.panels && VRUI.panels[k] && VRUI.panels[k].mesh.visible) bwLoadThen(() => uiDraw(VRUI.panels[k])); }
+function bwLoadThen(f) {                                                // the roll's and the book's photo lists (cached until something changes)
+  if (BW.rollAll && BW.bookAll) { f(); return; }
+  Promise.all([bwReq("roll", "readonly", s => s.getAll()), bwReq("book", "readonly", s => s.getAll())]).then(([a, b]) => { BW.rollAll = (a || []).sort((x, y) => y.t - x.t); BW.bookAll = (b || []).sort((x, y) => y.t - x.t); f(); }).catch(() => { BW.rollAll = []; BW.bookAll = []; f(); });
+}
+const bwImg = (id, src, P) => { let im = BW.img.get("p" + id); if (!im) { im = new Image(); im.onload = () => { if (P) uiDraw(P); }; im.src = src; BW.img.set("p" + id, im); } return im.complete && im.naturalWidth ? im : null; };
+function bwRollPanel() {                                              // the camera roll: the birds you've photographed, then a bird's 10 best
+  const Pn = uiPanel("camroll", 1600, 1000, 2.0, 84, 1.45), tile = (i, n) => [70 + (i % n) * (1460 / n), 150 + Math.floor(i / n) * (n === 4 ? 250 : 330)];
+  const birds = () => { const m = new Map(); for (const r of BW.rollAll || []) m.set(r.bird, (m.get(r.bird) || 0) + 1); return [...m.entries()]; };
+  const mine = () => (BW.rollAll || []).filter(r => r.bird === BW.rollSel);
+  Pn.paint = (g, P) => {
+    const nm = id => id === "none" ? "No bird" : (BW_SP.find(s => s.id === id) || { n: id }).n;
+    uiBg(g, P, BW.rollSel ? "CAMERA ROLL · " + nm(BW.rollSel) : "CAMERA ROLL"); g.textAlign = "center"; g.textBaseline = "alphabetic";
+    if (!BW.rollAll) { g.font = "34px sans-serif"; g.fillStyle = UIC.dim; g.fillText("Loading…", 800, 500); bwLoadThen(() => uiDraw(Pn)); return; }
+    if (!BW.rollSel) { const L = birds(); if (!L.length) { g.font = "34px sans-serif"; g.fillStyle = UIC.dim; g.fillText("No photos yet. Take out the camera (A, or F on a PC) and pull the trigger.", 800, 500); return; }
+      L.slice(0, 12).forEach(([id, n], i) => { const [x, y] = tile(i, 4), top = (BW.rollAll || []).find(r => r.bird === id), im = top && bwImg(top.id, top.th, Pn);
+        g.fillStyle = "rgba(0,0,0,.25)"; uiRound(g, x, y, 340, 230, 14); g.fill(); if (im) g.drawImage(im, x + 8, y + 8, 324, 182);
+        g.font = "bold 24px sans-serif"; g.fillStyle = UIC.text; g.fillText(fitText(g, nm(id), 320) + " · " + n, x + 170, y + 218); });
+      g.font = "26px sans-serif"; g.fillStyle = UIC.dim; g.fillText("Choose a bird to see its photos (10 kept for each: the best ones)", 800, 900); return; }
+    const L = mine(); L.forEach((r, i) => { const [x, y] = tile(i, 5), im = bwImg(r.id, r.th, Pn), inB = (BW.bookAll || []).some(b => b.id === r.id);
+      g.fillStyle = "rgba(0,0,0,.25)"; uiRound(g, x, y, 280, 200, 12); g.fill(); if (im) g.drawImage(im, x + 6, y + 6, 268, 151);
+      if (BW.rollPick === r.id) { g.strokeStyle = "#fff"; g.lineWidth = 6; uiRound(g, x + 2, y + 2, 276, 196, 12); g.stroke(); }
+      g.font = "bold 22px sans-serif"; g.fillStyle = UIC.sun; g.fillText((r.master ? "MASTER · " : "") + "★".repeat(r.st || 0) + " · " + (r.pts || 0) + " pts" + (inB ? " · in book" : ""), x + 140, y + 188); });
+    if (!L.length) { g.font = "30px sans-serif"; g.fillStyle = UIC.dim; g.fillText("None left", 800, 450); }
+  };
+  for (let i = 0; i < 12; i++) uiBtn(Pn, ...tile(i, 4), 340, 230, "", () => { const b = birds()[i]; if (b) { BW.rollSel = b[0]; BW.rollPick = null; } }, { ghost: true, personal: true, hide: () => !!BW.rollSel });
+  for (let i = 0; i < 10; i++) uiBtn(Pn, ...tile(i, 5), 280, 200, "", () => { const r = mine()[i]; if (r) BW.rollPick = r.id; }, { ghost: true, personal: true, hide: () => !BW.rollSel });
+  const pick = () => (BW.rollAll || []).find(r => r.id === BW.rollPick);
+  uiBtn(Pn, 480, 830, 340, 80, "Save to book", () => { const r = pick(); if (r) bwBookAdd(r).then(ok => { if (ok) vrBanner("Saved in the bird book", 1.5, 1); }); }, { fs: 32, personal: true, hide: () => !BW.rollSel || !pick() || BW.rollSel === "none" });
+  uiBtn(Pn, 840, 830, 260, 80, "Delete", () => { const r = pick(); if (r) bwReq("roll", "readwrite", s => s.delete(r.id)).then(() => { BW.rollPick = null; BW.img.delete("p" + r.id); bwUiRefresh(); }); }, { fs: 32, personal: true, hide: () => !BW.rollSel || !pick(), paintCol: "#6a3a32" });
+  uiBtn(Pn, 1120, 830, 400, 80, "All birds", () => { BW.rollSel = null; BW.rollPick = null; }, { fs: 32, personal: true, hide: () => !BW.rollSel });
+  uiBtn(Pn, 80, 910, 260, 76, "Back", () => { BW.rollSel = null; vruiOpen(state === "play" ? "pause" : "home"); }, { fs: 36, personal: true });
+}
+function bwBirdPanel() {                                              // one bird's page in the book: its album (5), its call
+  const Pn = uiPanel("bwbird", 1600, 1000, 2.0, 84, 1.45), tile = i => [70 + (i % 3) * 490, 170 + Math.floor(i / 3) * 330];
+  const mine = () => (BW.bookAll || []).filter(r => r.bird === BW.bookSel);
+  Pn.paint = (g, P) => {
+    const sp = BW_SP.find(s => s.id === BW.bookSel), E = sp && BW.book[sp.id]; uiBg(g, P, sp ? sp.n.toUpperCase() : "");
+    if (!sp) return; g.textAlign = "center"; g.font = "28px sans-serif"; g.fillStyle = BW_TIER[sp.r].col;
+    g.fillText(BW_TIER[sp.r].n + " · " + (BW_REG.find(q => q.id === bwReg(sp)) || { n: "" }).n + (E ? " · " + (E.n || 1) + " photos taken · best " + "★".repeat(E.st || 0) : ""), 800, 136);
+    if (!BW.bookAll) { bwLoadThen(() => uiDraw(Pn)); return; }
+    const L = mine(); if (!L.length) { g.font = "30px sans-serif"; g.fillStyle = UIC.dim; g.fillText("No photos in the album yet: save some from your camera roll", 800, 450); }
+    L.forEach((r, i) => { const [x, y] = tile(i), im = bwImg(r.id, r.th, Pn); g.fillStyle = "rgba(0,0,0,.25)"; uiRound(g, x, y, 470, 310, 14); g.fill(); if (im) g.drawImage(im, x + 8, y + 8, 454, 255);
+      if (BW.bookPick === r.id) { g.strokeStyle = "#fff"; g.lineWidth = 6; uiRound(g, x + 2, y + 2, 466, 306, 14); g.stroke(); }
+      g.font = "bold 24px sans-serif"; g.fillStyle = UIC.sun; g.fillText((r.master ? "MASTER SHOT · " : "") + "★".repeat(r.st || 0) + " · " + (r.pts || 0) + " pts", x + 235, y + 296); });
+  };
+  for (let i = 0; i < 5; i++) uiBtn(Pn, ...tile(i), 470, 310, "", () => { const r = mine()[i]; if (r) BW.bookPick = r.id; }, { ghost: true, personal: true });
+  const pick = () => (BW.bookAll || []).find(r => r.id === BW.bookPick);
+  uiBtn(Pn, 1050, 690, 470, 90, "Delete from book", () => { const r = pick(); if (r) bwReq("book", "readwrite", s => s.delete(r.id)).then(() => { BW.bookPick = null; bwUiRefresh(); }); }, { fs: 32, personal: true, hide: () => !pick(), paintCol: "#6a3a32" });
+  uiBtn(Pn, 480, 910, 420, 76, "Use its call", () => { const sp = BW_SP.find(s => s.id === BW.bookSel); if (sp && BW.book[sp.id]) { BW.call = sp.id; try { localStorage.setItem("jt-birdcall", sp.id); } catch (_) {} if (SND.ctx) bwVoice(sp.song, sp.f, .6, 0); } },
+    { fs: 32, personal: true, labelFn: () => BW.call === BW.bookSel ? "♪ Your call" : "Use its call", active: () => BW.call === BW.bookSel });
+  uiBtn(Pn, 80, 910, 380, 76, "Back to the book", () => { BW.bookPick = null; vruiOpen("birdbook"); }, { fs: 32, personal: true });
+}
 /* ---- the bird book: a page of cards, a picture for each bird you've photographed ---- */
 function bwPages() {                                                // the book's pages: each region on its own pages, 12 birds to a page
   const out = []; for (const R of BW_REG) { const L = BW_SP.filter(sp => bwReg(sp) === R.id); for (let k = 0; k < L.length; k += 12) out.push({ R, L: L.slice(k, k + 12), all: L }); } return out;
@@ -18704,9 +18951,9 @@ function bwBookPanel() {
       if (mine) { g.font = "bold 22px sans-serif"; g.fillStyle = "#ffffff"; g.fillText("♪ your call", x + 290, y + 180); }
       g.font = "bold 20px sans-serif"; g.fillStyle = BW_TIER[sp.r].col; g.textAlign = "left"; g.fillText(BW_TIER[sp.r].n.toUpperCase(), x + 18, y + 36);
     });
-    g.font = "26px sans-serif"; g.fillStyle = UIC.dim; g.textAlign = "center"; g.fillText("Tap a bird to pick its call (A / F)  ·  page " + (BW.pg + 1) + " of " + pages.length, 740, 955);
+    g.font = "26px sans-serif"; g.fillStyle = UIC.dim; g.textAlign = "center"; g.fillText("Tap a bird for its album and its call  ·  page " + (BW.pg + 1) + " of " + pages.length, 740, 955);
   };
-  for (let i = 0; i < 12; i++) uiBtn(Bk, 60 + (i % 4) * 375, 155 + Math.floor(i / 4) * 245, 355, 230, "", () => { const pg = bwPages()[BW.pg], sp = pg && pg.L[i]; if (sp && BW.book[sp.id]) { BW.call = sp.id; try { localStorage.setItem("jt-birdcall", sp.id); } catch (_) {} if (SND.ctx) bwVoice(sp.song, sp.f, .6, 0); } }, { ghost: true, personal: true });
+  for (let i = 0; i < 12; i++) uiBtn(Bk, 60 + (i % 4) * 375, 155 + Math.floor(i / 4) * 245, 355, 230, "", () => { const pg = bwPages()[BW.pg], sp = pg && pg.L[i]; if (sp && BW.book[sp.id]) { BW.bookSel = sp.id; BW.bookPick = null; BW.bookAll = null; vruiOpen("bwbird"); } }, { ghost: true, personal: true });   // (4.11) a bird's own page
   uiBtn(Bk, 1180, 910, 160, 76, "‹", () => { BW.pg--; }, { fs: 44, personal: true });
   uiBtn(Bk, 1360, 910, 160, 76, "›", () => { BW.pg++; }, { fs: 44, personal: true });
   uiBtn(Bk, 80, 910, 260, 76, "Back", () => vruiOpen(state === "play" ? "pause" : "home"), { fs: 36, personal: true });
@@ -19364,15 +19611,14 @@ function frRows() {                                             // what the Frie
 }
 // ---- the home screen ----
 const HOME_ARC = 62, HSIDE_ARC = 42, HSIDE_YAW = 53.5;
-const HOME = { sel: "geo", comp: "medium", pvp: "small", ask: "", arch: "range" };
+const HOME = { sel: "geo", comp: "medium", pvp: "small", ask: "", arch: "field" };
 const PVP_SIZES = [["xs", "XS"], ["small", "S"], ["medium", "M"], ["large", "L"], ["xl", "XL"], ["xxl", "XXL"], ["xxxl", "XXXL"]];   // Deathmatch: every size again (3.66)
 const HOME_MODES = [
   ["geo", "Treeocashing", "Find caches on a whole planet", "A public planet for up to 8. You land on one that's already running if there's room, or start a new one. Find caches, level up, earn gear."],
   ["comp", "Competitive", "Race to the top, last one standing", "Treeocashing as a contest. Everyone climbs to Bigg Wigg, then the zone closes in. Your own public room: start when it fills."],
   ["hunt", "Hunting", "Track animals with a rifle", "Deer, elk, bears and more. Quiet feet and a steady hand. A new place every time you press Play."],
-  ["hike", "Hiking", "Just trees. No weapons", "Walk, climb and look around. A new place every time you press Play."],
-  ["arch", "Archery", "Targets, balloons, horseback", "Bow only. Target range: stand at the line, five targets out to 45 m. Balloon pop: 60 seconds of rising balloons. Horseback hunt: ride a trail through the hills and hunt from the saddle."],
-  ["birds", "Bird watching", "Photograph birds for your bird book", "Raise your binoculars, zoom in and take a bird's picture. 46 kinds, common to legendary, some only in their own lands or at night. Learn their calls (A) and fill each page of the book for a reward."],
+  ["arch", "Archery", "Targets, balloons, horseback", "Bow only. Targets: walk anywhere among targets, balloons rising round you. Horseback: gallop down a road through the woods, shoot through rings, hit targets, hunt the game."],
+  ["birds", "Bird watching", "Photograph birds for your bird book", "Raise your binoculars, zoom in and take a bird's picture. 46 kinds, common to legendary, some only in their own lands or at night. Binoculars to spot, the camera to shoot: photo points raise your bird level and your kit. Learn their calls (B) and fill each page of the book for a reward."],
   ["pvp", "Deathmatch", "Fight bots, or your friends", "On your own it's a battle against bots. With friends in your party it's all of you against each other."],
   ["join", "Join a game", "Public rooms, or a room code", "See the rooms that are open right now, or type the 4-number code a friend gave you."]];
 const homeParty = () => !!MP.code && mpOpen().length > 0;
@@ -19383,7 +19629,7 @@ async function homePlay(custom) {
   if (k === "join") { MP.rooms = null; MP.roomPg = 0; MP.roomsT = 0; MP.entry = ""; vruiOpen("rooms"); return; }
   if (k === "arch" || k === "birds") {                         // (4.08) on your own: a new place each time, then the mode
     if (set.geoNet || set.comp) { const was = !!set.geoNet; set.geoNet = false; set.comp = false; compStop(); if (MP.host) roomsSetPublic(was ? !!MP.pubWas : false); }
-    const hm = set.hikeMap, dn = set.dino; $("randomBtn").click(); set.hikeMap = hm; set.dino = dn;
+    const dn = set.dino; $("randomBtn").click(); set.dino = dn;
     if (k === "arch") archGo(HOME.arch); else bwGo(); return;
   }
   if (k === "geo") {
@@ -19453,6 +19699,7 @@ function homePanels() {
     if (HOME.sel === "comp") uiLabel(g, px + 10, 492, "Map size", HOME.comp === "globe" ? "Planet · top level 50" : "top level " + (COMP_SIZES.find(z => z[0] === HOME.comp) || [0, 0, 0])[2]);
     if (HOME.sel === "hunt" || HOME.sel === "hike") uiLabel(g, px + 10, 492, "Map");
     if (HOME.sel === "arch") uiLabel(g, px + 10, 492, "Game", "best " + (ARCH.best[HOME.arch] || 0));
+    if (HOME.sel === "birds") uiLabel(g, px + 10, 580, "Bird level", bwLevel() + " · " + BWL.xp + " points");
     if (HOME.sel === "pvp") uiLabel(g, px + 10, 492, "Map size", HOME.pvp === "planet" ? "The 50 km planet" : { xs: "Tiny: close and fast", small: "Small", medium: "Medium", large: "Large", xl: "Extra large", xxl: "Huge", xxxl: "The 3 km island" }[HOME.pvp]);
     g.font = "28px sans-serif"; g.fillStyle = UIC.dim; g.textAlign = "left";
     const note = guest() ? "You're in a party. The host picks the game." : homeParty() ? "Your party comes with you. Press Start in the lobby when you're ready." : MP.status && HOME.sel === "geo" ? MP.status : "";
@@ -19471,8 +19718,9 @@ function homePanels() {
   [...PVP_SIZES, ["planet", "50 km"]].forEach(([k, l], i) => uiBtn(Pl, px + 10 + i * 86, 512, 80, 70, l, () => { HOME.pvp = k; uiDraw(Pl); }, { active: () => HOME.pvp === k, hide: opt("pvp"), fs: k === "planet" ? 22 : k === "xxxl" ? 22 : 28 }));
   uiBtn(Pl, px + 10, 600, 335, 70, "Prehistoric", () => { set.dino = !set.dino; if (MP.host && MP.code) { mpHostSetSync(); mpLobSync(true); } uiDraw(Pl); }, { active: () => !!set.dino, hide: opt("hunt"), fs: 32, labelFn: () => set.dino ? "Prehistoric · on" : "Prehistoric · off" });
   uiBtn(Pl, px + 10, 790, 440, 130, "Play", () => homePlay(false), { primary: true, fs: 64, hide: guest, labelFn: () => HOME.sel === "join" ? "See rooms" : homeParty() ? "To the lobby" : "Play" });
-  [["range", "Targets"], ["balloons", "Balloons"], ["ride", "Horseback"]].forEach(([k, l], i) => uiBtn(Pl, px + 10 + i * 228, 512, 220, 70, l, () => { HOME.arch = k; uiDraw(Pl); }, { active: () => HOME.arch === k, hide: opt("arch"), fs: 32 }));   // (4.08)
-  uiBtn(Pl, px + 10, 600, 440, 70, "Bird book", () => vruiOpen("birdbook"), { hide: opt("birds"), fs: 32, labelFn: () => "Bird book · " + Object.keys(BW.book).length + " of " + BW_SP.length });
+  [["field", "Targets"], ["ride", "Horseback"]].forEach(([k, l], i) => uiBtn(Pl, px + 10 + i * 345, 512, 335, 70, l, () => { HOME.arch = k; uiDraw(Pl); }, { active: () => HOME.arch === k, hide: opt("arch"), fs: 32 }));   // (4.08)
+  uiBtn(Pl, px + 10, 600, 335, 70, "Bird book", () => vruiOpen("birdbook"), { hide: opt("birds"), fs: 30, labelFn: () => "Bird book · " + Object.keys(BW.book).length + "/" + BW_SP.length });
+  uiBtn(Pl, px + 355, 600, 335, 70, "Camera roll", () => { BW.rollSel = null; BW.rollAll = null; vruiOpen("camroll"); }, { hide: opt("birds"), fs: 30 });
   uiBtn(Pl, px + 470, 790, 220, 130, "Custom", () => homePlay(true), { fs: 36, hide: () => guest() || HOME.sel === "join" || HOME.sel === "geo" || HOME.sel === "arch" || HOME.sel === "birds" || (HOME.sel === "comp" && !homeParty()) || homeParty() });
   uiBtn(Pl, px + 10, 790, 440, 130, "Back to the lobby", () => vruiOpen("lobby"), { fs: 44, hide: () => !guest() });
   // ---- right: your friends ----
@@ -21990,7 +22238,8 @@ function loop(now) {
     GRADE.uLift.value = vr.on ? .75 : 0; renderer.toneMappingExposure = (vr.on ? 1.08 : .95) * (1 + (GEO.bbK || 0) * .25) * (1 + GEO.nvK * (.6 + 3 * NIGHT_K)) * (1 + (GEO.ghostK || 0) * .1);   // (night-vision goggles; a spirit sees in the dark)
     { const fl = vr.on ? NIGHT_K * (weather.storm ? .02 : weather.precip ? .014 : .009) : 0; GRADE.uFloor.value.setRGB(fl * .8, fl * .9, fl * 1.15); }
     { const pl0 = pf0 ? perfT() : 0; if (world) { if (!UNDER.on) { if (ENDLESS) endlessTick(dt); cullTiles(); } updateGun(dt); } if (pf0) perfAdd("land", perfT() - pl0); }
-    if (vr.on && TOOL.sightM) toolPrep();                  // the SMG's thermal mini-sight
+    if (vr.on && TOOL.sightM) toolPrep();
+    if (BW.camM && BW.camM.visible) { try { bwCamPrep(); } catch (e) { console.warn("camera", e); } }   // (4.11) the bird camera's screen                  // the SMG's thermal mini-sight
     if (DEV.ok) perfApply();
     statuesBefore(); skyPaintTick(); torchStale();
     const pr0 = pf0 ? perfT() : 0;
