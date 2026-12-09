@@ -4006,7 +4006,7 @@ function enAnimDrop(A) {                                      // taken away: its
   A.gone = true; if (animalGroup) animalGroup.remove(A.root); const i = beasts.indexOf(A); if (i >= 0) beasts.splice(i, 1); if (A.nid) MP.byNid.delete(A.nid);
   if (A.qd && A.qd.mixer) { A.qd.mixer.stopAllAction(); A.qd.mixer.uncacheRoot(A.qd.top); }
   A.root.traverse(o => { if (o.isSkinnedMesh) { if (o.skeleton) o.skeleton.dispose(); } else if (o.isMesh) { o.geometry.dispose(); if (o.material) o.material.dispose(); } });
-  ENDLESS.aDropped++;
+  if (ENDLESS) ENDLESS.aDropped++;
 }
 function enAnimTick(dt) {
   const E = ENDLESS; if (!E.acG) return;
@@ -8845,6 +8845,7 @@ function* envGen(o) {
   return Object.assign(E0, { kinds, NV, BUSHV, recs, bushRecs, pickVar, setTreeSize, stretch, treeAt });
 }
 function generate() {
+  try { modesNewMap(); } catch (_) {}                          // (4.01 WIP) archery and bird watching: carry on in the new map, or end
   if (geoMode()) { set.rough = 1; set.land = "dramatic"; set.density = .5; }   // Treeocashing always: the roughest terrain, dramatic features on, normal trees (1.0x)
   gunLabClear(); if (!GUNLAB.want) { gunLabApply(false); if (GUNLAB.prev) { Object.assign(set, GUNLAB.prev); GUNLAB.prev = null; } }   // the guns' own numbers again outside the Gun Lab
   groveOld = true;                                               // after a map, the menus come back in a new clearing
@@ -9613,7 +9614,7 @@ function generate() {
     HFOG.uHFog.value.set(P0[0], P0[1], P0[2] * .7, P0[3]); HFOG.uHFogB.value.set(R() * 400, R() * 400, P0[4]); }   // (fog banks a little thinner)
   spawn(rand);
   if (gameMode === "pvp" && !VR_ON) spawnSquad(); else clearSquad();          // VR PvP: real players, no bots
-  perchTrees = allTrees.filter(t => t.kind !== "bare").map(t => ({ x: t.x, z: t.z, top: t.y + kinds[t.kind].vars[t.vi].h * t.s * t.sy * .78 })).filter(t => t.top - H(t.x, t.z) > 7);
+  perchTrees = allTrees.filter(t => t.kind !== "bare").map(t => ({ x: t.x, z: t.z, top: t.y + kinds[t.kind].vars[t.vi].h * t.s * t.sy * .78, tip: t.y + kinds[t.kind].vars[t.vi].h * t.s * t.sy * .96 })).filter(t => t.top - H(t.x, t.z) > 7);
   if (gameMode === "hunt") spawnAnimals(); else clearAnimals();
   if (ARMED() && VR_ON) { resetArms(); spawnLoot(); } else clearLoot();
   { const L = arenaSpawnList(); if (L) { const p = arenaSpawnNear(L[(MP.idx || 0) % L.length]); P.x = p[0]; P.z = p[1]; P.y = Math.max(groundAt(P.x, P.z), rockAround(P.x, P.z, .3)); } }   // at an arena's start point
@@ -12918,7 +12919,7 @@ function vrTick(dt) {
   const mainSide = set.hand === "right" ? "R" : "L", offSide = mainSide === "R" ? "L" : "R", hanging = vr.cl ? vr.cl.hold : null;
   if (main && canGun && !huntV && edge("a", main.a)) vr.gunOut = !vr.gunOut;
   if (main && huntV && edge("bmark", main.b) && !GEO.sleep) markFromHand(main);                 // Hunting: tap B marks; A is tap for the gun, hold for the wheel (in wheelTick)
-  if (huntV && main) wheelTick(dt, main, I); else if (vr.wheelM && vr.wheelM.visible) { vr.wheelM.visible = false; if (vr.wh) vr.wh.open = false; }
+  if (huntV && main && !ARCH.on) wheelTick(dt, main, I); else if (vr.wheelM && vr.wheelM.visible) { vr.wheelM.visible = false; if (vr.wh) vr.wh.open = false; }
   vr.cool = (vr.cool || 0) - dt; if (!main || main.trig <= .6) vr.cool = Math.max(0, vr.cool);   // held trigger: keep the leftover time so shots stay on an even beat
   if (huntV) { nadeLootTick(I); dropsTick(I, dt); vr.lootT = Math.max(0, vr.lootT - dt); }
   const gunOn = canGun && vr.gunOut && !!main && !(gameMode === "pvp" && huntV && !(vr.own[vr.weapon] > 0));   // PvP with no gun at all (after drowning): empty hands
@@ -12976,7 +12977,8 @@ function vrTick(dt) {
   if (huntV && gameMode === "hunt" && vr.bowMode && main && off && state === "play" && !P.gliding && !(vr.cl && vr.cl.hold)) bowTick(dt, I, main, off, mainSide, offSide); else bowHide();   // the bow
   // binoculars (Hiking): both hands up at your face, both grips held
   vr.binos = (gameMode === "hike" || !vr.gunOut) && !!main && !!off && main.grip > .5 && off.grip > .5 && main.pos.distanceTo(I.head) < .3 && off.pos.distanceTo(I.head) < .3;
-  if (vr.binos && DEV.ok && state === "play" && edge("photo", main ? main.trig : 0)) PHOTO.want = true; else if (!vr.binos) edge("photo", 0);   // the Dev camera
+  if (vr.binos && BW.on && state === "play") { if (edge("photo", main ? main.trig : 0)) bwSnap(); }   // bird watching: the trigger takes the bird's picture
+  else if (vr.binos && DEV.ok && state === "play" && edge("photo", main ? main.trig : 0)) PHOTO.want = true; else if (!vr.binos) edge("photo", 0);   // the Dev camera
   if (vr.binos) { const B = vrBinos(); B.visible = true; B.position.copy(main.pos).add(off.pos).multiplyScalar(.5); B.quaternion.copy(main.rayQ).slerp(off.rayQ, .5); vr.zoom = Math.max(0, Math.min(binoFovs().length - 1, vr.zoom)); }
   else if (binos) binos.visible = false;
   toolTick(off);                                                        // X: the tool of what you're holding
@@ -13021,7 +13023,7 @@ function vrAfterMove(dt) {                                // carry the play spac
   { // your face stops at trunks, limbs and boulders: the world slides back instead of letting you see inside
     const hy = P.y + vr.headLocalY;
     const HB = UNDER.on ? ugHB : headBlocked;   // (underground, the walls)
-    const onVeh = !!(JET.ride || LV.ride || BT.ride || BT.ski);   // (3.76: on a vehicle it puts you on the seat: no sliding you back off it)
+    const onVeh = !!(JET.ride || LV.ride || BT.ride || BT.ski || ARCH.ride);   // (3.76: on a vehicle it puts you on the seat: no sliding you back off it)
     if (!GEO.sleep && !onVeh && vr.goodX !== undefined && HB(P.x, hy, P.z) && !HB(vr.goodX, hy, vr.goodZ)) {
       if (!HB(vr.goodX, hy, P.z)) P.x = vr.goodX; else if (!HB(P.x, hy, vr.goodZ)) P.z = vr.goodZ; else { P.x = vr.goodX; P.z = vr.goodZ; }
     }
@@ -14359,6 +14361,13 @@ function vruiParts() {
   uiBtn(M, 90, 850, 380, 90, "Exit VR", () => { vrExit(); }, { fs: 34, personal: true });
   uiBtn(M, 1070, 850, 240, 90, "Dev", () => vruiOpen("dev"), { fs: 36, hide: () => !DEV.ok, paintCol: "#3a4a6a" });
   uiBtn(M, 300, 20, 800, 110, "", () => devTitleTap(), { ghost: true });
+  { const W2 = uiPanel("wip", 1400, 900, 2.0, 74, 1.45); W2.paint = (g, P) => { uiBg(g, P, "NEW MODES (WORK IN PROGRESS)"); };
+    uiBtn(W2, 90, 150, 400, 200, "Target range", () => archGo("range"), { sub: "Archery · easy", fs: 46 });
+    uiBtn(W2, 500, 150, 400, 200, "Balloon pop", () => archGo("balloons"), { sub: "Archery · medium", fs: 46 });
+    uiBtn(W2, 910, 150, 400, 200, "Horseback hunt", () => archGo("ride"), { sub: "Archery · hard", fs: 46 });
+    uiBtn(W2, 90, 380, 810, 200, "Bird watching", () => birdGo(), { sub: "Photograph birds with your binoculars for your bird book", fs: 56 });
+    uiBtn(W2, 910, 380, 400, 200, "Bird book", () => vruiOpen("birdbook"), { sub: "The birds you've photographed", fs: 46, personal: true });
+    uiBtn(W2, 90, 760, 380, 90, "Back", () => vruiOpen("dev"), { fs: 36, personal: true }); bwBookPanel(); }
   devPanels(); glabPanel(); gunLabPanel(); geoHostPanel(); labPanel(); arenasPanel(); vbPanel();
   // ---- online: host a room (you're straight in its lobby, with a code to share) or join one ----
   const MPP = uiPanel("mp", 1400, 900, 2.0, 74, 1.45);
@@ -14544,6 +14553,7 @@ function vruiParts() {
   Pa.paint = (g, P) => { uiBg(g, P, "Paused"); g.textAlign = "center"; g.font = "28px sans-serif"; g.fillStyle = UIC.dim; uiWrap(g, gameMode === "hunt" ? $("huntStats").textContent : mapSummary()[0], 550, 140, 1000, 34);
     if (state === "play") { g.font = "bold 28px sans-serif"; g.fillStyle = UIC.sun; g.fillText("The game keeps going for everyone while this is open", 550, 184); } };   // online, only you stop
   [["Resume", () => vruiResume(), { primary: true, personal: true }],
+   ["Bird book", () => vruiOpen("birdbook"), { personal: true, hide: () => !BW.on, labelFn: () => "Bird book · " + Object.keys(BW.book).length + " of " + BW_SP.length }],
    ["Trail guide", () => { GUIDE.sel = 0; GUIDE.pg = 0; const L = guidePages(), i = L.findIndex(p => !p.lock && !GUIDE.seen.has(p.k)); if (i >= 0) { GUIDE.sel = i; GUIDE.pg = Math.floor(i / 9); } vruiOpen("guide"); },
      { personal: true, hide: () => !GEO.on || set.comp, labelFn: () => { const n = guideNew(); return "Trail guide" + (n ? " · " + n + " new" : ""); } }],   // (3.47)
    ["Back to Map Lab", () => { LAB.testing = false; vruiOpen("lab"); }, { personal: true, hide: () => !LAB.testing }],
@@ -15096,7 +15106,8 @@ function devPanels() {
   const Dv = uiPanel("dev", 1400, 900, 2.0, 74, 1.45);
   Dv.paint = (g, P) => { uiBg(g, P, "DEV MODE"); g.textAlign = "center"; g.font = "30px sans-serif"; g.fillStyle = UIC.dim; g.fillText("Tools for making the game. Only this headset has them.", 700, 150);
     if (DEV.msg && performance.now() - DEV.msgT < 15000) { g.font = "bold 26px sans-serif"; g.fillStyle = UIC.sun; g.fillText(DEV.msg, 700, 182); } };
-  uiBtn(Dv, 90, 190, 1220, 150, "Creature Workshop", () => vruiOpen("work"), { sub: "Shape animals and dinosaurs on a turntable: stretch, thicken, add horns and sails, recolour, save.", fs: 50 });
+  uiBtn(Dv, 90, 190, 760, 150, "Creature Workshop", () => vruiOpen("work"), { sub: "Shape animals and dinosaurs on a turntable", fs: 46 });
+  uiBtn(Dv, 870, 190, 440, 150, "New modes", () => vruiOpen("wip"), { sub: "Archery, bird watching (WIP)", fs: 46, paintCol: "#5a3a1a" });
   uiBtn(Dv, 90, 360, 590, 140, "Map Lab", () => labOpen(), { sub: "Build arenas: land, trees, rocks, loot", fs: 44 });
   uiBtn(Dv, 720, 360, 590, 140, "Test Lab", () => { GEO.labWant = true; GUNLAB.want = true; setMode("hunt"); set.huntMap = "globe"; renderSetup(); startNew(); }, { sub: "Every item and gun: tweak, save", fs: 44 });   // (the Gear and Gun Labs in one)
   uiBtn(Dv, 720, 520, 590, 140, "Online Treeocashing", () => geoNetGo(), { sub: "A shared planet for up to 8", fs: 42, paintCol: "#6a5a2a" });
@@ -15696,13 +15707,14 @@ function vruiOpen(stage) {
   if (stage === "mode" && !VRUI.classic) { if (MP.code) mpLeave(); stage = "home"; }   // 3.40: the home screen is the first menu for everyone
   if ((stage === "mode" || stage === "home") && !rulesOk()) stage = "rules";       // the rules come first, once
   if (stage !== "tag") VRUI.keyFor = null;
+  if (stage === "home" || stage === "mode" || stage === "setup" || stage === "lobby") try { if (ARCH.on || ARCH.want) archOff(); if (BW.on || BW.want) bwOff(); BW.want = false; } catch (_) {}   // (the menus: out of the new modes)
   if (LAB.on && stage !== "lab" && stage !== "tag" && stage !== "pause" && stage !== "height") labLeave();   // out of Map Lab // the keyboard types a gamer tag unless it was opened for the dev key or a creature's name
   if (stage === "mode" && MP.code) mpLeave();                    // back to the main menu leaves an online game
   if (stage === "mode" || stage === "home" || stage === "mp" || stage === "rooms") verCheck();
   if (stage === "setup" && MP.code) stage = "lobby";             // online, the map settings sit beside the lobby
   if (stage !== "lobby" || VRUI.stage !== "lobby") VRUI.edit = false;
   const I = vr.readInputs ? vr.readInputs() : null;
-  const inWorld = stage === "pause" || stage === "perf" || stage === "guide" || (stage === "height" && VRUI.afterH === "pause");   // set your height without leaving the game
+  const inWorld = stage === "pause" || stage === "perf" || stage === "guide" || (stage === "birdbook" && state === "play") || (stage === "height" && VRUI.afterH === "pause");   // set your height without leaving the game
   vruiPlace(I, inWorld);
   if (!inWorld && ((renderer.xr.isPresenting && vr.base) || PCX.on)) { if (vr.base) renderer.xr.setReferenceSpace(vr.base); vr.ox = vr.oy = vr.oz = 0; vr.yaw = 0; }
   VRUI.inWorld = inWorld;
@@ -16036,6 +16048,7 @@ function pcxInputs() {                                             // the "contr
 }
 function pcxSeatEye() {                                           // (3.76) riding, on a PC: where your eyes sit on it (turning with it, not tipping with every bump)
   const at = (o, yaw, x, y, z) => new THREE.Vector3(o.position.x + x * Math.cos(yaw) + z * Math.sin(yaw), o.position.y + y, o.position.z - x * Math.sin(yaw) + z * Math.cos(yaw));
+  if (ARCH.ride && ARCH.horse) return ARCH.eye.clone();
   if (JET.ride && JET.ride.J.obj) { const J = JET.ride.J; return at(J.obj, J.yaw, JET_SEAT.x, JET_EYE + .05, JET_SEAT.z); }
   if (LV.ride && LV.ride.V.obj) { const V = LV.ride.V, D = LV_DEF[V.kind]; return at(V.obj, V.yaw, D.seat[0], D.eye, D.seat[2]); }
   if (BT.ride && BT.ride.V.obj) { const V = BT.ride.V, s = btK(V).seats[0]; return at(V.obj, V.yaw, s[0], s[1] + BT_EYE, s[2]); }
@@ -16156,6 +16169,7 @@ const keys = {};
 function update(dt) {
   if (JET.ride && vr.on && state === "play") { jetRide(dt); return; }
   if (LV.ride && vr.on && state === "play") { lvRide(dt); return; }
+  if (ARCH.ride && vr.on && state === "play") { archRide(dt); return; }
   if (btBusy() && vr.on && state === "play") { btRide(dt); return; }
   if (GEO.sleep && vr.on && state === "play") { sleepMove(dt); return; }
   if ((UNDER.on || UNDER.go) && vr.on && state === "play") { if (UNDER.on) ugMove(dt); return; }   // the Underworld // in the hammock / out of your body // riding a jet ski
@@ -17694,13 +17708,14 @@ function bowShoot(rest, nockPt, f, mainSide, offSide, lit) {   // (lit, 3.98: li
   if (fire) { head.material.color.set("#ffd27a"); trail.material.color.set("#ff5a12"); trail.material.opacity = .65; flame = fireMake(10, .22); }
   const p0 = rest.clone().addScaledVector(dir, .05);
   ARROWS.push({ m, head, trail, p: p0, start: p0.clone(), gone: 0, v: dir.multiplyScalar(spd), from: new THREE.Vector3(P.x, P.y, P.z), t: 0, cs: { wet: 0, st: .25 }, f, fire, flame });
-  gunFoley(SFX_BOW.twang); buzz(mainSide, .8, 45); buzz(offSide, .6, 60);
+  gunFoley(SFX_BOW.twang); buzz(mainSide, .8, 45); buzz(offSide, .6, 60); archShot();
 }
 function arrowsTick(dt) {
   for (let i = ARROWS.length - 1; i >= 0; i--) {
     const R = ARROWS[i], st = Math.min(.05, dt); R.t += st;
     const a = R.p, b = _bw1.copy(a).addScaledVector(R.v, st); b.y -= .5 * BOW.g * st * st; R.v.y -= BOW.g * st;
     const seg = a.distanceTo(b); let done = R.t > BOW.life || outMap(b.x, b.z) || b.y < -500;
+    if (seg > 1e-6 && !done && ARCH.on) { const ah = archHit(a, b); if (ah) { const dir = _bw2.subVectors(b, a).normalize().clone(); archOnHit(ah, R, dir); if (R.fire && ah.T) fireSpot(ah.p, null, 2); done = true; a.copy(ah.p); } }
     if (seg > 1e-6 && !done) {
       const d = _bw2.subVectors(b, a).divideScalar(seg), h = castShot(a, d, seg, R.cs);
       if (h.kind) {
@@ -18141,9 +18156,443 @@ function ufoNet(o) {                                                    // a gue
   S.x = o.p[0]; S.y = o.p[1]; S.z = o.p[2]; S.dim = o.d; if (o.w && !S.wob) S.wob = o.w; if (o.b && !S.blinkN) { S.blinkN = o.b; S.blinkT = -1; } S.trio = !!o.tr; S.flee = o.f; S.ca = o.c;
   if (o.k === "close") { UFO.hush = .9; ufoHum(.8); }
 }
+/* ---- (4.01 WIP) ARCHERY: a bow-only mode with three games.
+   range: stand at the line, five targets out to 45 m, three ends of six arrows, rings score 10 to 1.
+   balloons: balloons drift up from the field in front of you for 60 s; pop them (gold ones are worth 5).
+   ride: you're on horseback, cantering along a trail that's laid as you go through the hills; game appears along the way: hunt it from the saddle. ---- */
+const ARCH = { on: false, kind: "", inited: false, score: 0, best: {}, t: 0, tg: [], bl: [], stuck: [], pops: [], hud: null, hudCv: null, hudKey: "", phase: "", end: 0, shots: 0, msgT: 0,
+  ride: false, h: 0, sp: 0, gait: 0, horse: null, eye: new THREE.Vector3(), nextGame: 0, kills: 0, x0: 0, z0: 0, yaw: 0 };
+try { ARCH.best = JSON.parse(localStorage.getItem("jt-arch-best") || "{}"); } catch (_) {}
+const ARCH_NAME = { range: "Target range", balloons: "Balloon pop", ride: "Horseback hunt" };
+function archGo(kind) { ARCH.want = kind; set.geoNet = false; set.comp = false; set.arena = null; setMode("hunt"); set.huntMap = "island"; set.dino = false; mapRules(); renderSetup(); startNew(); }
+function archOpenDir() {                                             // the clearest way to shoot from here: the fewest trunks over the next 50 m, flat and dry
+  let best = 0, bs = -1e9;
+  for (let k = 0; k < 24; k++) { const a = k / 24 * 6.283, fx = -Math.sin(a), fz = -Math.cos(a); let sc = 0;
+    for (let d = 4; d <= 52; d += 4) { const x = P.x + fx * d, z = P.z + fz * d; if (H(x, z) < water + .3) sc -= 6; if (lvBlocked(x, z, groundAt(x, z), 9)) sc -= 3; sc -= Math.abs(H(x, z) - H(P.x, P.z)) * .08; }
+    for (let side = -1; side <= 1; side += 2) for (let d = 10; d <= 45; d += 7) { const x = P.x + fx * d - fz * side * 6, z = P.z + fz * d + fx * side * 6; if (lvBlocked(x, z, groundAt(x, z), 9)) sc -= 1; }
+    if (sc > bs) { bs = sc; best = a; } }
+  return best;
+}
+function archClearTrees(fx, fz, len, wid) {                          // the range is mown: the trees in the lane are hidden (their trunks no longer stop arrows)
+  const cx = Math.floor(P.x / 8), cz = Math.floor(P.z / 8), R = Math.ceil((len + 10) / 8);
+  for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) { const list = obstacles.get(obK(cx + i, cz + j)); if (!list) continue;
+    for (let k = list.length - 1; k >= 0; k--) { const o = list[k], dx = o.x - P.x, dz = o.z - P.z, along = dx * fx + dz * fz, side = Math.abs(-dx * fz + dz * fx);
+      if (along > -3 && along < len && side < wid) { list.splice(k, 1); if (o.inst) { const [m, idx] = o.inst; const M = new THREE.Matrix4(); m.getMatrixAt(idx, M); M.scale(new THREE.Vector3(0, 0, 0)); m.setMatrixAt(idx, M); m.instanceMatrix.needsUpdate = true; } } } }
+}
+function archTargetTex() {
+  if (ARCH.ttex) return ARCH.ttex; const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d");
+  g.fillStyle = "#d9c38a"; g.beginPath(); g.arc(128, 128, 128, 0, 7); g.fill();
+  const cols = ["#f4f1e8", "#f4f1e8", "#1c1c1c", "#1c1c1c", "#2a6fd0", "#2a6fd0", "#d8352a", "#d8352a", "#f5c518", "#f5c518"];
+  for (let r = 0; r < 10; r++) { g.fillStyle = cols[r]; g.beginPath(); g.arc(128, 128, 120 * (10 - r) / 10, 0, 7); g.fill(); g.strokeStyle = r === 2 || r === 3 ? "#ddd" : "#222"; g.lineWidth = 1.2; g.stroke(); }
+  g.strokeStyle = "#222"; g.lineWidth = 1; g.beginPath(); g.moveTo(124, 128); g.lineTo(132, 128); g.moveTo(128, 124); g.lineTo(128, 132); g.stroke();
+  return ARCH.ttex = new THREE.CanvasTexture(c);
+}
+function archClear() {
+  for (const T of ARCH.tg) scene.remove(T.g); for (const B of ARCH.bl) scene.remove(B.g); for (const A of ARCH.stuck) scene.remove(A); for (const Q of ARCH.pops) scene.remove(Q.m);
+  ARCH.tg = []; ARCH.bl = []; ARCH.stuck = []; ARCH.pops = [];
+  if (ARCH.horse) { scene.remove(ARCH.horse.g); ARCH.horse = null; } ARCH.ride = false;
+  if (ARCH.pathM) { scene.remove(ARCH.pathM); ARCH.pathM.geometry.dispose(); ARCH.pathM = null; } ARCH.path = null;
+  if (ARCH.hud) ARCH.hud.visible = false;
+}
+function archStart() {                                               // the first frame of an archery game: the bow in your hand, the field set out
+  archClear(); ARCH.inited = true; ARCH.kind = ARCH.want; ARCH.want = ""; ARCH.on = true; ARCH.score = 0; ARCH.shots = 0; ARCH.end = 0; ARCH.t = 0; ARCH.kills = 0; ARCH.phase = "play";
+  clearLoot(); vr.own.bow = Math.max(vr.own.bow || 0, 3); vr.bowMode = true; vr.gunOut = false;
+  const a = archOpenDir(), fx = -Math.sin(a), fz = -Math.cos(a); ARCH.yaw = a; ARCH.x0 = P.x; ARCH.z0 = P.z;
+  if (ARCH.kind !== "ride") { for (const A of beasts.slice()) enAnimDrop(A); archClearTrees(fx, fz, 55, ARCH.kind === "balloons" ? 22 : 9); }
+  if (ARCH.kind === "range") {
+    const D = [[10, -2.5, .4], [18, 2.5, .5], [26, -3, .6], [35, 3, .7], [45, 0, .8]];
+    for (const [d, sd, r] of D) { const x = P.x + fx * d - fz * sd, z = P.z + fz * d + fx * sd, gy = groundAt(x, z), g = new THREE.Group();
+      const face = new THREE.Mesh(new THREE.CircleGeometry(r, 48), new THREE.MeshLambertMaterial({ map: archTargetTex() })); face.position.y = 1.25 + r * .3;
+      const bale = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.08, r * 1.08, .3, 32).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xc9a85a })); bale.position.set(0, face.position.y, -.16);
+      for (const s2 of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(.06, 1.6 + r, .06), new THREE.MeshLambertMaterial({ color: 0x6a4a2a })); leg.position.set(s2 * r * .7, (1.6 + r) / 2 - .2, -.3); leg.rotation.x = -.18; g.add(leg); }
+      g.add(face, bale); g.position.set(x, gy, z); g.lookAt(P.x, gy, P.z); scene.add(g); g.updateMatrixWorld(true);
+      ARCH.tg.push({ g, face, r, d }); }
+    vrBanner("Target range: 3 ends of 6 arrows. Bullseye 10.", 4, 2);
+  } else if (ARCH.kind === "balloons") { ARCH.nextB = 1; vrBanner("Balloon pop: 60 seconds. Gold balloons are worth 5.", 4, 2); }
+  else { archHorse(); ARCH.ride = true; ARCH.h = a; ARCH.sp = 0; ARCH.nextGame = 3; vrBanner("Horseback hunt: the horse follows the trail. Hunt from the saddle.", 4, 2); }
+}
+function archHorse() {                                               // a horse: blocky, brown, a dark mane; legs that swing at a canter
+  const g = new THREE.Group(), M = c => new THREE.MeshLambertMaterial({ color: c }), brown = M(0x7a4a26), dark = M(0x2a1a10), box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; };
+  box(.6, .6, 1.7, brown, 0, 1.25, 0);                                  // body
+  const neck = box(.32, .9, .4, brown, 0, 1.75, -.85); neck.rotation.x = .55;
+  const head = box(.26, .3, .62, brown, 0, 2.12, -1.3); head.rotation.x = .3;
+  box(.08, .7, .5, dark, 0, 1.85, -.8).rotation.x = .55;                // mane
+  const tail = box(.1, .7, .12, dark, 0, 1.15, .95); tail.rotation.x = -.5;
+  box(.5, .08, .6, M(0x3a2414), 0, 1.58, .05);                          // saddle
+  const legs = []; for (const [x, z] of [[-.2, -.65], [.2, -.65], [-.2, .65], [.2, .65]]) { const p = new THREE.Group(); p.position.set(x, 1.0, z); const l = new THREE.Mesh(new THREE.BoxGeometry(.14, 1.0, .14), brown); l.position.y = -.5; p.add(l); const hf = new THREE.Mesh(new THREE.BoxGeometry(.16, .12, .18), dark); hf.position.y = -1.0; p.add(hf); g.add(p); legs.push(p); }
+  scene.add(g); ARCH.horse = { g, legs, head, tail };
+}
+function archPathStep(p) {                                            // the next 3 m of the trail from p: round trees, water and steep ground, never off the island, wandering a little
+  const edge = Math.max(Math.abs(p.x), Math.abs(p.z)) > EDGE * .72, home = Math.atan2(p.x, p.z);
+  ARCH.trail += (Math.random() - .5) * .22; if (edge) ARCH.trail += angDiff(home, ARCH.trail) * .25; ARCH.trail += angDiff(p.h, ARCH.trail) * .04;
+  let bh = p.h, bs = 1e9; const h0 = H(p.x, p.z);
+  for (let k = -5; k <= 5; k++) { const hh = p.h + k * .12, fx = -Math.sin(hh), fz = -Math.cos(hh); let sc = Math.abs(angDiff(hh, ARCH.trail)) * 2;
+    for (const d of [3, 7, 12]) { const x = p.x + fx * d, z = p.z + fz * d; if (H(x, z) < water + .4) sc += 8; if (lvBlocked(x, z, groundAt(x, z), .5)) sc += d < 8 ? 6 : 2; sc += Math.max(0, Math.abs(H(x, z) - h0) / d - .3) * 10; }
+    if (sc < bs) { bs = sc; bh = hh; } }
+  return { x: p.x - Math.sin(bh) * 3, z: p.z - Math.cos(bh) * 3, h: bh };
+}
+function archPathDraw() {                                             // the trail itself: a ribbon of trodden dirt laid on the ground
+  const L = ARCH.path; if (L.length < 2) return; const n = L.length, pos = new Float32Array(n * 6), idx = [];
+  for (let i = 0; i < n; i++) { const p = L[i], q = L[Math.min(n - 1, i + 1)], r = L[Math.max(0, i - 1)], dx = q.x - r.x, dz = q.z - r.z, l = Math.hypot(dx, dz) || 1, sx = -dz / l * 1.1, sz = dx / l * 1.1;
+    pos.set([p.x + sx, groundAt(p.x + sx, p.z + sz) + .06, p.z + sz, p.x - sx, groundAt(p.x - sx, p.z - sz) + .06, p.z - sz], i * 6);
+    if (i < n - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  if (!ARCH.pathM) { ARCH.pathM = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x8a6a48, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); ARCH.pathM.receiveShadow = true; scene.add(ARCH.pathM); }
+  else { ARCH.pathM.geometry.dispose(); ARCH.pathM.geometry = g; }
+}
+function archRide(dt) {                                              // (from update) the horse canters along the trail; the trail is laid ahead as you go
+  const Hh = ARCH.horse; if (!Hh) return;
+  if (!ARCH.path) { ARCH.path = [{ x: P.x, z: P.z, h: ARCH.h }]; ARCH.trail = ARCH.h; ARCH.ps = 0; }
+  const L = ARCH.path; let grew = false;
+  while ((L.length - 1) * 3 - ARCH.ps < 120) { L.push(archPathStep(L[L.length - 1])); grew = true; }
+  while (ARCH.ps > 30) { L.shift(); ARCH.ps -= 3; grew = true; }
+  if (grew) archPathDraw();
+  ARCH.sp += (6.5 - ARCH.sp) * Math.min(1, dt * .6); ARCH.ps += ARCH.sp * dt;
+  const i = Math.min(L.length - 2, Math.floor(ARCH.ps / 3)), f = ARCH.ps / 3 - i, a = L[i], b = L[i + 1];
+  P.x = a.x + (b.x - a.x) * f; P.z = a.z + (b.z - a.z) * f;
+  const c = L[Math.min(L.length - 1, i + 2)], hw = Math.atan2(-(c.x - P.x), -(c.z - P.z));      // look a little ahead: smooth turns
+  ARCH.h += Math.max(-1.2 * dt, Math.min(1.2 * dt, angDiff(hw, ARCH.h)));
+  const fx = -Math.sin(ARCH.h), fz = -Math.cos(ARCH.h); ARCH.gait += dt * ARCH.sp * 1.4;
+  const gy = groundAt(P.x, P.z), bob = Math.abs(Math.sin(ARCH.gait)) * .07;
+  Hh.g.position.set(P.x, gy + bob * .5, P.z); Hh.g.rotation.y = ARCH.h;
+  Hh.legs.forEach((Lg, k) => { Lg.rotation.x = Math.sin(ARCH.gait + (k === 0 || k === 3 ? 0 : Math.PI)) * .55; }); Hh.tail.rotation.x = -.5 + Math.sin(ARCH.gait * .5) * .15;
+  P.y = gy + 1.62 + bob; P.vy = 0; P.onGround = true;
+  ARCH.eye.set(P.x + fx * .05, gy + 2.45 + bob, P.z + fz * .05);
+}
+function archHit(a, b) {                                             // (from arrowsTick) did this bit of an arrow's flight hit a target or a balloon? {p, kind}
+  const d = new THREE.Vector3().subVectors(b, a), L = d.length(); if (L < 1e-6) return null; d.divideScalar(L);
+  let best = null, bt = L;
+  for (const T of ARCH.tg) { const n = new THREE.Vector3(0, 0, 1).applyQuaternion(T.g.quaternion), c = T.face.getWorldPosition(new THREE.Vector3()), den = d.dot(n); if (Math.abs(den) < 1e-4) continue;
+    const t = c.clone().sub(a).dot(n) / den; if (t < 0 || t > bt) continue; const p = a.clone().addScaledVector(d, t), rr = p.distanceTo(c); if (rr > T.r * 1.08) continue; bt = t; best = { p, T, ring: rr > T.r ? 0 : Math.max(1, 10 - Math.floor(rr / T.r * 10)) }; }
+  for (const B of ARCH.bl) { if (B.dead) continue; const c = B.g.position, w = c.clone().sub(a), t = Math.max(0, Math.min(L, w.dot(d))); if (t > bt) continue; if (a.clone().addScaledVector(d, t).distanceTo(c) < B.r + .06) { bt = t; best = { p: a.clone().addScaledVector(d, t), B }; } }
+  return best;
+}
+function archOnHit(h, R, dir) {
+  if (h.T) { const m = arrowModel(); m.position.copy(h.p).addScaledVector(dir, -.62); m.lookAt(m.position.clone().sub(dir)); scene.add(m); ARCH.stuck.push(m);
+    gunFoley(SFX_BOW.thud); archPopText(h.ring ? String(h.ring) : "M", h.p.clone().add(new THREE.Vector3(0, .5, 0)), h.ring >= 9 ? "#ffd23a" : "#ffffff");
+    if (ARCH.phase === "play") ARCH.score += h.ring; return; }
+  if (h.B) { const B = h.B; B.dead = true; scene.remove(B.g); gunFoley([[0, 1400, .06, .25], [.01, 300, .12, .2]]); geoPop(B.g.position.clone(), B.col, 22, "heal");
+    archPopText(B.gold ? "+5" : "+1", B.g.position.clone().add(new THREE.Vector3(0, .4, 0)), B.gold ? "#ffd23a" : "#ffffff"); if (ARCH.phase === "play") ARCH.score += B.gold ? 5 : 1; }
+}
+function archPopText(txt, at, col) {
+  const c = document.createElement("canvas"); c.width = 128; c.height = 64; const g = c.getContext("2d"); g.font = "bold 52px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.lineWidth = 8; g.strokeStyle = "#000"; g.strokeText(txt, 64, 34); g.fillStyle = col; g.fillText(txt, 64, 34);
+  const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true, fog: false })); m.scale.set(1.2, .6, 1); m.renderOrder = 990; m.position.copy(at); scene.add(m); ARCH.pops.push({ m, t: 0 });
+}
+function archBalloon() {
+  const a = ARCH.yaw + (Math.random() - .5) * 1.5, d = 12 + Math.random() * 26, x = ARCH.x0 - Math.sin(a) * d, z = ARCH.z0 - Math.cos(a) * d, gold = Math.random() < .1;
+  const cols = [0xe8302a, 0x2a7ae8, 0x2ac85a, 0xf0a020, 0xc03ad0, 0xf05aa0], col = gold ? 0xffc81a : cols[Math.floor(Math.random() * cols.length)], r = gold ? .26 : .36;
+  const g = new THREE.Group(), b = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), new THREE.MeshPhongMaterial({ color: col, shininess: 90, specular: 0x666666 })); b.scale.y = 1.2; g.add(b);
+  const s2 = new THREE.Mesh(new THREE.CylinderGeometry(.004, .004, 1.1, 4), new THREE.MeshBasicMaterial({ color: 0xeeeeee })); s2.position.y = -r * 1.2 - .55; g.add(s2);
+  g.position.set(x, groundAt(x, z) + .5, z); scene.add(g); ARCH.bl.push({ g, r: r * 1.1, col, gold, vy: (gold ? 2.6 : 1.1) + Math.random() * (1 + Math.min(1.5, ARCH.t / 30)), ph: Math.random() * 6, dead: false, y0: g.position.y });
+}
+function archHud(I) {                                                // a little score card low in your view
+  if (!ARCH.hud) { ARCH.hudCv = document.createElement("canvas"); ARCH.hudCv.width = 640; ARCH.hudCv.height = 120;
+    ARCH.hud = new THREE.Mesh(new THREE.PlaneGeometry(.32, .06), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(ARCH.hudCv), transparent: true, depthTest: false, fog: false, toneMapped: false })); ARCH.hud.renderOrder = 995; scene.add(ARCH.hud); }
+  const K = ARCH.kind, left = Math.max(0, Math.ceil(60 - ARCH.t)), best = ARCH.best[K] || 0;
+  const line = K === "range" ? `End ${Math.min(3, ARCH.end + 1)}/3 · arrow ${Math.min(6, ARCH.shots % 6 + (ARCH.phase === "play" ? 1 : 0))}/6 · score ${ARCH.score}` : K === "balloons" ? `${left} s · popped ${ARCH.score}` : `Game taken: ${ARCH.kills}`;
+  const key = line + ARCH.phase + best; if (key !== ARCH.hudKey) { ARCH.hudKey = key; const g = ARCH.hudCv.getContext("2d"); g.clearRect(0, 0, 640, 120); g.fillStyle = "rgba(20,30,22,.72)"; uiRound(g, 4, 4, 632, 112, 22); g.fill();
+    g.textAlign = "center"; g.fillStyle = "#ffd23a"; g.font = "bold 30px sans-serif"; g.fillText(ARCH_NAME[K] + (best ? "  ·  best " + best : ""), 320, 44); g.fillStyle = "#fff"; g.font = "bold 36px sans-serif"; g.fillText(ARCH.phase === "done" ? "Final: " + ARCH.score + " · again in a moment" : line, 320, 92); ARCH.hud.material.map.needsUpdate = true; }
+  ARCH.hud.visible = true; const q = I.headQ; ARCH.hud.position.copy(I.head).add(new THREE.Vector3(0, -.2, -.55).applyQuaternion(q)); ARCH.hud.quaternion.copy(q);
+}
+function archTick(I, dt) {                                           // (from pvpHud, every frame)
+  if (ARCH.want && state === "play" && !ARCH.inited) archStart();
+  if (!ARCH.on || state !== "play") { if (ARCH.hud) ARCH.hud.visible = false; return; }
+  vr.bowMode = true; vr.gunOut = false; vr.nadeMode = vr.flareMode = vr.gpsMode = false;
+  if (!GEO.on) geoPopTick(dt);
+  for (let i = ARCH.pops.length - 1; i >= 0; i--) { const Q = ARCH.pops[i]; Q.t += dt; Q.m.position.y += dt * .5; Q.m.material.opacity = Math.max(0, 1 - Q.t / 1.4); if (Q.t > 1.4) { scene.remove(Q.m); ARCH.pops.splice(i, 1); } }
+  ARCH.t += dt; const K = ARCH.kind;
+  if (K === "balloons" && ARCH.phase === "play") {
+    if ((ARCH.nextB -= dt) <= 0) { ARCH.nextB = Math.max(.45, 1.4 - ARCH.t / 60) * (.6 + Math.random() * .8); archBalloon(); }
+    for (let i = ARCH.bl.length - 1; i >= 0; i--) { const B = ARCH.bl[i]; if (B.dead) { ARCH.bl.splice(i, 1); continue; } B.g.position.y += B.vy * dt; B.g.position.x += Math.sin(ARCH.t * 1.3 + B.ph) * dt * .4;
+      if (B.g.position.y - B.y0 > 26) { scene.remove(B.g); ARCH.bl.splice(i, 1); } }
+    if (ARCH.t >= 60) archDone();
+  }
+  if (K === "ride" && ARCH.phase === "play" && (ARCH.nextGame -= dt) <= 0) {      // game along the trail: a few at a time, ahead and off to one side
+    ARCH.nextGame = 7 + Math.random() * 6; const fx = -Math.sin(ARCH.h), fz = -Math.cos(ARCH.h), side = Math.random() < .5 ? -1 : 1, d = 45 + Math.random() * 35, off = 14 + Math.random() * 30;
+    const x = P.x + fx * d - fz * side * off, z = P.z + fz * d + fx * side * off, nat = (NATIVE[biomeOf(set.lat * set.hemi)] || NATIVE.temperate).map(n => n[0]).filter(k => !FLY[k] && !LEGEND[k] && !PRED[k] && k !== "monkey" && k !== "seal");
+    const kind = nat.length ? nat[Math.floor(Math.random() * nat.length)] : "buck", n = kind === "rabbit" ? 1 : 1 + Math.floor(Math.random() * 3);
+    if (H(x, z) > water + .5) for (let j = 0; j < n; j++) { const A = addGround(kind, x + (Math.random() - .5) * 8, z + (Math.random() - .5) * 8, [x, z]); if (A) A.archRide = true; }
+    for (const A of beasts.slice()) if (A.archRide && (A.dead ? A.deadT > 20 : Math.hypot(A.x - P.x, A.z - P.z) > 180)) enAnimDrop(A);
+  }
+  if (K === "ride") ARCH.kills = hunt.kills;
+  if (ARCH.phase === "done" && (ARCH.doneT -= dt) <= 0) { ARCH.want = K; ARCH.inited = false; if (K !== "ride") { P.x = ARCH.x0; P.z = ARCH.z0; } archStart(); }
+  archHud(I);
+}
+function archShot() {                                                // (from bowShoot) count an arrow in the range
+  if (!ARCH.on || ARCH.kind !== "range" || ARCH.phase !== "play") return;
+  ARCH.shots++; if (ARCH.shots % 6 === 0) { ARCH.end++; if (ARCH.end >= 3) setTimeout(archDone, 2500); else vrBanner("End " + ARCH.end + " done · score " + ARCH.score, 2, 2); }
+}
+function archDone() {
+  if (ARCH.phase !== "play") return; ARCH.phase = "done"; ARCH.doneT = 7; const K = ARCH.kind;
+  const nb = ARCH.score > (ARCH.best[K] || 0); if (nb) { ARCH.best[K] = ARCH.score; try { localStorage.setItem("jt-arch-best", JSON.stringify(ARCH.best)); } catch (_) {} }
+  vrBanner((nb ? "New best! " : "") + ARCH_NAME[K] + ": " + ARCH.score, 5, 3); gunFoley(nb ? [[0, 660, .15, .12], [.15, 880, .15, .12], [.3, 1320, .3, .12]] : [[0, 520, .2, .1], [.2, 440, .3, .1]]);
+  for (const B of ARCH.bl) scene.remove(B.g); ARCH.bl = [];
+}
+function archOff() { ARCH.on = false; ARCH.want = ""; ARCH.inited = false; archClear(); }
+function modesNewMap() {                                           // (generate) a new map: a mode that was on carries on in it (from its first frame)
+  const aw = ARCH.on && !ARCH.want && gameMode === "hunt" ? ARCH.kind : ARCH.want; archClear(); ARCH.on = false; ARCH.inited = false; ARCH.want = aw || "";
+  const bw = (BW.on && gameMode === "hike") || BW.want; bwOff(); BW.want = !!bw;
+}
+/* ---- (4.01 WIP) BIRD WATCHING: a hike full of birds. Each species has its own look, its own song and its own habits (tree tops, the ground,
+   soaring high, the shoreline, hovering by the bushes). Hold up the binoculars, zoom in, put a bird in the middle and pull the trigger
+   (PC: right click to raise them, left click) to photograph it: the first good picture of each species goes in your bird book.
+   A bird has to be in the middle of the picture, big enough (zoom in), and in plain sight. Get too close and it flies off. ---- */
+const BW_SP = [
+  // id, name, colours [body, wings, head, beak, belly], size, where it lives, its song and pitch, how common, biomes (none: everywhere with trees)
+  { id: "cardinal", n: "Northern Cardinal", c: [0xc8201a, 0xa01810, 0xd02420, 0xf08a30, 0xc8201a], mask: 1, crest: 1, s: 1, at: "perch", song: "whistle", f: 2600, w: 3 },
+  { id: "bluejay", n: "Blue Jay", c: [0x3a6ad0, 0x2a4ea8, 0x4a7ae0, 0x222222, 0xeeeef2], crest: 1, s: 1.25, at: "perch", song: "jay", f: 2000, w: 3 },
+  { id: "robin", n: "American Robin", c: [0x5a554e, 0x46423c, 0x2a2826, 0xe8c030, 0xd8642a], s: 1.1, at: "ground", song: "warble", f: 2300, w: 4 },
+  { id: "goldfinch", n: "American Goldfinch", c: [0xf4d41a, 0x1c1c1c, 0xf4d41a, 0xf0a868, 0xf4d41a], cap: 1, s: .75, at: "perch", song: "trill", f: 4200, w: 3 },
+  { id: "chickadee", n: "Black-capped Chickadee", c: [0x8e8e8a, 0x6c6c6a, 0x161616, 0x222222, 0xeee8dc], cheek: 1, s: .7, at: "perch", song: "feebee", f: 3500, w: 4 },
+  { id: "bluebird", n: "Eastern Bluebird", c: [0x2a5ad8, 0x2a56d0, 0x2a5ad8, 0x222222, 0xd0703a], s: .85, at: "perch", song: "warble", f: 2900, w: 2 },
+  { id: "crow", n: "American Crow", c: [0x161618, 0x101012, 0x161618, 0x111111, 0x161618], s: 2, at: "ground", song: "caw", f: 700, w: 3 },
+  { id: "woodpecker", n: "Red-headed Woodpecker", c: [0xf2f2f0, 0x161616, 0xd01c1c, 0x555555, 0xf2f2f0], s: 1.1, at: "perch", song: "drum", f: 900, w: 2 },
+  { id: "dove", n: "Mourning Dove", c: [0xb4a490, 0x9c8c7a, 0xbcac98, 0x333333, 0xd4c0aa], s: 1.3, at: "ground", song: "coo", f: 420, w: 3 },
+  { id: "hawk", n: "Red-tailed Hawk", c: [0x6a4a30, 0x5a3e28, 0x6a4a30, 0xe0b030, 0xeadcc4], tail: 0xc0622e, s: 3.2, at: "soar", song: "scream", f: 2400, w: 2 },
+  { id: "oriole", n: "Baltimore Oriole", c: [0xf47e16, 0x161616, 0x161616, 0x777777, 0xf47e16], s: .9, at: "perch", song: "whistle", f: 2200, w: 1.5 },
+  { id: "tanager", n: "Scarlet Tanager", c: [0xe41e1e, 0x161616, 0xe41e1e, 0xc0b898, 0xe41e1e], s: .9, at: "perch", song: "warble", f: 2600, w: 1 },
+  { id: "bunting", n: "Indigo Bunting", c: [0x2a3ad8, 0x1e2ab0, 0x2a3ad8, 0x888888, 0x2a44e4], s: .7, at: "perch", song: "trill", f: 5000, w: 1.5 },
+  { id: "wren", n: "Carolina Wren", c: [0x9e5e2c, 0x7a4620, 0x9e5e2c, 0x777777, 0xe4b47e], s: .65, at: "ground", song: "teakettle", f: 3200, w: 2 },
+  { id: "owl", n: "Barred Owl", c: [0x8c7c68, 0x6c5c4a, 0x9c8c76, 0xe0c060, 0xdcd0bc], owl: 1, s: 2.2, at: "perch", song: "hoot", f: 330, w: .8 },
+  { id: "heron", n: "Great Blue Heron", c: [0x6c7c92, 0x5c6c82, 0xeeeef2, 0xe0b030, 0x8494aa], tall: 1, s: 3, at: "water", song: "croak", f: 300, w: 2 },
+  { id: "kingfisher", n: "Belted Kingfisher", c: [0x4a6a9a, 0x3a5a8a, 0x4a6a9a, 0x222222, 0xf2f2f0], crest: 1, s: 1, at: "perch", song: "rattle", f: 3000, w: 1, wet: 1 },
+  { id: "hummingbird", n: "Ruby-throated Hummingbird", c: [0x3a8e3a, 0x2a6a2a, 0x3a8e3a, 0x222222, 0xd01a3a], s: .4, at: "hover", song: "chip", f: 6000, w: 1 },
+  { id: "macaw", n: "Scarlet Macaw", c: [0xd8281e, 0x2a5ad0, 0xd8281e, 0xeee4d4, 0xd8281e], tail: 0xd8281e, s: 2.2, at: "perch", song: "squawk", f: 1500, w: 3, b: ["rainforest", "tropical"] },
+  { id: "toucan", n: "Keel-billed Toucan", c: [0x141414, 0x141414, 0x141414, 0x8ad030, 0xf4d41a], bill: 1, s: 1.6, at: "perch", song: "croak", f: 900, w: 3, b: ["rainforest", "tropical"] },
+  { id: "snowyowl", n: "Snowy Owl", c: [0xf4f4f2, 0xe8e8e4, 0xf4f4f2, 0x333333, 0xf4f4f2], owl: 1, s: 2.4, at: "ground", song: "hoot", f: 380, w: 3, b: ["tundra", "polar", "boreal"] },
+  { id: "ptarmigan", n: "Willow Ptarmigan", c: [0xf2f2ee, 0xf2f2ee, 0x8a5a34, 0x222222, 0xf2f2ee], s: 1.3, at: "ground", song: "croak", f: 600, w: 3, b: ["tundra", "boreal", "polar"] },
+  { id: "flamingo", n: "American Flamingo", c: [0xf48a9a, 0xe86a7a, 0xf48a9a, 0x222222, 0xf8a0ae], tall: 1, s: 2.8, at: "water", song: "squawk", f: 800, w: 3, b: ["tropical", "swamp"] },
+  { id: "vermilion", n: "Vermilion Flycatcher", c: [0xf03018, 0x3a3230, 0xf03018, 0x222222, 0xf03018], s: .7, at: "perch", song: "chip", f: 4400, w: 3, b: ["desert", "badlands"] },
+  { id: "gamb", n: "Gambel's Quail", c: [0x8a8a92, 0x7a6e60, 0x8a5a3a, 0x222222, 0xe8dcc0], crest: 1, s: 1.1, at: "ground", song: "coo", f: 900, w: 3, b: ["desert", "badlands"] },
+  { id: "bald", n: "Bald Eagle", c: [0x3a2a1c, 0x3a2a1c, 0xf6f6f2, 0xf0c030, 0x3a2a1c], tail: 0xf6f6f2, s: 4, at: "soar", song: "scream", f: 3200, w: 1, b: ["boreal", "redwood", "temperate", "birchmaple"] }
+];
+const BW = { on: false, want: false, inited: false, birds: [], book: {}, t: 0, nextS: 0, amb: 0, aimT: 0, aim: null, snap: null, rt: null, buf: null, cam: null, mats: new Map(), img: new Map(), pg: 0 };
+try { BW.book = JSON.parse(localStorage.getItem("jt-birdbook") || "{}"); } catch (_) {}
+const bwMat = c => { let m = BW.mats.get(c); if (!m) BW.mats.set(c, m = amat(c)); return m; };
+const bwBiome = () => biomeOf(set.lat * set.hemi);
+function bwGo() { BW.want = true; set.geoNet = false; set.comp = false; set.arena = null; setMode("hike"); mapRules(); renderSetup(); startNew(); }
+const birdGo = bwGo;
+function bwSave() { try { localStorage.setItem("jt-birdbook", JSON.stringify(BW.book)); } catch (_) { vrBanner("Your bird book is full (the browser ran out of room)", 2, 1); } }
+function bwBuild(sp) {                                               // a small bird: round body, head, beak, tail, two wings that fold
+  const g = new THREE.Group(), s = .22 * sp.s * 1.4, c = sp.c, body = new THREE.Group(); g.add(body);
+  const ball = (r, col, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(BW.ball || (BW.ball = new THREE.SphereGeometry(1, 10, 8)), bwMat(col)); m.scale.set(r * sx, r * sy, r * sz); m.position.set(x, y, z); body.add(m); return m; };
+  const tall = sp.tall ? 1 : 0, ly = tall ? s * 2.2 : s * .18;                  // (herons and flamingos stand on long legs)
+  ball(s * .3, c[0], 0, ly + s * .3, 0, .9, .85, 1.6);
+  ball(s * .26, c[4], 0, ly + s * .24, s * .1, .85, .8, 1.3);
+  const head = new THREE.Group(); head.position.set(0, ly + s * (tall ? 1.3 : .55), s * (tall ? .25 : .38)); body.add(head);
+  const hb = (r, col, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(BW.ball, bwMat(col)); m.scale.set(r * sx, r * sy, r * sz); m.position.set(x, y, z); head.add(m); return m; };
+  hb(s * (sp.owl ? .3 : .2), c[2], 0, 0, 0);
+  if (sp.cap) hb(s * .16, 0x111111, 0, s * .1, s * .02, 1, .6, 1);
+  if (sp.cheek) for (const k of [-1, 1]) hb(s * .09, 0xf4f4f0, k * s * .14, -s * .02, s * .04, .5, 1, 1);
+  if (sp.mask) hb(s * .12, 0x111111, 0, -s * .02, s * .14, 1.2, .9, .6);
+  if (sp.crest) { const m = new THREE.Mesh(BW.cone || (BW.cone = new THREE.ConeGeometry(1, 1, 6)), bwMat(c[2])); m.scale.set(s * .1, s * .28, s * .1); m.position.set(0, s * .24, -s * .08); m.rotation.x = -.6; head.add(m); }
+  if (tall) { const nk = new THREE.Mesh(BW.cyl || (BW.cyl = new THREE.CylinderGeometry(1, 1, 1, 6)), bwMat(c[2])); nk.scale.set(s * .08, s * 1, s * .08); nk.position.set(0, ly + s * .85, s * .2); nk.rotation.x = .35; body.add(nk); }
+  for (const k of [-1, 1]) hb(s * .035, 0x0a0806, k * s * (sp.owl ? .12 : .14), s * .05, s * (sp.owl ? .25 : .12));
+  const bk = new THREE.Mesh(BW.cone || (BW.cone = new THREE.ConeGeometry(1, 1, 6)), bwMat(c[3])), bl = sp.bill ? .7 : tall ? .55 : sp.owl ? .12 : .2;
+  bk.scale.set(s * (sp.bill ? .12 : .06), s * bl, s * (sp.bill ? .14 : .06)); bk.rotation.x = Math.PI / 2; bk.position.set(0, -s * .03, s * (sp.owl ? .28 : .17 + bl / 2)); head.add(bk);
+  const tl = new THREE.Mesh(BW.box || (BW.box = new THREE.BoxGeometry(1, 1, 1)), bwMat(sp.tail || c[1])); tl.scale.set(s * .22, s * .04, s * (sp.tail && sp.s > 2 && sp.at !== "soar" ? 1 : .45));
+  tl.position.set(0, ly + s * .32, -s * .5 - tl.scale.z / 2 + s * .1); tl.rotation.x = .25; body.add(tl);
+  if (tall || sp.at === "ground") for (const k of [-1, 1]) { const lg = new THREE.Mesh(BW.cyl || (BW.cyl = new THREE.CylinderGeometry(1, 1, 1, 6)), bwMat(tall ? c[3] : 0x6a5040)); lg.scale.set(s * .025, ly + s * .05, s * .025); lg.position.set(k * s * .1, (ly + s * .05) / 2, 0); body.add(lg); }
+  const wings = [-1, 1].map(k => { const w = new THREE.Group(); w.position.set(k * s * .22, ly + s * .42, s * .1); body.add(w);
+    const m = new THREE.Mesh(BW.box, bwMat(c[1])); m.scale.set(s * (sp.at === "soar" ? 1.6 : 1.0), s * .03, s * .42); m.position.set(k * m.scale.x / 2, 0, -s * .05); w.add(m); return w; });
+  g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+  return { g, body, head, wings, s, ly };
+}
+function bwSpot(sp, near) {                                          // where a bird of this kind could be, 25-90 m from you (near: a short hop from there)
+  const c = near || [P.x, P.z], r0 = near ? 12 : 25, r1 = near ? 55 : 90;
+  for (let k = 0; k < 30; k++) {
+    const a = Math.random() * 6.283, d = r0 + Math.random() * (r1 - r0), x = c[0] + Math.cos(a) * d, z = c[1] + Math.sin(a) * d;
+    if (Math.abs(x) > EDGE - 8 || Math.abs(z) > EDGE - 8) continue; const h = H(x, z);
+    if (sp.at === "water") { if (h < water - .15 || h > water + .25) continue; return [x, water + .02, z]; }
+    if (h < water + .2) continue;
+    if (sp.at === "ground") return [x, h, z];
+    if (sp.at === "soar") return [x, h + 28 + Math.random() * 25, z];
+    if (sp.at === "hover") return [x, h + 1.2 + Math.random(), z];
+  }
+  if (sp.at === "perch" || sp.wet) {                                 // a tree top
+    const L = [], R = Math.ceil(r1 / 8), ci = Math.floor(c[0] / 8), cj = Math.floor(c[1] / 8);     // the trees round about (any map: they're all in the obstacle cells)
+    for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) { const list = obstacles.get(obK(ci + i, cj + j)); if (list) for (const o of list) { if (o.tr === undefined || !(o.h > 5) || o.h > 200) continue;
+      const d = Math.hypot(o.x - c[0], o.z - c[1]); if (d > r0 && d < r1) L.push(o); } }
+    if (!L.length) return null; const o = L[Math.floor(Math.random() * L.length)];
+    return [o.x, H(o.x, o.z) + o.h * .96, o.z];
+  }
+  return null;
+}
+function bwPick() {                                                  // which bird turns up: the ones that live here, the rare ones less often
+  const b = bwBiome(), L = BW_SP.filter(sp => !sp.b || sp.b.includes(b)), tot = L.reduce((a, sp) => a + sp.w * (sp.b ? 1.5 : 1), 0); let r = Math.random() * tot;
+  for (const sp of L) { r -= sp.w * (sp.b ? 1.5 : 1); if (r <= 0) return sp; } return L[0];
+}
+function bwSpawn() {
+  const sp = bwPick(), at = bwSpot(sp); if (!at) return;
+  const M = bwBuild(sp), B = { sp, M, x: at[0], y: at[1], z: at[2], st: sp.at === "soar" ? "soar" : "sit", t: 0, song: 1 + Math.random() * 6, stay: 20 + Math.random() * 50, yaw: Math.random() * 6.283,
+    cx: at[0], cz: at[2], cr: 18 + Math.random() * 20, ca: Math.random() * 6.283, hop: 0 };
+  M.g.position.set(B.x, B.y, B.z); scene.add(M.g); BW.birds.push(B);
+}
+function bwFly(B, to) { B.st = "fly"; B.f0 = [B.x, B.y, B.z]; B.f1 = to; B.ft = 0; B.fd = Math.max(1, Math.hypot(to[0] - B.x, to[2] - B.z) / 9); B.yaw = Math.atan2(to[0] - B.x, to[2] - B.z); }
+function bwDrop(B) { scene.remove(B.M.g); BW.birds.splice(BW.birds.indexOf(B), 1); }
+function bwClear() { for (const B of BW.birds.slice()) bwDrop(B); BW.birds = []; }
+function bwOff() { BW.on = false; BW.inited = false; bwClear(); }
+function bwStart() {
+  bwClear(); BW.inited = true; BW.on = true; BW.want = false; BW.t = 0; BW.nextS = 0; BW.amb = 4;
+  for (let k = 0; k < 10; k++) bwSpawn();
+  const n = Object.keys(BW.book).length, here = BW_SP.filter(sp => !sp.b || sp.b.includes(bwBiome())).length;
+  vrBanner("Bird watching: raise your binoculars, zoom in, and photograph birds for your book (" + n + " of " + BW_SP.length + " · " + here + " live here)", 6, 3);
+}
+function bwTick(I, dt) {                                             // (from pvpHud, every frame)
+  if (BW.want && state === "play" && !BW.inited) bwStart();
+  if (!BW.on || state !== "play") return;
+  BW.t += dt; const want = 14;
+  if ((BW.nextS -= dt) <= 0) { BW.nextS = 1.2; if (BW.birds.length < want) bwSpawn(); }
+  const ex = P.x, ez = P.z;
+  for (const B of BW.birds.slice()) {
+    const sp = B.sp, M = B.M, d = Math.hypot(B.x - ex, B.z - ez); B.t += dt;
+    if (d > 160) { bwDrop(B); continue; }
+    const scare = sp.at === "soar" ? 0 : sp.s > 2 ? 14 : sp.at === "ground" ? 9 : 6;
+    if (B.st === "sit" || B.st === "hover") {
+      if (d < scare || (B.stay -= dt) <= 0) { const to = bwSpot(sp.at === "ground" || sp.at === "water" || sp.at === "hover" ? sp : { at: "perch" }, [B.x, B.z]) || [B.x + (Math.random() - .5) * 60, B.y + 10, B.z + (Math.random() - .5) * 60];
+        if (d < scare) { const ax = B.x - ex, az = B.z - ez, L = Math.max(.1, Math.hypot(ax, az)), aw = bwSpot(sp.at === "perch" ? { at: "perch" } : sp, [B.x + ax / L * 30, B.z + az / L * 30]); if (aw) to.splice(0, 3, ...aw); }
+        bwFly(B, to); B.stay = 15 + Math.random() * 50; if (d < scare) bwSong(B, d, 1); }
+      else {                                                         // sitting: looks about, hops on the ground, pecks
+        if (Math.random() < dt * .8) B.M.head.rotation.y = (Math.random() - .5) * 1.6;
+        if (sp.at === "ground") { if (B.hop > 0) { B.hop -= dt; B.x += Math.sin(B.yaw) * dt * 1.2; B.z += Math.cos(B.yaw) * dt * 1.2; B.y = H(B.x, B.z) + Math.abs(Math.sin(B.hop * 18)) * .06; }
+          else if (Math.random() < dt * .4) { B.hop = .3 + Math.random() * .4; B.yaw += (Math.random() - .5) * 2; } M.head.rotation.x = Math.sin(B.t * 3) > .7 ? .9 : 0; }
+        if (sp.at === "hover") { B.y += Math.sin(B.t * 2.3) * dt * .3; for (const [i, w] of M.wings.entries()) { w.rotation.y = 0; w.rotation.z = (i ? 1 : -1) * Math.sin(B.t * 90) * .9; } }
+        else for (const [i, w] of M.wings.entries()) { w.rotation.z = 0; w.rotation.y = (i ? 1 : -1) * 1.35; w.scale.x = .55; }   // (folded along its back)
+      }
+    } else if (B.st === "fly") {
+      B.ft += dt / B.fd; const k = Math.min(1, B.ft), a = B.f0, b = B.f1, arc = Math.sin(Math.PI * k) * Math.min(12, B.fd * 2.5);
+      B.x = a[0] + (b[0] - a[0]) * k; B.z = a[2] + (b[2] - a[2]) * k; B.y = a[1] + (b[1] - a[1]) * k + arc;
+      const flap = Math.sin(B.t * (sp.s > 2 ? 9 : 22)); for (const [i, w] of M.wings.entries()) { w.rotation.y = 0; w.scale.x = 1; w.rotation.z = (i ? 1 : -1) * flap * .9; }
+      if (k >= 1) { B.st = sp.at === "hover" ? "hover" : "sit"; B.y = b[1]; }
+    } else if (B.st === "soar") {
+      B.ca += dt * 6 / B.cr; B.x = B.cx + Math.cos(B.ca) * B.cr; B.z = B.cz + Math.sin(B.ca) * B.cr; B.yaw = Math.atan2(-Math.sin(B.ca), Math.cos(B.ca));
+      for (const [i, w] of M.wings.entries()) { w.rotation.y = 0; w.rotation.z = (i ? 1 : -1) * (.12 + Math.sin(B.t * .7) * .05); }
+      M.body.rotation.z = -.25; if (d > 120) { B.cx += (ex - B.cx) * dt * .05; B.cz += (ez - B.cz) * dt * .05; }
+    }
+    M.g.position.set(B.x, B.y, B.z); M.g.rotation.y = B.yaw;
+    if ((B.song -= dt) <= 0) { B.song = (sp.song === "drum" || sp.song === "hoot" || sp.song === "scream" ? 9 : 3.5) + Math.random() * 7; if (d < 110) bwSong(B, d); }
+  }
+  if ((BW.amb -= dt) <= 0) { BW.amb = 5 + Math.random() * 9; bwAmbient(); }
+  bwAimTick(dt);
+}
+/* ---- the birds' songs, made up from tones and noise ---- */
+function bwSong(B, d, alarm) {
+  if (!SND.ctx || !SND.on) return; const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd);
+  const dx = B.x - P.x, dz = B.z - P.z, L = Math.max(.1, Math.hypot(dx, dz)), pan = (dx * -fwd.z + dz * fwd.x) / L;   // (right of where you look: +)
+  bwVoice(alarm ? (B.sp.song === "caw" || B.sp.song === "jay" || B.sp.song === "scream" ? B.sp.song : "chip") : B.sp.song, B.sp.f, Math.max(0, 1 - d / 110) ** 1.3, Math.max(-1, Math.min(1, pan)));
+}
+function bwVoice(type, f, level, pan) {
+  const ctx = SND.ctx; if (!ctx || level < .02) return; const t0 = ctx.currentTime + .02, out = panned(1, pan), V = .09 * level;
+  const tone = (st, dur, f0, f1, vol, wave = "sine") => { const o = ctx.createOscillator(), e = ctx.createGain(); o.type = wave; o.frequency.setValueAtTime(f0, st); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), st + dur);
+    e.gain.setValueAtTime(0, st); e.gain.linearRampToValueAtTime(vol, st + Math.min(.02, dur * .3)); e.gain.linearRampToValueAtTime(0, st + dur); o.connect(e); e.connect(out); o.start(st); o.stop(st + dur + .02); return o; };
+  const noise = (st, dur, ff, q, vol, type2 = "bandpass") => { const s = ctx.createBufferSource(); s.buffer = SND.noise; const fl = ctx.createBiquadFilter(); fl.type = type2; fl.frequency.value = ff; fl.Q.value = q;
+    const e = ctx.createGain(); e.gain.setValueAtTime(vol, st); e.gain.exponentialRampToValueAtTime(.0005, st + dur); s.connect(fl); fl.connect(e); e.connect(out); s.start(st); s.stop(st + dur + .02); };
+  const harsh = (st, dur, f0, f1, vol, bp) => { const o = ctx.createOscillator(), fl = ctx.createBiquadFilter(), e = ctx.createGain(); o.type = "sawtooth"; o.frequency.setValueAtTime(f0, st); o.frequency.exponentialRampToValueAtTime(f1, st + dur);
+    fl.type = "bandpass"; fl.frequency.value = bp; fl.Q.value = 2.5; e.gain.setValueAtTime(0, st); e.gain.linearRampToValueAtTime(vol, st + .02); e.gain.linearRampToValueAtTime(0, st + dur); o.connect(fl); fl.connect(e); e.connect(out); o.start(st); o.stop(st + dur + .02); };
+  const r = (a, b) => a + Math.random() * (b - a); let t = t0;
+  switch (type) {
+    case "whistle": for (let k = 0, n = 2 + (Math.random() * 3 | 0); k < n; k++) { tone(t, .28, f * 1.35, f * .75, V); t += .36; } break;
+    case "warble": for (let k = 0, n = 6 + (Math.random() * 5 | 0); k < n; k++) { const a = f * r(.8, 1.5); tone(t, .08, a, a * r(.8, 1.25), V * .8); t += r(.08, .13); } break;
+    case "trill": for (let k = 0, n = 12 + (Math.random() * 8 | 0); k < n; k++) { tone(t, .035, f * (1 - k * .01), f * (1.1 - k * .01), V * .6); t += .045; } break;
+    case "feebee": tone(t, .35, f, f * .98, V); tone(t + .45, .4, f * .84, f * .82, V); break;
+    case "jay": for (let k = 0; k < 2 + (Math.random() * 2 | 0); k++) { harsh(t, .2, f * 1.1, f * .7, V * 1.4, f * 1.2); t += .3; } break;
+    case "caw": for (let k = 0; k < 2 + (Math.random() * 3 | 0); k++) { harsh(t, .3, f * 1.05, f * .85, V * 1.8, 1300); noise(t, .25, 1400, 2, V * .5); t += .45; } break;
+    case "drum": for (let k = 0; k < 14 + (Math.random() * 8 | 0); k++) { noise(t, .03, f, 4, V * 2.2 * (1 - k * .03)); t += .055; } break;
+    case "coo": tone(t, .35, f * .95, f * 1.15, V * 1.4); tone(t + .45, .7, f * 1.2, f * .9, V * 1.6); for (let k = 0; k < 3; k++) tone(t + 1.35 + k * .55, .4, f, f * .92, V * 1.2); break;
+    case "scream": harsh(t, 1.3, f * 1.1, f * .45, V * 2, f); noise(t, 1.1, f * .8, 1.5, V * .5); break;
+    case "hoot": for (const [dt2, len, k] of [[0, .22, 1], [.3, .22, 1.05], [.6, .3, 1], [1.2, .22, 1], [1.5, .22, 1.05], [1.8, .55, .85]]) tone(t + dt2, len, f * k, f * k * .95, V * 2.2); break;
+    case "croak": for (let k = 0; k < 2 + (Math.random() * 2 | 0); k++) { harsh(t, .35, f * 1.2, f * .8, V * 2, f * 2); noise(t, .3, f * 1.5, 1, V * .7, "lowpass"); t += .5; } break;
+    case "rattle": for (let k = 0; k < 18; k++) { noise(t, .03, f, 3, V * 1.4); tone(t, .025, f * .9, f, V * .4, "square"); t += .045; } break;
+    case "teakettle": for (let k = 0; k < 3 + (Math.random() * 2 | 0); k++) { tone(t, .09, f, f * 1.1, V); tone(t + .11, .12, f * 1.35, f * 1.2, V); tone(t + .26, .1, f * .9, f * .85, V); t += .42; } break;
+    case "chip": for (let k = 0; k < 2 + (Math.random() * 3 | 0); k++) { tone(t, .03, f, f * 1.2, V * .7); t += r(.12, .3); } break;
+    case "squawk": for (let k = 0; k < 1 + (Math.random() * 2 | 0); k++) { harsh(t, .45, f * 1.2, f * .7, V * 2, f * 1.3); t += .6; } break;
+    case "frog": for (let k = 0; k < 2 + (Math.random() * 3 | 0); k++) { harsh(t, .18, f, f * .8, V * 1.4, f * 3); t += .32; } break;
+    case "peeper": for (let k = 0; k < 6; k++) { tone(t, .12, f * .85, f * 1.1, V * .5); t += r(.25, .6); } break;
+  }
+}
+function bwAmbient() {                                               // a call from out of sight: the rest of the woods
+  const nearW = (() => { for (let k = 0; k < 8; k++) { const a = k * .785, h = H(P.x + Math.cos(a) * 40, P.z + Math.sin(a) * 40); if (h < water) return true; } return false; })();
+  const pan = Math.random() * 2 - 1, lvl = .25 + Math.random() * .35;
+  if (nearW && Math.random() < .45) return bwVoice(Math.random() < .5 ? "frog" : "peeper", Math.random() < .5 ? 180 : 2600, lvl, pan);
+  if (nightNow() && Math.random() < .5) return bwVoice("hoot", 330, lvl, pan);
+  const L = BW_SP.filter(sp => !sp.b || sp.b.includes(bwBiome())), sp = L[Math.floor(Math.random() * L.length)]; bwVoice(sp.song, sp.f, lvl, pan);
+}
+/* ---- the camera: what's in the middle of the binoculars ---- */
+function bwView() {                                                  // where the binoculars look from, and which way
+  const pos = new THREE.Vector3(), q = new THREE.Quaternion();
+  if (vr.on && vr.binos) { pos.copy(vr.head); q.copy(zoomViewQ(vr.binoQ)); } else { camera.getWorldPosition(pos); camera.getWorldQuaternion(q); }
+  return { pos, dir: new THREE.Vector3(0, 0, -1).applyQuaternion(q), fov: vr.binos ? binoFovs()[vr.zoom] || 11 : camera.fov };
+}
+function bwFind() {                                                  // the bird nearest the middle of the view, and how good a picture it would make
+  const V = bwView(), half = V.fov * Math.PI / 360; let best = null, bs = 1e9;
+  for (const B of BW.birds) { const v = new THREE.Vector3(B.x, B.y + B.M.ly + B.M.s * .35, B.z).sub(V.pos), d = v.length(); if (d < 1 || d > 160) continue;
+    const ang = v.angleTo(V.dir); if (ang > half * .45) continue;
+    const size = B.M.s * 1.1 / d / (half * 2), sc = ang / half - size; if (sc < bs) { bs = sc; best = { B, d, ang, size, fill: size, mid: 1 - ang / (half * .45) }; } }
+  if (best && !losClear(bwView().pos.x, bwView().pos.y, bwView().pos.z, best.B.x, best.B.y + best.B.M.ly + best.B.M.s * .3, best.B.z)) best.hid = true;
+  return best;
+}
+function bwStars(h) { return h.hid ? 0 : h.size < .04 ? 0 : h.size < .08 ? 1 : h.size > .16 && h.mid > .4 ? 3 : 2; }   // (size: the bird's length over the picture's height)
+function bwAimTick(dt) {                                              // binoculars up: say what's in the middle (once it's in your book you know its name)
+  if (!vr.binos) { BW.aim = null; return; }
+  if ((BW.aimT -= dt) > 0) return; BW.aimT = .4; const h = bwFind(); BW.aim = h;
+  if (!h) return; const known = BW.book[h.B.sp.id], st = bwStars(h);
+  vrBanner((known ? h.B.sp.n : "A bird you haven't got") + (h.hid ? " · something's in the way" : st ? " · " + "★".repeat(st) + "☆".repeat(3 - st) + " picture" : " · too small: zoom in or get closer"), .5, 0);
+}
+function bwSnap() {                                                  // the trigger with the binoculars up
+  if (!BW.on) return false; const h = bwFind();
+  gunFoley([[0, 4200, .02, .16], [.04, 1600, .07, .08]]); if (typeof buzz === "function") buzz(set.hand === "right" ? "R" : "L", .5, 40);
+  if (!h) { vrBanner("No bird in the middle of the picture", 1.4, 2); return true; }
+  const st = bwStars(h), sp = h.B.sp; if (!st) { vrBanner(h.hid ? "Something's in the way" : "Too small to tell: zoom in or get closer", 1.6, 2); return true; }
+  const E = BW.book[sp.id], fresh = !E, better = E && st > (E.st || 0);
+  if (fresh || better) { BW.book[sp.id] = { st, n: (E ? E.n : 0) + 1, at: E ? E.at : Date.now(), where: bwBiome() }; BW.snap = sp.id; }
+  else E.n++;
+  bwSave();
+  const n = Object.keys(BW.book).length;
+  if (fresh) { vrBanner("New bird! " + sp.n + " " + "★".repeat(st) + " (" + n + " of " + BW_SP.length + ")", 4, 3); gunFoley([[.1, 880, .12, .1], [.22, 1320, .25, .1]]); }
+  else vrBanner(sp.n + " " + "★".repeat(st) + (better ? " · a better picture for your book" : " · already in your book"), 2.2, 2);
+  return true;
+}
+function bwSnapRender() {                                            // (after the frame) the picture for the book: the binoculars' view, small
+  const id = BW.snap; BW.snap = null; const W = 384, Hh = 216;
+  if (!BW.rt) { BW.rt = new THREE.WebGLRenderTarget(W, Hh); BW.rt.texture.encoding = THREE.sRGBEncoding; BW.rt.texture.internalFormat = "RGBA8"; BW.rt.isXRRenderTarget = true; BW.buf = new Uint8Array(W * Hh * 4); BW.cam = new THREE.PerspectiveCamera(30, W / Hh, .1, 1000); }
+  const V = bwView(), cam = BW.cam; cam.fov = V.fov; cam.near = camera.near; cam.far = camera.far; cam.updateProjectionMatrix(); cam.position.copy(V.pos); cam.lookAt(V.pos.clone().add(V.dir)); cam.updateMatrixWorld();
+  const hide = [vr.gun, binos, vr.avatar && vr.avatar.group, vr.meC && vr.meC.top, vrHandsObj && vrHandsObj.L.g, vrHandsObj && vrHandsObj.R.g, wrist, vrMap, vignette, vr.cross, UW.mesh, VRUI.root, zoomOv];
+  const was = hide.map(o => o && o.visible); hide.forEach(o => { if (o) o.visible = false; });
+  const xrOn = renderer.xr.enabled, prev = renderer.getRenderTarget();
+  try { renderer.xr.enabled = false; renderer.setRenderTarget(BW.rt); renderer.clear(); renderer.render(scene, cam); renderer.readRenderTargetPixels(BW.rt, 0, 0, W, Hh, BW.buf); }
+  finally { renderer.setRenderTarget(prev); renderer.xr.enabled = xrOn; hide.forEach((o, i) => { if (o) o.visible = was[i]; }); }
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = Hh; const g = cv.getContext("2d"), img = g.createImageData(W, Hh), d = img.data;
+  for (let y = 0; y < Hh; y++) d.set(BW.buf.subarray((Hh - 1 - y) * W * 4, (Hh - y) * W * 4), y * W * 4);
+  for (let i = 3; i < d.length; i += 4) d[i] = 255; g.putImageData(img, 0, 0);
+  const E = BW.book[id]; if (!E) return; E.pic = cv.toDataURL("image/jpeg", .7); BW.img.delete(id); bwSave();
+}
+/* ---- the bird book: a page of cards, a picture for each bird you've photographed ---- */
+function bwBookPanel() {
+  const Bk = uiPanel("birdbook", 1600, 1000, 2.0, 84, 1.45), PER = 12;
+  Bk.paint = (g, P) => {
+    const n = Object.keys(BW.book).length; uiBg(g, P, "BIRD BOOK · " + n + " of " + BW_SP.length);
+    const pages = Math.ceil(BW_SP.length / PER); BW.pg = Math.max(0, Math.min(pages - 1, BW.pg));
+    BW_SP.slice(BW.pg * PER, BW.pg * PER + PER).forEach((sp, i) => {
+      const x = 60 + (i % 4) * 375, y = 120 + Math.floor(i / 4) * 255, E = BW.book[sp.id];
+      g.fillStyle = E ? "rgba(255,255,255,.1)" : "rgba(0,0,0,.25)"; uiRound(g, x, y, 355, 240, 14); g.fill();
+      if (E && E.pic) { let im = BW.img.get(sp.id); if (!im) { im = new Image(); im.onload = () => uiDraw(Bk); im.src = E.pic; BW.img.set(sp.id, im); } if (im.complete && im.naturalWidth) g.drawImage(im, x + 10, y + 10, 335, 188); }
+      else { g.fillStyle = E ? "#" + sp.c[0].toString(16).padStart(6, "0") : "rgba(255,255,255,.12)"; g.beginPath(); g.ellipse(x + 177, y + 110, 60, 40, 0, 0, 7); g.fill(); g.beginPath(); g.arc(x + 230, y + 80, 28, 0, 7); g.fill();
+        if (!E) { g.fillStyle = UIC.dim; g.font = "bold 60px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("?", x + 177, y + 105); } }
+      g.textAlign = "center"; g.textBaseline = "alphabetic"; g.font = "bold 26px sans-serif"; g.fillStyle = E ? UIC.text : UIC.dim;
+      g.fillText(E ? sp.n : sp.b ? "??? (" + sp.b[0] + ")" : "???", x + 177, y + 222);
+      if (E) { g.font = "24px sans-serif"; g.fillStyle = UIC.sun; g.fillText("★".repeat(E.st) + "☆".repeat(3 - E.st), x + 300, y + 40); }
+    });
+    g.font = "28px sans-serif"; g.fillStyle = UIC.dim; g.textAlign = "center"; g.fillText("Page " + (BW.pg + 1) + " of " + pages, 800, 955);
+  };
+  uiBtn(Bk, 1100, 910, 200, 76, "‹", () => { BW.pg--; }, { fs: 44, personal: true });
+  uiBtn(Bk, 1320, 910, 200, 76, "›", () => { BW.pg++; }, { fs: 44, personal: true });
+  uiBtn(Bk, 80, 910, 300, 76, "Back", () => vruiOpen(state === "play" ? "pause" : "wip"), { fs: 36, personal: true });
+}
 function pvpHud(I, dt) {
+  archTick(I, dt); bwTick(I, dt);
   ufoTick(I, dt); blTick(dt);
-  const show = (gameMode === "pvp" || gameMode === "hunt" || !!MP.code) && vr.on && state === "play" && !VRUI.on;   // always there (not hiking alone)
+  const show = (gameMode === "pvp" || gameMode === "hunt" || !!MP.code) && vr.on && state === "play" && !VRUI.on && !ARCH.on;   // always there (not hiking alone)
   if (!VHUD.m) {
     const cv = document.createElement("canvas"); cv.width = 512; cv.height = 190;
     VHUD.m = new THREE.Mesh(new THREE.PlaneGeometry(.3, .111), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
@@ -21417,6 +21866,7 @@ function loop(now) {
     statuesAfter(); skyPaintAfter();
     if (pf0) { perfAdd("draw", perfT() - pr0); SPD.calls = renderer.info.render.calls; SPD.tris = renderer.info.render.triangles; }
     if (PHOTO.want) { try { photoShoot(); } catch (e) { PHOTO.want = false; console.warn("photo", e); } }
+    if (BW.snap) { try { bwSnapRender(); } catch (e) { BW.snap = null; console.warn("bird picture", e); } }
     if (gun.visible && !vr.on) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(gunScene, gunCam); renderer.autoClear = true; }
   }
   if (pf0) { perfAdd("all", perfT() - pf0); perfFrame(); }

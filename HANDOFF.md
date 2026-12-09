@@ -473,6 +473,11 @@ Ron: "i clicked change Setting. in pause menu, and it showed me sliders. can we 
 - Every look of the glasses (termite, sketch, blueprint, pencils, blacklight, and the rest) now draws one picture per eye in the headset, each from that eye's own position (`glassThermRender`: `thermPrep(..., eye)` into `THERM.rtL/rtR` (crisp pixels, termites) or `THERM.rsL/rsR` (smooth, the drawn looks), shown on two overlay copies `THERM.ovE` on layers 0 and 1, as the cyborg glasses did in 3.74). Before, one flat picture went to both eyes, which looked zoomed and 2D.
 - The overlays are only shown after both pictures are taken (otherwise the left picture ends up inside the right one).
 - Dev switch "Glasses: 3D / flat" to compare (`DEV.glass3d`, localStorage `jt-dev-glass3d`, on unless switched off). It costs a second picture each frame.
+### WIP on branch modes-wip (not live): archery and bird watching
+- Reach them from Dev → New modes. Nothing here is on main until Ron says so.
+- Archery (hunt mode, island map, bow only): `ARCH`, `archGo(kind)`, `archStart`, `archTick` (from `pvpHud`). Range: 5 targets at 10–45 m, 3 ends of 6 arrows, rings 10..1. Balloons: 60 s, gold = 5. Ride: the horse follows a dirt trail laid 120 m ahead (`archPathStep`, `archPathDraw`), game spawns ahead to the side.
+- Bird watching (hike mode): `BW`, `BW_SP` (26 species, some only in their biomes), `bwTick`. Birds perch on tree tops (from the obstacle cells, so any map), walk the ground, soar, wade or hover; each has its own made-up song (`bwVoice`), plus frogs and far-off calls. Binoculars up + trigger = `bwSnap` (bird in the middle, big enough, in plain sight; 1–3 stars). The book is localStorage `jt-birdbook` with a small picture per species (`bwSnapRender`); panel `birdbook` (pause menu and New modes).
+- `modesNewMap()` at the top of `generate`: a mode carries on in a new map of the same game mode; the main menu ends it.
 
 ### 4.02: the glasses' art pinned to the world
 - 4.01's per-eye pictures had real depth, but the art on top (paper grain, pencil hatching, film grain, the termite shimmer) was drawn flat on each eye's screen in the same place, so up close it sat at the wrong distance and looked cross-eyed.
