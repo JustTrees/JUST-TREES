@@ -315,7 +315,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.09";              // Just Trees
+const VERSION = "4.10";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -13558,6 +13558,8 @@ const THERM_FN = `
         return on * (1.0 - smoothstep(wd, wd + 0.18, abs(fract(u) - 0.5) * 2.0));
       }
       float pHat3(vec3 q, vec3 wt, float S, float base, float wd, float sd){ return pHat2(q.zy, S, base, wd, sd) * wt.x + pHat2(q.xz, S, base, wd, sd + 11.0) * wt.y + pHat2(q.xy, S, base, wd, sd + 23.0) * wt.z; }
+      float pNoise(vec3 q, vec3 wt, float c){ vec3 k = mod(floor(q / c), 4096.0); return th(k.zy) * wt.x + th(k.xz + 7.1) * wt.y + th(k.xy + 3.3) * wt.z; }   /* (4.10) the paper's grain on a surface (each face its own plane) */
+      float pGrain(vec3 q, vec3 wt, float S0, float fL, float c){ return mix(pNoise(q, wt, S0 * c), pNoise(q, wt, S0 * 2.0 * c), fL); }   /* the same size on screen near and far, like the strokes */
       float pLay(vec3 q, vec3 wt, float S0, float fL, float base, float wd, float sd){ return mix(pHat3(q, wt, S0, base, wd, sd), pHat3(q, wt, S0 * 2.0, base, wd, sd), fL); }
       vec3 glassLook(vec2 s){
         vec2 uv = 0.5 + s / (2.0 * uSpan), px = vec2(uPx);
@@ -13674,7 +13676,11 @@ const THERM_FN = `
         vec3 cc = clamp(mix(vec3(l), c, 1.7) * 1.05, 0.0, 1.0);   /* 9: the colour of each thing, richer (3.90: more) */
         float lc = l, ns = 1.0 - sky;
         vec3 pp = paper - th(floor(pa * 24.0)) * 0.025 - th(floor(pa * 50.0 + 3.0)) * 0.02;   /* (3.89) the paper: faint blotches, like real paper's grain */
-        float pg = th(floor(pa * 340.0)) * 0.55 + th(floor(pa * 84.0)) * 0.45;   /* the paper's tooth: the pencil skips the low spots */
+        float pg = th(floor(pa * 340.0)) * 0.55 + th(floor(pa * 84.0)) * 0.45;
+        if (sky < 0.5) {                                      /* (4.10) below the sky the paper is on the things themselves: everything made of paper, and in 3D both eyes agree where it is */
+          vec3 qp = d0 < 1.6 ? q : p0; float cr = 1.0 / (6.0 * dS.x / uZk);
+          pp = vec3(0.965, 0.95, 0.9) - pGrain(qp, wt, S0, fL, cr / 800.0) * 0.05 - pGrain(qp, wt, S0, fL, cr / 117.0) * 0.025 - pGrain(qp, wt, S0, fL, cr / 24.0) * 0.025 - pGrain(qp, wt, S0, fL, cr / 50.0) * 0.02;
+          pg = pGrain(qp, wt, S0, fL, cr / 340.0) * 0.55 + pGrain(qp, wt, S0, fL, cr / 84.0) * 0.45; }   /* the paper's tooth: the pencil skips the low spots */
         vec3 col = mix(pp, cc, (sky > 0.5 ? 0.66 : 0.6 + 0.22 * (1.0 - lc)) * (0.74 + 0.26 * pg));   /* (3.90) a good wash of each thing's colour, the sky too, the paper showing through */
         float dk = clamp((0.55 - lc) / 0.45, 0.0, 1.0), wp1 = 0.06 + 0.16 * dk;   /* pressure: darker things, thicker, darker strokes */
         float s1 = pLay(q, wt, S0, fL, 0.785, wp1, 1.0) * smoothstep(0.55, 0.4, lc) * ns;   /* (3.92) cross-hatched: a second direction comes in soon after the first, a third in the darkest */
