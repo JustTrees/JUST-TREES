@@ -11,9 +11,9 @@ for d in ("models", "sounds"): os.symlink(os.path.join(REPO, d), os.path.join(sr
 srv = subprocess.Popen([sys.executable, "-m", "http.server", "8798", "--bind", "127.0.0.1"], cwd=srvdir, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1.2)
 JS = """async () => { const T = D.THREE, o = {}; window.FREEZE = true;
   D.setSeed(5); D.setVR(true); D.setMode('pvp'); Object.assign(D.set, { size: 'large', teams: 'solo', zone: 'off', capture: 'off', weather: 'clear', hour: 23, lat: 40, density: .3 }); const dv = D.DEV.ok; D.DEV.ok = true; D.SPD.off.thintrees = true; D.generate(); D.DEV.ok = dv; D.SPD.off.thintrees = false;   /* (3.49: the same forest as before, so the same test spot) */ D.state = 'play';
-  const V = D.vr, full = () => { V.own = { hunt: 5, ar: 5, smg: 5, pistol: 5 }; V.nades = 10; D.MP.hp = 100; D.MP.sh = 100; D.MP.dead = 0; };
+  const V = D.vr, full = () => { V.own = { hunt: 5, ar: 5, smg: 5, pistol: 5, bow: 5 }; V.nades = 10; D.MP.hp = 100; D.MP.sh = 100; D.MP.dead = 0; };
   const X = () => { D.toolTick({ a: 1 }); D.toolTick({ a: 0 }); };
-  const hold = (kind, e, t) => { V.weapon = kind; V.scoped = false; V.binos = false; V.nadeMode = V.flareMode = V.bowMode = false; const G = D.vrGun(); G.visible = true;
+  const hold = (kind, e, t) => { V.weapon = kind; V.gunKind = kind; V.scoped = false; V.binos = false; V.nadeMode = V.flareMode = V.bowMode = false; const G = D.vrGun(); G.visible = true;
     G.position.copy(e); G.quaternion.setFromRotationMatrix(new T.Matrix4().lookAt(e, t, new T.Vector3(0, 1, 0))); G.updateMatrixWorld(true); V.head.copy(e).add(new T.Vector3(0, .07, 0)); return G; };
   // a clear line of sight 25 m long
   let rs = 11; const rr = () => (rs = (rs * 16807) % 2147483647) / 2147483647; let sp = null;
@@ -22,15 +22,15 @@ JS = """async () => { const T = D.THREE, o = {}; window.FREEZE = true;
     if (D.okSpot(x, z) && D.okSpot(x2, z2) && D.castShot(e, t.clone().sub(e).normalize(), e.distanceTo(t) + 3).kind) sp = [e, t, a]; }
   o.spot = !!sp; if (!sp) return o; const [eye, tgt, a] = sp;
   for (const k of ['ar', 'pistol', 'smg']) { D.qgunFor(k, 5); } for (let i = 0; i < 100 && !(D.QGUN.models.ar_5 && D.QGUN.models.pistol_5 && D.QGUN.models.smg_5); i++) await new Promise(r => setTimeout(r, 100));
-  // not decked out: X does nothing
-  V.own = { hunt: 5, ar: 5, smg: 4, pistol: 5 }; V.nades = 10; D.MP.hp = 100; D.MP.sh = 100; let G = hold('ar', eye, tgt);
+  // (4.09) not red: X does nothing (each weapon's own tool comes with that weapon at red)
+  V.own = { hunt: 5, ar: 4, smg: 5, pistol: 5 }; V.nades = 10; D.MP.hp = 100; D.MP.sh = 100; let G = hold('ar', eye, tgt);
   X(); o.offWhenNotFull = D.TOOL.on.ar === false;
   // decked out: X turns the AK's flashlight on
   full(); G = hold('ar', eye, tgt); X(); o.arOn = D.TOOL.on.ar; D.toolTick({ a: 0 });
   const F = D.TOOL.fx; o.beam = !!(F && F.beam.visible); o.pool = !!(F && F.pool.visible);
   const hd = D.aimDist(G.localToWorld(new T.Vector3(...D.GUNSPOT.ar.muzzle)), new T.Vector3(0, 0, -1).applyQuaternion(G.quaternion), 60);
   o.poolAt = F ? +(F.pool.position.distanceTo(G.localToWorld(new T.Vector3(...D.GUNSPOT.ar.muzzle))) - hd).toFixed(2) : null; o.net = D.toolNet();
-  D.MP.sh = 40; D.toolTick({ a: 0 }); o.darkWhenHurt = !F.beam.visible; D.MP.sh = 100;
+  D.MP.sh = 40; D.toolTick({ a: 0 }); o.darkWhenHurt = F.beam.visible; D.MP.sh = 100;   // (4.09: hurt, it stays on now)
   X(); o.arOff = D.TOOL.on.ar === false && !F.beam.visible;
   // the pistol's laser: a line out to what it points at, and the dot there
   G = hold('pistol', eye, tgt); X(); o.pistolOn = D.TOOL.on.pistol; o.laser = F.laser.visible; o.dot = F.dot.visible; o.net2 = D.toolNet();

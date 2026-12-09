@@ -60,7 +60,8 @@ export class Rooms {
       if (b.op === "gone") { this.m.delete(code); return out({ ok: true }); }
       if (!this.m.has(code) && this.m.size >= 300) return out({ error: "too many" }, 503);
       this.m.set(code, { code, host: clip(b.host, 14) || "PLAYER", col: int(b.col, 0, 7), mode: ["hike", "hunt", "pvp"].includes(b.mode) ? b.mode : "hike", dino: !!b.dino, teams: !!b.teams,
-        map: clip(b.map, 12), n: int(b.n, 1, 8), st: b.st === "play" ? "play" : "lobby", left: int(b.left, 0, 7200), v: clip(b.v, 12), t: now });
+        map: clip(b.map, 12), n: int(b.n, 1, 8), st: b.st === "play" ? "play" : "lobby", left: int(b.left, 0, 7200), v: clip(b.v, 12), t: now,
+        lv: Array.isArray(b.lv) ? b.lv.slice(0, 8).map(x => int(x, 0, 999)) : [] });   // (4.09) the players' levels
       return out({ ok: true });
     }
     const v = new URL(req.url).searchParams.get("v");

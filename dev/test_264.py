@@ -19,6 +19,7 @@ JS = """async () => { const T = D.THREE, o = {}; window.FREEZE = true;
   full(); V.own.smg = 4; o.okGun4 = D.thermalOk();
   full(); V.nades = 9; o.okNades9 = D.thermalOk();
   full(); D.MP.sh = 60; o.okHurtPvp = D.thermalOk();
+  full(); V.own.hunt = 4; o.okHunt4 = D.thermalOk();   // (4.09) the rifle itself not red: no thermal
   full(); V.scoped = false; o.okNotScoped = D.thermalOk();
   full(); V.gunKind = 'ar'; o.okOtherGun = D.thermalOk();
   D.setMode('hunt'); full(); D.MP.sh = 0; D.MP.hp = 40; o.okHunt = D.thermalOk(); D.setMode('pvp');
@@ -61,7 +62,7 @@ async def main():
         pg.on("pageerror", lambda e: errs.append("PE " + str(e)))
         await pg.goto("http://127.0.0.1:8797/dbg.html", timeout=120000); await pg.wait_for_timeout(800)
         r = await pg.evaluate(JS); print(json.dumps(r))
-        ok = r["okFull"] and not r["okSwitchedOff"] and not r["okGun4"] and not r["okNades9"] and not r["okHurtPvp"] and not r["okNotScoped"] and not r["okOtherGun"] and r["okHunt"] \
+        ok = r["okFull"] and not r["okSwitchedOff"] and r["okGun4"] and r["okNades9"] and r["okHurtPvp"] and not r["okHunt4"] and not r["okNotScoped"] and not r["okOtherGun"] and r["okHunt"] \
              and r.get("spot") and r["hot"] > 150 and r["hotBehindWall"] == 0 and r["gunsLoaded"] == 8 and r["fxLoaded"] == 13 and r["picks"] == ["ffl_sniper", "ffl_sniper_b"] and r["fxPlays"]
         print("PASS" if ok and not errs else "FAIL", errs or ""); await b.close()
         if not ok or errs: sys.exit(1)

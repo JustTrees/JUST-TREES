@@ -315,7 +315,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.08";              // Just Trees
+const VERSION = "4.09";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -13783,7 +13783,13 @@ function thermalLoaded() {                                     // the secret: ev
   return gameMode === "pvp" && MP.hp >= 100 && (MP.sh || 0) >= 100 && !(MP.dead > 0);
 }
 const geoTherm = k => (GEO.on || COMP.on) && ((k === "hunt" && geoHas("tscope")) || (k === "binos" && geoHas("tbinos")));   // Geocaching: the thermal scope and binoculars are items
-function thermalOk() { const L = thermalLoaded(); return (vr.scoped && vr.gunKind === "hunt" && TOOL.on.hunt && (L || geoTherm("hunt"))) || (vr.binos && !vr.scoped && TOOL.on.binos && (L || geoTherm("binos"))); }   // switched on with X // the red sniper's scope, or the binoculars
+function toolReady(k) {                                          // (4.09) a weapon's own tool comes with that weapon at red: no need for the whole set
+  if (devFull() && (gameMode === "hunt" || gameMode === "pvp")) return true;
+  if (k === "binos") return thermalLoaded();                    // (the binoculars aren't a weapon: still the full red set, or the thermal binoculars)
+  if (k === "bow") return bowTier() >= 5;
+  return (vr.own[k] || 0) >= 5;
+}
+function thermalOk() { const L = thermalLoaded(); return (vr.scoped && vr.gunKind === "hunt" && TOOL.on.hunt && (toolReady("hunt") || geoTherm("hunt"))) || (vr.binos && !vr.scoped && TOOL.on.binos && (L || geoTherm("binos"))); }   // switched on with X // the red sniper's scope, or the binoculars
 function thermHot() {                                          // the warm bodies: animals, bots, other players (looked up twice a second)
   const now = performance.now(); if (now - THERM.hotT < 500) return THERM.hot; THERM.hotT = now;
   for (const m of THERM.hot) m.layers.disable(THERM.lay);
@@ -13823,9 +13829,18 @@ function thermPrep(q, k, span = .51, near = .5, gl = 0, eye, hold) {   // (eye: 
   if (U.uCamP) { U.uCamP.value.copy(cam.position); U.uRot.value.setFromMatrix4(cam.matrixWorld); } if (U.uPin) U.uPin.value = 0; if (U.uZk) U.uZk.value = k; U.uTherm.value = 1; U.uDepth.value = RT.depthTexture; U.uCol.value = RT.texture; U.uGl.value = gl || 0; U.uTime.value = performance.now() / 1000; U.uK.value = 1; U.uPx.value = 1 / NN; U.uSpan.value = span; U.uNear.value = near;
 }
 const LOOKG = { tmglass: 1, gtglass: 3, bpglass: 4, fmglass: 5, skglass: 6, btglass: 7, ptglass: 8, cpglass: 9, blglass: 10, tcglass: 11, gfglass: 12, ssglass: 13 };   // (3.81) the glasses drawn as one picture over your view, and their look in the shader
-const glassLook = () => { for (const k in LOOKG) if (GEO.worn.has(k)) return LOOKG[k]; return 0; };
-const lensGlass = () => GEO.on && state === "play" && !GEO.sleep && !UNDER.on ? glassLook() : 0;   // (4.05) glasses on: the scope and binoculars show their look too
-const glassThermOn = () => GEO.on && state === "play" && !VRUI.on && !GEO.sleep && !UNDER.on && glassLook() > 0;
+const LVL = { glass: "", n: 0, t: -1e9, list: [] };         // (4.09) one level everywhere: your Treeocashing level; the glasses it has unlocked carry into Hunting, Archery and (if the host allows) Deathmatch
+try { LVL.glass = localStorage.getItem("jt-lvglass") || ""; } catch (_) {}
+function myLevel() { const now = performance.now(); if (now - LVL.t > 2000) { LVL.t = now; let n = 0; try { const c = geoChar(); n = c ? c.n | 0 : 0; } catch (_) {} LVL.n = n;
+  const top = devFull() ? GEO_TOP : n; LVL.list = Object.keys(LOOKG).filter(k => { const lv = +Object.keys(GEO_LATE).find(L => GEO_LATE[L] === k); return lv && lv <= top; }); } return LVL.n; }
+const lvlGlasses = () => (myLevel(), LVL.list);
+const lvlGlassAllowed = () => !GEO.on && !COMP.on && !set.geoNet && !set.comp && (gameMode === "hunt" || (gameMode === "pvp" && !!set.lvlAb));   // (not Hiking or Bird watching: all natural)
+const lvlGlassMode = () => state === "play" && lvlGlassAllowed();
+const lvlGlassName = k => { const e = GI_LIST.find(q => q[0] === k); return e ? e[1] : "none"; };
+function lvlGlassNext() { const L = ["", ...lvlGlasses()], i = L.indexOf(LVL.glass); LVL.glass = L[(i + 1) % L.length]; try { localStorage.setItem("jt-lvglass", LVL.glass); } catch (_) {} }
+const glassLook = () => { if (GEO.on) { for (const k in LOOKG) if (GEO.worn.has(k)) return LOOKG[k]; return 0; } return lvlGlassMode() && LVL.glass && lvlGlasses().includes(LVL.glass) ? LOOKG[LVL.glass] || 0 : 0; };
+const lensGlass = () => (GEO.on || lvlGlassMode()) && state === "play" && !GEO.sleep && !UNDER.on ? glassLook() : 0;   // (4.05) glasses on: the scope and binoculars show their look too
+const glassThermOn = () => (GEO.on || lvlGlassMode()) && state === "play" && !VRUI.on && !GEO.sleep && !UNDER.on && glassLook() > 0;
 /* ---- (3.94) the blacklight glasses' own things: animals leave glowing tracks (a footprint every 1.4 m, for 2½ minutes), and the cache
    you're after has a glowing mark over it. Drawn only into the glasses' picture, in key colours the shader turns to neon. ---- */
 const BL = { tr: [], t: 0, mesh: null, mark: null, st: [], smesh: null };
@@ -13996,7 +14011,7 @@ function toolKey() {                                           // which tool X w
   if (vr.nadeMode || vr.flareMode || vr.gpsMode) return null;
   return vr.gun && vr.gun.visible && vr.gunKind in TOOL.on ? vr.gunKind : null;
 }
-const toolOn = k => !!TOOL.on[k] && thermalLoaded();
+const toolOn = k => !!TOOL.on[k] && toolReady(k);
 function toolTex() {
   if (TOOL.tex) return TOOL.tex; const cv = document.createElement("canvas"); cv.width = cv.height = 64; const x = cv.getContext("2d"), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
   gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(.45, "rgba(255,255,255,.55)"); gr.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
@@ -14115,11 +14130,11 @@ function xTap(off) {                                           // X: in Treeocas
   return tap;
 }
 function toolTick(off) {                                       // (each frame, in a game, after the hands are read)
-  const key = toolKey(), full = thermalLoaded();
-  if (full && TOOL.saidW !== world && state === "play") { TOOL.saidW = world; vrBanner("Red gear! X turns on your tools", 4, 2); }
+  const key = toolKey(), full = key ? toolReady(key) : false;
+  if (full && state === "play" && (TOOL.saidW !== world || !TOOL.said || !TOOL.said.has(key))) { if (TOOL.saidW !== world) TOOL.said = new Set(); TOOL.saidW = world; TOOL.said.add(key); vrBanner("Red " + ({ hunt: "rifle", ar: "AK", smg: "SMG", pistol: "pistol", bow: "bow", binos: "gear" }[key] || "gear") + "! X turns on its tool: " + TOOL.name[key === "ar" && bayoDev() ? "bayo" : key], 4, 2); }
   if (off && xTap(off) && key && state === "play") {
     const sd = set.hand === "right" ? "L" : "R";
-    if (!full && !geoTherm(key)) { vrBanner(GEO.on ? "Tools: all guns red, 10 grenades, full health (or find the thermal scope and binoculars)" : gameMode === "pvp" ? "Tools: all guns red, 10 grenades, full health + shield" : "Tools: all guns red + 10 grenades", 3, 1); buzz(sd, .15, 20); }
+    if (!full && !geoTherm(key)) { vrBanner(key === "binos" ? (GEO.on ? "Thermal binoculars: every gun red and 10 grenades (or find the thermal binoculars)" : "Thermal binoculars: every gun red and 10 grenades") : "Get this one to red (5 stars) for its tool", 3, 1); buzz(sd, .15, 20); }
     else { TOOL.on[key] = !TOOL.on[key]; gunFoley(TOOL.click[TOOL.on[key] ? "on" : "off"]); buzz(sd, .35, 25); vrBanner(TOOL.name[key === "ar" && bayoDev() ? "bayo" : key] + (TOOL.on[key] ? (key === "ar" && bayoDev() ? " fixed" : " on") : " off"), 1.5, 1); }
   }
   const G = vr.gun && vr.gun.visible ? vr.gun : null, gk = G ? vr.gunKind : "", S = G && GUNSPOT[gk];
@@ -14392,7 +14407,9 @@ function vruiParts() {
   for (let i = 0; i < 6; i++) uiBtn(RP, 70, 200 + i * 112, 1040, 100, "", () => { const r = roomAt(i); if (r) { MP.status = ""; roomJoin(r.code); } }, { hide: () => !roomAt(i), after: (g, w) => {
     const r = roomAt(i); if (!r) return; const cy = w.y + w.h / 2;
     g.fillStyle = MP_COL[r.col] || "#fff"; g.beginPath(); g.arc(w.x + 44, cy, 18, 0, 6.283); g.fill();
-    g.textAlign = "left"; g.textBaseline = "middle"; g.fillStyle = UIC.text; g.font = "bold 40px sans-serif"; g.fillText(fitText(g, r.host, 430), w.x + 82, cy);
+    const lv = Array.isArray(r.lv) && r.lv.length ? r.lv : null;   // (4.09) everyone's level, under the host's name
+    g.textAlign = "left"; g.textBaseline = "middle"; g.fillStyle = UIC.text; g.font = "bold 40px sans-serif"; g.fillText(fitText(g, r.host, 430), w.x + 82, lv ? cy - 14 : cy);
+    if (lv) { g.font = "26px sans-serif"; g.fillStyle = UIC.sun; g.fillText(fitText(g, "Level " + lv.join(" · "), 430), w.x + 82, cy + 24); }
     g.font = "34px sans-serif"; g.fillStyle = UIC.dim; g.fillText(roomMode(r), w.x + 540, cy);
     g.textAlign = "right"; g.fillStyle = UIC.sun; g.font = "bold 40px sans-serif"; g.fillText(r.n + " / " + MP_MAX, w.x + w.w - 28, cy);
     g.textAlign = "center"; } });
@@ -14555,6 +14572,8 @@ function vruiParts() {
    ["Hand over the host", () => vruiOpen("ghost"), { personal: true, hide: () => !(MP.host && set.geoNet && mpOpen().length) }],
    ["Test Lab: guns", () => vruiOpen("gunlab"), { personal: true, hide: () => !GUNLAB.on || GEO.lab }],
    ["Test Lab tools", () => vruiOpen("glab"), { personal: true, hide: () => !(GEO.on && GEO.lab) }],
+   ["Glasses", () => { lvlGlassNext(); }, { personal: true, hide: () => !lvlGlassAllowed() || !lvlGlasses().length, labelFn: () => "Glasses · " + (LVL.glass && lvlGlasses().includes(LVL.glass) ? lvlGlassName(LVL.glass) : "none") }],   // (4.09) your level's glasses
+   ["Level glasses", () => { set.lvlAb = !set.lvlAb; mpHostSetSync(); }, { hide: () => gameMode !== "pvp" || mpGuest(), labelFn: () => "Level glasses · " + (set.lvlAb ? "on" : "off") }],   // (4.09) Deathmatch: may players bring their level's glasses
    ["Damage", () => { const L = DMG_STEPS, i = L.findIndex(z => z[0] === (set.dmgK || 1)); set.dmgK = L[(i + 1) % L.length][0]; mpHostSetSync(); },
      { hide: () => gameMode !== "pvp" || mpGuest(), labelFn: () => "Damage · " + ((DMG_STEPS.find(z => z[0] === (set.dmgK || 1)) || [0, "Normal"])[1]) }],   // (3.68) tap to step through
    ["Head shots", () => { const L = HEAD_STEPS, i = L.indexOf(set.headK || 2); set.headK = L[(i + 1) % L.length]; mpHostSetSync(); },
@@ -18774,7 +18793,7 @@ Object.defineProperties(MP, {                               // the first other p
   conn: { get() { const h = MP.links.get(mpHostId()); if (h && h.conn) return h.conn; for (const L of MP.links.values()) if (L.conn) return L.conn; return null; } },
   call: { get() { for (const L of MP.links.values()) if (L.call) return L.call; return null; } } });
 const MP_PREFIX = "justtrees-v1-", MP_ICE = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun.cloudflare.com:3478" }];
-const MP_SET = ["lat", "hemi", "rough", "hour", "month", "weather", "size", "density", "edges", "hikeMap", "huntMap", "spawnD", "land", "roundMin", "zone", "zoneHold", "zoneSpeed", "capture", "teams", "comms", "dino", "arena", "botFill", "botSkill", "bigHead", "geoNet", "comp", "dmgK", "headK"];   // (the arena travels with the settings)
+const MP_SET = ["lat", "hemi", "rough", "hour", "month", "weather", "size", "density", "edges", "hikeMap", "huntMap", "spawnD", "land", "roundMin", "zone", "zoneHold", "zoneSpeed", "capture", "teams", "comms", "dino", "arena", "botFill", "botSkill", "bigHead", "geoNet", "comp", "dmgK", "headK", "lvlAb"];   // (the arena travels with the settings)
 const mpHostId = () => MP.hostId || (MP_PREFIX + MP.code), mpMyId = () => (MP.peer && MP.peer.id) || "";
 const mpOpen = () => [...MP.links.values()].filter(L => L.open && !L.bad), mpCount = () => 1 + mpOpen().length;
 const mpGuest = () => !!MP.code && !MP.host;                 // (online in every mode)
@@ -18953,7 +18972,7 @@ function verCheck() {                                         // a newer version
   fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(r => r.text()).then(t => { const m = t.match(/const VERSION = "([\d.]+)"/);
     if (m && verNum(m[1]) > verNum(VERSION)) { VRUI.newVer = m[1]; for (const k of ["mode", "mp", "rooms", "lobby"]) if (VRUI.panels[k] && VRUI.panels[k].mesh.visible) uiDraw(VRUI.panels[k]); } }).catch(() => {});
 }
-function mpSendMe() { mpSend({ t: "me", tag: MP.tag, col: MP.col, lk: lookStr(MP.look), fc: FRD.code }); try { localStorage.setItem("jt-tag", MP.tag); localStorage.setItem("jt-col", String(MP.col)); } catch (_) {} mpLobbyDraw(); }
+function mpSendMe() { mpSend({ t: "me", tag: MP.tag, col: MP.col, lk: lookStr(MP.look), fc: FRD.code, lv: myLevel() }); try { localStorage.setItem("jt-tag", MP.tag); localStorage.setItem("jt-col", String(MP.col)); } catch (_) {} mpLobbyDraw(); }
 function mpTeamFix() {                                       // host: everyone has a side; a newcomer joins the side with fewer people
   if (!MP.host && MP.code) return; const people = [mpMyId(), ...mpOpen().map(L => L.id)], bots = VB.list.map(B => B.id), ids = people.concat(bots);   // (solo too)
   for (const id of Object.keys(MP.teams)) if (!ids.includes(id)) delete MP.teams[id];
@@ -19052,7 +19071,7 @@ function mpNetBeast(A, dt) {                                 // guest: where the
 function mpNetLocal() { for (const A of beasts) if (A.net) { A.net = false; A.mode = "idle"; A.timer = 1 + Math.random() * 3; A.target = null; A.home = [A.x, A.z]; A.want = 0; A.hunter = false; A.rexOn = false; A.doomT = 0; A.rearT = 0; } MP.nb.clear(); }
 function mpRecv2(o, L) {                                     // more messages
   switch (o.t) {
-    case "me": if (o.tag) L.tag = String(o.tag).slice(0, 14); if (typeof o.col === "number") L.col = o.col; if (o.lk) L.look = lookParse(o.lk) || L.look; if (o.fc) frSeen(o.fc, L.tag); mpLobbyDraw(); return true;
+    case "me": if (typeof o.lv === "number") L.lv = Math.max(0, Math.min(999, o.lv | 0)); if (o.tag) L.tag = String(o.tag).slice(0, 14); if (typeof o.col === "number") L.col = o.col; if (o.lk) L.look = lookParse(o.lk) || L.look; if (o.fc) frSeen(o.fc, L.tag); mpLobbyDraw(); return true;
     case "lob": if (!MP.host) { MP.teams = o.teams || {}; mpApplySet(o.set); mpLobbyDraw(); } return true;
     case "bump": if (!L.bumped) { L.bumped = true; mpBumpFx(L); } return true;
     case "an": mpBeastRecv(o.a); return true;
@@ -19099,10 +19118,10 @@ function roomsPost(o) { try { fetch(MP.roomsUrl || ROOMS_URL, { method: "POST", 
 function roomsSetPublic(on) { if (!MP.host) return; MP.pub = !!on; MP.pubKey = ""; MP.pubT = 0; if (!on && MP.code) roomsPost({ op: "gone", code: MP.code }); mpLobSync(true); mpLobbyDraw(); }
 function roomsBeat(dt) {                                      // host: keep a Public room on the list
   if (!(MP.host && MP.code && MP.pub)) return;
-  const playing = state === "play", key = [gameMode, set.dino, set.teams, roomMapName(), mpCount(), playing, MP.tag, MP.idx].join("|");
+  const playing = state === "play", lvs = [myLevel(), ...mpOpen().map(L => L.lv | 0)].slice(0, 8), key = [gameMode, set.dino, set.teams, roomMapName(), mpCount(), playing, MP.tag, MP.idx, lvs.join(",")].join("|");
   MP.pubT = (MP.pubT || 0) - dt; if (MP.pubT > 0 && (key === MP.pubKey || MP.pubT > 27)) return;   // every 30 s, or soon after something changes
   MP.pubT = 30; MP.pubKey = key;
-  roomsPost({ op: "beat", code: MP.code, host: MP.tag || "PLAYER", col: MP.idx | 0, mode: gameMode, dino: !!set.dino && gameMode === "hunt", teams: gameMode === "pvp" && set.teams === "teams", map: roomMapName(), n: mpCount(), st: playing ? "play" : "lobby", left: Math.ceil(MP.roundLeft || 0), v: MP.netV });
+  roomsPost({ op: "beat", code: MP.code, host: MP.tag || "PLAYER", col: MP.idx | 0, mode: gameMode, dino: !!set.dino && gameMode === "hunt", teams: gameMode === "pvp" && set.teams === "teams", map: roomMapName(), n: mpCount(), st: playing ? "play" : "lobby", left: Math.ceil(MP.roundLeft || 0), v: MP.netV, lv: lvs });   // (4.09: everyone's level)
 }
 function roomsTick(dt) {                                      // Find a game: the list, fresh every 5 s while it's open
   if ((MP.roomsT = (MP.roomsT || 0) - dt) > 0 || MP.roomsBusy) return; MP.roomsT = 5; MP.roomsBusy = true;
