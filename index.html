@@ -315,7 +315,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.97";              // Just Trees
+const VERSION = "3.98";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -17598,7 +17598,7 @@ function bowParts() {
 function bowString(m, a, b) { const d = _bw4.subVectors(b, a), L = d.length(); m.position.copy(a).addScaledVector(d, .5); m.scale.set(1, Math.max(.001, L), 1); m.quaternion.setFromUnitVectors(_bw3.set(0, 1, 0), d.divideScalar(L || 1)); m.visible = true; }
 function bowHide() {
   if (!bowObj) return; for (const k in bowObj) bowObj[k].visible = false;
-  if (vr.bowSt) { vr.bowSt.arrow = false; vr.bowSt.nocked = false; vr.bowSt.f = 0; }
+  if (vr.bowSt) { vr.bowSt.arrow = false; vr.bowSt.nocked = false; vr.bowSt.f = 0; vr.bowSt.lit = false; vr.bowSt.litT = 0; if (vr.bowSt.flame) vr.bowSt.flame.visible = false; }
 }
 function quiverMouth(head, side) {                           // just behind and above your gun-hand shoulder; it turns with your body, not every glance
   const y = vr.qYaw, rx = Math.cos(y), rz = -Math.sin(y), bx = Math.sin(y), bz = Math.cos(y);
@@ -17619,7 +17619,7 @@ function bowTick(dt, I, main, off, mainSide, offSide) {
   // the bow in your off hand: pointing where the hand points; drawn, it lines up with the arrow
   bowSkin(B); const grip = off.pos, bow = B.bow; bow.visible = true;
   const fwd = _bw2, up = _bw3.set(0, 1, 0).applyQuaternion(off.rayQ);
-  if (st.nocked) fwd.subVectors(grip, main.pos).normalize(); else fwd.set(0, 0, -1).applyQuaternion(off.rayQ);
+  if (st.nocked && !PCX.on) fwd.subVectors(grip, main.pos).normalize(); else fwd.set(0, 0, -1).applyQuaternion(off.rayQ);
   const zA = _bw4.copy(fwd).negate(); up.addScaledVector(zA, -up.dot(zA)).normalize(); const xA = new THREE.Vector3().crossVectors(up, zA);
   _bwQ.setFromRotationMatrix(_bwM.makeBasis(xA, up, zA));
   bow.quaternion.slerp(_bwQ, bow.userData.init ? 1 - Math.exp(-dt * (st.nocked ? 30 : 18)) : 1); bow.userData.init = true;
@@ -17629,6 +17629,19 @@ function bowTick(dt, I, main, off, mainSide, offSide) {
   const tipT = bow.localToWorld(new THREE.Vector3(0, half - .01, tz)), tipB = bow.localToWorld(new THREE.Vector3(0, -half + .01, tz)), restStr = bow.localToWorld(new THREE.Vector3(0, BOW.rest[1], tz));
   // trigger: grab an arrow at the quiver, nock it at the string, hold to draw, let go to shoot
   const trig = main.trig, pressed = edge("bowtrig", trig);
+  if (PCX.on) {                                              // (3.98) a PC: hold the left button to draw (an arrow comes from the quiver by itself), let go to shoot where the crosshair is
+    if (trig > .5 && !st.arrow) { st.arrow = true; st.nocked = true; st.f = 0; st.pcT = 0; gunFoley(SFX_BOW.nock); }
+    let nockPt = restStr;
+    if (st.nocked) { st.pcT += dt; st.f = Math.min(1, st.pcT / .8); if (st.f > .1 && (st.creakT -= dt) <= 0) { st.creakT = .35; gunFoley(SFX_BOW.creak); }
+      const tgt = camera.position.clone().addScaledVector(new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), 60), aim = tgt.sub(rest).normalize();
+      nockPt = rest.clone().addScaledVector(aim, -(.08 + .5 * st.f)); }
+    if (st.arrow && trig < .4) { if (st.f > .08) bowShoot(rest, nockPt, st.f, mainSide, offSide, st.lit); else gunFoley(SFX_BOW.drop); st.arrow = st.nocked = false; st.f = 0; st.lit = false; st.litT = 0; }
+    bowString(B.strA, tipT, nockPt); bowString(B.strB, nockPt, tipB);
+    B.nockSet.position.copy(restStr); B.nockSet.quaternion.copy(bow.quaternion); B.nockSet.visible = true;
+    const A = B.handArrow; A.visible = st.arrow;
+    if (st.arrow) { A.position.copy(nockPt); A.lookAt(_bw1.copy(nockPt).sub(_bw2.subVectors(rest, nockPt))); }
+    arrowLight(st, A, dt); return;
+  }
   if (pressed && !st.arrow && inQuiver(main.pos, I.head, side)) { st.arrow = true; st.nocked = false; gunFoley(SFX_BOW.pull); buzz(mainSide, .35, 25); }
   if (st.arrow && !st.nocked && trig > .5 && main.pos.distanceTo(restStr) < BOW.nockR) { st.nocked = true; gunFoley(SFX_BOW.nock); buzz(mainSide, .45, 20); buzz(offSide, .25, 15); }
   let nockPt = restStr;
@@ -17642,9 +17655,9 @@ function bowTick(dt, I, main, off, mainSide, offSide) {
     if (d < .05 || (main.pos.clone().sub(rest).dot(fwd) > .02)) { st.nocked = false; st.f = 0; }   // pushed the arrow forward off the string
   }
   if (st.arrow && trig < .4) {                               // let go
-    if (st.nocked && st.f > .04) bowShoot(rest, nockPt, st.f, mainSide, offSide);
+    if (st.nocked && st.f > .04) bowShoot(rest, nockPt, st.f, mainSide, offSide, st.lit);
     else gunFoley(SFX_BOW.drop);
-    st.arrow = st.nocked = false; st.f = 0;
+    st.arrow = st.nocked = false; st.f = 0; st.lit = false; st.litT = 0;
   }
   bowString(B.strA, tipT, nockPt); bowString(B.strB, nockPt, tipB);
   B.nockSet.position.copy(restStr); B.nockSet.quaternion.copy(bow.quaternion); B.nockSet.visible = true;
@@ -17653,14 +17666,33 @@ function bowTick(dt, I, main, off, mainSide, offSide) {
     if (st.nocked) { A.position.copy(nockPt); A.lookAt(_bw1.copy(nockPt).sub(_bw2.subVectors(rest, nockPt))); }   // nock on the string, point through the rest
     else { A.position.copy(main.pos).add(_bw1.set(0, -.01, .05).applyQuaternion(main.rayQ)); A.quaternion.copy(main.rayQ); }
   }
+  arrowLight(st, A, dt);
 }
-function bowShoot(rest, nockPt, f, mainSide, offSide) {
+/* (3.98) light an arrow at a fire: hold its point in your campfire (or a fire a flaming arrow left) for a moment and it catches,
+   then burns at the point until you shoot it; it flies as a flaming arrow, red gear or not. On a PC: look at the fire from close by. */
+function fireSpots() { const L = []; const F = GEO.fire; if (F && F.lit) L.push(new THREE.Vector3(F.x, F.y + .25, F.z)); for (const S of FIRES) if (!S.A && S.t < S.life - .5) L.push(S.p.clone().add(_bw1.set(0, .2, 0))); return L; }
+function arrowLight(st, A, dt) {
+  if (!st.arrow) { st.lit = false; st.litT = 0; if (st.flame) st.flame.visible = false; return; }
+  A.updateMatrixWorld(true); const tip = A.localToWorld(new THREE.Vector3(0, 0, -.79));
+  if (!st.lit) { let near = false;
+    for (const f of fireSpots()) { if (tip.distanceTo(f) < .45) near = true;
+      else if (PCX.on && Math.hypot(f.x - P.x, f.z - P.z) < 3) { const d = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), w = f.clone().sub(camera.position), t = w.dot(d); if (t > 0 && w.addScaledVector(d, -t).length() < .7) near = true; } }
+    st.litT = near ? (st.litT || 0) + dt : 0;
+    if (st.litT > .5) { st.lit = true; vrBanner("Arrow lit", 1.2, 1); gunFoley([[0, 500, .3, .12], [.05, 1800, .25, .05]]); buzz(set.hand === "right" ? "R" : "L", .3, 30); } }
+  if (!st.flame) st.flame = fireMake(8, .16);
+  st.flame.visible = !!st.lit; if (!st.lit) return;
+  const pa = st.flame.geometry.attributes.position, ca = st.flame.geometry.attributes.color;
+  for (let k = 0; k < 8; k++) { const u = (performance.now() / 600 + k / 8) % 1, f = (1 - u) * (.7 + .3 * Math.random());
+    pa.setXYZ(k, tip.x + (Math.random() - .5) * .04, tip.y + u * .14, tip.z + (Math.random() - .5) * .04); ca.setXYZ(k, f, f * (.35 + .4 * (1 - u)), f * .06); }
+  pa.needsUpdate = ca.needsUpdate = true;
+}
+function bowShoot(rest, nockPt, f, mainSide, offSide, lit) {   // (lit, 3.98: lit at a fire)
   const dir = new THREE.Vector3().subVectors(rest, nockPt).normalize(), spd = BOW.vMin + ((BOW_V[bowTier()] || BOW.vMax) - BOW.vMin) * Math.pow(f, .8);
   const m = arrowModel(); scene.add(m); m.traverse(c => { c.frustumCulled = false; });
   const head = new THREE.Mesh(tracerGeo, tracerMat(false)), trail = new THREE.Mesh(tracerGeo, tracerMat(true));   // a light-blue streak, like the bullets' yellow one
   head.material.color.set("#bfeaff"); trail.material.color.set("#5cc8ff"); trail.material.opacity = .5; head.material.opacity = .85;
   head.frustumCulled = trail.frustumCulled = false; head.visible = trail.visible = false; scene.add(head, trail);
-  const fire = toolOn("bow"); let flame = null;                 // flaming arrows (red gear, X)
+  const fire = toolOn("bow") || !!lit; let flame = null;                 // flaming arrows (red gear, X)
   if (fire) { head.material.color.set("#ffd27a"); trail.material.color.set("#ff5a12"); trail.material.opacity = .65; flame = fireMake(10, .22); }
   const p0 = rest.clone().addScaledVector(dir, .05);
   ARROWS.push({ m, head, trail, p: p0, start: p0.clone(), gone: 0, v: dir.multiplyScalar(spd), from: new THREE.Vector3(P.x, P.y, P.z), t: 0, cs: { wet: 0, st: .25 }, f, fire, flame });
