@@ -315,7 +315,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.22";              // Just Trees
+const VERSION = "4.23";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -1200,6 +1200,13 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
     hc += vec3(0.5, 0.08, 0.01) * (1.0 - smoothstep(0.0, 0.25, vn)) * hfl * 0.35 * pulse;
     float flick = 0.8 + 0.2 * sin(ht * 9.0 + vFogW.y * 2.0 + vFogW.x * 0.3);
     hc += vec3(1.0, 0.3, 0.04) * fxRim(hn, hv / hd, hd, vFogW) * (1.0 - 0.8 * hfl) * 0.9 * flick;
+#ifdef NEON_BODY
+    {                                                                 // (4.23) animals, players and bots: glowing lava, a dark crust drifting over it, white-hot edges: they stand out as they move
+      float crust = smoothstep(0.48, 0.62, hfN(vFogW.xz * 2.4 + vec2(vFogW.y * 2.4, ht * 0.5)));
+      vec3 molten = mix(vec3(1.0, 0.3, 0.03), vec3(1.0, 0.82, 0.35), smoothstep(0.15, 0.75, hl)) * (0.9 + 0.1 * sin(ht * 5.0 + vFogW.y * 2.0));
+      hc = mix(molten, vec3(0.2, 0.035, 0.01), crust * 0.65) + vec3(1.0, 0.92, 0.7) * smoothstep(0.35, 0.95, 1.0 - abs(dot(hn, hv / hd))) * 0.9;
+    }
+#endif
 #ifdef IS_WATER
     float lf = hfN(hp * 0.05 + vec2(ht * 0.03, ht * 0.02)) * 0.6 + hfN(hp * 0.17 - vec2(ht * 0.05, 0.0)) * 0.4;   // lakes and rivers of lava, slowly churning
     hc = mix(vec3(0.35, 0.03, 0.0), vec3(1.0, 0.42, 0.05), smoothstep(0.3, 0.75, lf)); hc = mix(hc, vec3(1.0, 0.85, 0.35), smoothstep(0.72, 0.9, lf) * 0.8);
@@ -1218,9 +1225,9 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
       vec3 c0 = gl_FragColor.rgb, cs = preFogC; float mx = max(max(cs.r, cs.g), cs.b), mn0 = min(min(cs.r, cs.g), cs.b), ch = (mx - mn0) / max(mx, 0.02);
       vec3 hue = (cs - mn0) / max(mx - mn0, 0.001);
       vec3 nc = mix(vec3(0.35, 0.78, 1.0), hue * 0.92 + 0.08, smoothstep(0.06, 0.25, ch)); nc /= max(max(nc.r, nc.g), max(nc.b, 0.001));
-      float inner = 0.09;
+      float inner = 0.34;   /* (4.23: filled, bright: easy to see; was a dark body with a glowing rim) */
 #if NEON_BODY >= 3
-      inner = 0.07;
+      inner = 0.3;
 #if NEON_BODY == 3
       nc = vec3(0.1, 0.9, 1.0);
 #elif NEON_BODY == 4
@@ -1235,9 +1242,9 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
 #endif
       float brim = smoothstep(0.3, 0.95, 1.0 - abs(dot(mn, mv / md))), bl = dot(cs, vec3(0.3, 0.59, 0.11));
       float pulse = 0.88 + 0.12 * sin(uMVT * 2.4 + vFogW.y * 1.3);
-      vec3 bc = nc * (inner + 2.0 * inner * smoothstep(0.08, 0.6, bl)) + nc * brim * 1.35 * pulse;
+      vec3 bc = nc * (inner + 1.2 * inner * smoothstep(0.08, 0.6, bl)) * pulse + mix(nc, vec3(1.0), 0.35) * brim * 1.4 * pulse;
 #if NEON_BODY == 2
-      bc = vec3(0.07, 0.02, 0.11) + vec3(0.25, 0.08, 0.2) * smoothstep(0.05, 0.6, bl) + vec3(1.0, 0.4, 0.65) * brim * 0.55;
+      bc = vec3(0.3, 0.08, 0.32) + vec3(0.45, 0.15, 0.4) * smoothstep(0.05, 0.6, bl) + vec3(1.0, 0.45, 0.75) * brim * 1.0;   /* (skin: brighter too) */
 #endif
       gl_FragColor.rgb = mix(c0, bc, uMVG);
     }
@@ -5744,7 +5751,7 @@ function glassFx(I, has, sl) {                                 // (4.19) the rea
   if (GEO.hlK > .01) { scene.fog.color.lerp(C("#2a0603"), GEO.hlK); renderer.setClearColor(scene.fog.color); if (GEO.hlK > .5 && !UNDER.on) { stars.visible = false; GEO.hlHid = true; } } else if (GEO.hlHid) { if (!UNDER.on) stars.visible = true; GEO.hlHid = false; }
   hellEmbers(I, GEO.hlK);
   jtFxTick(GEO.mvK > 0 || GEO.hlK > 0 || has("mvglass") || has("hlglass"));
-  HFOG.uMVT.value = performance.now() / 1000 % 1000; HFOG.uMVG.value = GEO.mvK > .01 ? GEO.mvK : 0;  bodySwapTick(GEO.mvK > .01 || GEO.thK > .01 || GEO.ghostK > .01); skyMat.uniforms.uNeon.value = GEO.mvK > .01 && !UNDER.on ? GEO.mvK : 0; if (GEO.mvK > .5 && !UNDER.on) { stars.visible = false; GEO.mvHid = true; } else if (GEO.mvHid) { if (!UNDER.on) stars.visible = true; GEO.mvHid = false; }   /* (the sky draws its own pink and blue stars) */
+  HFOG.uMVT.value = performance.now() / 1000 % 1000; HFOG.uMVG.value = GEO.mvK > .01 ? GEO.mvK : 0;  bodySwapTick(GEO.mvK > .01 || GEO.thK > .01 || GEO.ghostK > .01 || GEO.hlK > .01); skyMat.uniforms.uNeon.value = GEO.mvK > .01 && !UNDER.on ? GEO.mvK : 0; if (GEO.mvK > .5 && !UNDER.on) { stars.visible = false; GEO.mvHid = true; } else if (GEO.mvHid) { if (!UNDER.on) stars.visible = true; GEO.mvHid = false; }   /* (the sky draws its own pink and blue stars) */
   if (GEO.mvK > .01) { scene.fog.color.lerp(C("#1c0838"), GEO.mvK); renderer.setClearColor(scene.fog.color);   /* the distance melts into dark purple; the big sun sits low where the real one is */
     const sd = skyMat.uniforms.sunDir.value, hz = Math.hypot(sd.x, sd.z) || 1, y = Math.min(.4, Math.max(.07, sd.y)), k = Math.sqrt(1 - y * y) / hz; skyMat.uniforms.uNeonSun.value.set(sd.x * k, y, sd.z * k); }
 }
