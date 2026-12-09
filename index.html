@@ -315,7 +315,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.13";              // Just Trees
+const VERSION = "4.14";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -551,8 +551,9 @@ const tuneFmt = (v, st) => st >= 1 ? String(Math.round(v)) : v.toFixed(st >= .1 
 const GEO_N = 50, GEO_UNLOCK = { dist: 3, arrow: 10, beep: 20 };
 /* (3.48) past 50: the vehicles and glasses spread over 51-59, the boat at 60, then a gold 6th star for each gun (62-70). After that every
    level still counts (no cap): each cache refills you. The planet keeps making caches so there's always more to find. */
-const GEO_TOP = 83, GEO_LATE = { 51: "dirtbike", 52: "bblock", 53: "tglass", 54: "snowmobile", 55: "dglass", 56: "mvglass", 57: "buggy", 58: "hlglass", 59: "fglass", 60: "boat", 61: "tmglass", 63: "gtglass", 65: "skglass", 67: "fmglass", 69: "bpglass", 71: "btglass", 72: "diveship", 73: "ptglass", 75: "cpglass", 77: "blglass", 79: "tcglass", 81: "gfglass", 83: "ssglass" },
-  GEO_GOLD = { 62: "pistol", 64: "smg", 66: "bow", 68: "ar", 70: "hunt" };
+const GEO_TOP = 78, GEO_LATE = { 51: "dirtbike", 52: "bblock", 53: "tglass", 55: "mvglass", 56: "dglass", 57: "snowmobile", 58: "fglass", 59: "hlglass", 61: "tmglass", 62: "gtglass", 63: "buggy",   // (4.14) an even mix:
+    64: "skglass", 65: "fmglass", 67: "bpglass", 68: "btglass", 69: "boat", 71: "ptglass", 72: "cpglass", 73: "diveship", 74: "blglass", 76: "tcglass", 77: "gfglass", 78: "ssglass" },   // a vehicle every ~6 levels, a gold gun every ~6, glasses between; no empty levels (top 78)
+  GEO_GOLD = { 54: "pistol", 60: "smg", 66: "bow", 70: "ar", 75: "hunt" };
 function sunPos(lat, month, hour) {
   if (GLOBE && GLOBE.Nf) lat = GLOBE.lat;                       // the globe: the sun where you really are
   const doy = month * 30.44 + 15;
@@ -5275,7 +5276,7 @@ function geoRewardOf(n) {                                     // what the nth fi
   if (n <= 48) return { item: GI_LIST[n / 2 - 1][0] };
   if (n === GEO_N) return { item: "jetski" };                  // cache #50: your own jet ski
   if (GEO_LATE[n]) return { item: GEO_LATE[n] };                // 51-60: the land vehicles, the glasses, the boat
-  if (GEO_GOLD[n]) return { gun: GEO_GOLD[n], star: 6, gold: true };   // 62-70: a gold gun
+  if (GEO_GOLD[n]) return { gun: GEO_GOLD[n], star: 6, gold: true };   // (54, 60, 66, 70, 75) a gold gun
   return { refill: true };
 }
 const GLASSES = ["bblock", "tglass", "dglass", "mvglass", "hlglass", "fglass", "tmglass", "gtglass", "skglass", "fmglass", "bpglass", "btglass", "ptglass", "cpglass", "blglass", "tcglass", "gfglass", "ssglass"];   // levels 51-55 (3.32: the golden hour glasses are gone)
@@ -13633,12 +13634,15 @@ const THERM_FN = `
           float d0 = lin(uv), sky = step(uFar * 0.98, d0), e = edgeAt(uv, px, d0), far = smoothstep(150.0, 900.0, d0);
           vec3 c = texture2D(uCol, uv).rgb, col = vec3(0.10, 0.29, 0.58) + vec3(0.05, 0.07, 0.09) * lum(c) * (1.0 - sky);
           vec3 wp = uCamP + uRot * vec3(s / uZk * d0, -d0); float mpp = d0 * 2.0 * uSpan * uPx / uZk;   /* where this point is in the world; metres per pixel there */
-          /* (3.87) the elevation lines: every 5 m close by, every 25 m further, every 100 m far off, so the mountains are always banded */
-          float c5 = fract(wp.y / 5.0), dm = min(c5, 1.0 - c5) * 5.0, c25 = fract(wp.y / 25.0), dm25 = min(c25, 1.0 - c25) * 25.0, c100 = fract(wp.y / 100.0), dm100 = min(c100, 1.0 - c100) * 100.0;
-          float cont = (1.0 - smoothstep(mpp * 0.6, mpp * 1.5, dm)) * 0.55 * (1.0 - smoothstep(0.35, 0.7, mpp))
-                     + (1.0 - smoothstep(mpp * 0.7, mpp * 1.8, dm25)) * 0.75 * (1.0 - smoothstep(2.0, 4.0, mpp))
-                     + (1.0 - smoothstep(mpp * 0.8, mpp * 2.0, dm100)) * 0.85;
-          cont = min(cont, 1.0) * (1.0 - sky) * smoothstep(0.015, 0.05, abs((uRot * normalize(vec3(s / uZk, -1.0))).y));   /* (not along the level of your own eyes, where every point is the same height) */
+          /* (4.14) the elevation lines: thin (about a pixel), close together, as bright far off as near; only on the land (smooth ground facing up), so it reads apart from the trees.
+             The spacing grows with distance in steps of 1 m, 2 m, 4 m... (each step fading into the next) so the lines stay close on screen without blurring into one. Never wider apart than 1 m of height near you. */
+          float dR = lin(uv + vec2(px.x, 0.0) * 4.0), dU = lin(uv + vec2(0.0, px.y) * 4.0);   /* (the slope read 4 pixels over: steady, so the lines don't break up) */
+          vec3 nr = cross(uCamP + uRot * vec3((s + vec2(2.0 * uSpan * uPx * 4.0, 0.0)) / uZk * dR, -dR) - wp, uCamP + uRot * vec3((s + vec2(0.0, 2.0 * uSpan * uPx * 4.0)) / uZk * dU, -dU) - wp);
+          float ny = abs(normalize(nr + vec3(0.0, 1e-6, 0.0)).y), land = smoothstep(0.55, 0.75, ny) * (1.0 - smoothstep(0.012, 0.03, e)) * (1.0 - sky);
+          float tn = clamp(sqrt(max(0.0, 1.0 - ny * ny)) / max(ny, 0.2), 0.03, 4.0), gap = mpp * 7.0 * tn, Lg = log2(max(gap, 1.0)), S1 = exp2(floor(Lg)), fz = fract(Lg);   /* (a line every ~7 pixels on screen: steeper land, wider steps in height) */
+          float c1 = fract(wp.y / S1), m1 = min(c1, 1.0 - c1) * S1, c2 = fract(wp.y / (S1 * 2.0)), m2 = min(c2, 1.0 - c2) * S1 * 2.0, wpx = mpp * 0.75 * tn;
+          float cont = max((1.0 - smoothstep(wpx, wpx * 2.2, m1)) * (1.0 - fz), 1.0 - smoothstep(wpx, wpx * 2.2, m2)) * land;
+          cont *= smoothstep(0.015, 0.05, abs((uRot * normalize(vec3(s / uZk, -1.0))).y));   /* (not along the level of your own eyes, where every point is the same height) */
           float line = smoothstep(0.006, 0.02, e) * mix(1.0, 0.45, far) * (1.0 - sky);
           float det = smoothstep(0.2, 0.42, colEdge(uv, px)) * 0.22 * (1.0 - far) * (1.0 - sky);
           return mix(col, vec3(0.93, 0.97, 1.0), clamp(max(line, max(cont, det)), 0.0, 1.0));

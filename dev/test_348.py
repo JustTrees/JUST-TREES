@@ -17,8 +17,8 @@ async def main():
         r = await pg.evaluate("""() => { const o = {}, T = D.THREE, P = D.P, G = D.GLOBE;
           const rw = n => { const r = D.geoRewardOf(n); return r.item || (r.gun ? r.gun + r.star : 'refill'); };
           o.prizes = [50, 51, 52, 54, 57, 59, 60, 61, 62, 70, 71, 99].map(rw);
-          D.DEV.ok = false; const g50 = D.geoGearFromCount(50), g60 = D.geoGearFromCount(60), g70 = D.geoGearFromCount(70); D.DEV.ok = true;
-          o.gear = [g50.items.has('jetski'), g50.items.has('dirtbike'), g60.items.has('boat'), g60.items.has('buggy'), Object.values(g70.own).every(v => v === 6) && Object.keys(g70.own).length === 5];
+          D.DEV.ok = false; const g50 = D.geoGearFromCount(50), g60 = D.geoGearFromCount(60), g70 = D.geoGearFromCount(78);   // (4.14: the boat at 69, the buggy at 63, the last gold gun at 75) D.DEV.ok = true;
+          o.gear = [g50.items.has('jetski'), g50.items.has('dirtbike'), g60.items.has('snowmobile'), !g60.items.has('boat'), Object.values(g70.own).every(v => v === 6) && Object.keys(g70.own).length === 5];
           o.tier6 = [D.TIER.mag.length, D.TIER.dmg[6]];
           o.caches = D.GEO.caches.length; D.GEO.found = new Set(Array.from({ length: 140 }, (_, i) => i + 1)); D.geoMore(); o.more = D.GEO.caches.length; D.GEO.found = new Set(Array.from({ length: 60 }, (_, i) => i + 1));
           o.boatItem = [D.GEO.items.has('boat'), D.geoPackItems().includes('boat'), D.geoPackItems().length, D.geoSlots()];
@@ -60,7 +60,7 @@ async def main():
           D.btClear(); o.cleared = !D.BT.me && !D.BT.ride;
           return o; }""")
         print(json.dumps(r))
-        ok = r["prizes"] == ["jetski", "dirtbike", "bblock", "snowmobile", "buggy", "fglass", "boat", "tmglass", "pistol6", "hunt6", "btglass", "refill"]   # (3.85: 71 blue termite glasses)
+        ok = r["prizes"] == ["jetski", "dirtbike", "bblock", "pistol6", "snowmobile", "hlglass", "smg6", "tmglass", "gtglass", "ar6", "ptglass", "refill"]   # (4.14: the even mix, top 78)
         ok = ok \
              and r["gear"] == [True, False, True, True, True] and r["tier6"][0] == 7 and r["caches"] >= 150 and r["more"] >= 170 and r["boatItem"][0] and r["boatItem"][1] and r["boatItem"][3] == 40 \
              and r.get("spot") and r["out"] and r["placed"] and r["driving"] and r["engine"] and r["drove"][0] > 40 and r["drove"][1] > 12 and r["drove"][2] < 2.5 and r["wake"] and r["wakeH"] > .1 \
