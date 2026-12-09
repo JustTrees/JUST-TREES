@@ -315,7 +315,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.11";              // Just Trees
+const VERSION = "4.12";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -12975,7 +12975,7 @@ function vrTick(dt) {
   } else nadeHide();
   if (vr.flareMode && main && state === "play" && !(MP.dead > 0) && !(vr.cl && vr.cl.hold === mainSide) && vr.flares > 0) { flareHand(main); if (edge("trig", main.trig)) flareFire(); } else flareHand(null);   // the flare gun
   if (vr.gpsMode && (GEO.on || COMP.on) && main && state === "play" && !(vr.cl && vr.cl.hold === mainSide)) geoGpsHand(main, dt); else if (GEO.gps) GEO.gps.visible = false;   // the GPS
-  if (huntV && gameMode === "hunt" && vr.bowMode && main && off && state === "play" && !P.gliding && !(vr.cl && vr.cl.hold)) bowTick(dt, I, main, off, mainSide, offSide); else bowHide();   // the bow
+  if (huntV && gameMode === "hunt" && vr.bowMode && main && off && state === "play" && !P.gliding && !(vr.cl && vr.cl.hold) && !LPK.open) bowTick(dt, I, main, off, mainSide, offSide); else bowHide();   // (4.12: not while the little pack is open)   // the bow
   // binoculars (Hiking): both hands up at your face, both grips held
   vr.binos = (gameMode === "hike" || !vr.gunOut) && !!main && !!off && main.grip > .5 && off.grip > .5 && main.pos.distanceTo(I.head) < .3 && off.pos.distanceTo(I.head) < .3;
   if (BW.on && main && state === "play" && !vr.binos && edge("bwcall", main.b)) bwCall(); else if (!BW.on) edge("bwcall", 0);   // bird watching: B whistles your call (4.11: A is the camera)
@@ -12985,6 +12985,7 @@ function vrTick(dt) {
   if (vr.binos) { const B = vrBinos(); B.visible = true; B.position.copy(main.pos).add(off.pos).multiplyScalar(.5); B.quaternion.copy(main.rayQ).slerp(off.rayQ, .5); vr.zoom = Math.max(0, Math.min(binoFovs().length - 1, vr.zoom)); }
   else if (binos) binos.visible = false;
   toolTick(off);                                                        // X: the tool of what you're holding
+  if (!GEO.on) lpackTick(I, main, off);                                 // (4.12) hold X: glasses, or the camera's lenses
   if (GEO.on) geoGearTick(I, main, off, dt);                           // the backpack and what's in your hand
   // full-view zoom: steadied view direction, magnification to match the PC zoom steps, a quick iris opening
   const zoomOn = vr.scoped || vr.binos;
@@ -14131,8 +14132,51 @@ function toolPrep() {                                          // before the fra
   const now = performance.now(); if (now - TOOL.rtT < 33) return; TOOL.rtT = now;
   const G = M.parent; T.cam.position.copy(p); G.getWorldQuaternion(T.cam.quaternion); T.cam.updateMatrixWorld(); thermRender(T.rt, T.cam); T.mat.uniforms.uTime.value = now / 1000;
 }
+/* ---- (4.12) the little pack outside Treeocashing: hold X and it opens in front of you, like the backpack. In Hunting, Archery and (when the
+   host allows) Deathmatch it holds the glasses your level has unlocked; in Bird watching, the camera's lens filters. Point, pull the trigger. ---- */
+const LPK = { m: null, open: false, sel: -1, xT0: 0, byX: false };
+function lpackList() {                                                // what's in it now: [{ k, name, on }] (null: no pack here)
+  if (state !== "play" || GEO.on) return null;
+  if (BW.on) { const L = camFilters(); return [{ k: 0, name: "No filter", on: !BW.filter }, ...L.map(f => ({ k: f[1], name: f[2], on: BW.filter === f[1], lv: f[0] }))]; }
+  if (lvlGlassAllowed()) { const L = lvlGlasses(); return [{ k: "", name: "No glasses", on: !LVL.glass }, ...L.map(k => ({ k, name: lvlGlassName(k), on: LVL.glass === k }))]; }
+  return null;
+}
+const lpackOn = () => !!lpackList();
+function lpackDraw() {
+  const L = lpackList() || [], m = LPK.m || (LPK.m = (() => { const cv = document.createElement("canvas"); cv.width = PK_CW; cv.height = PK_CH;
+    const mm = new THREE.Mesh(new THREE.PlaneGeometry(PK_MW, PK_MH), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
+    mm.renderOrder = 998; mm.frustumCulled = false; mm.visible = false; mm.userData.cv = cv; scene.add(mm); return mm; })());
+  const g = m.userData.cv.getContext("2d"), CW = PK_CW, CH = PK_CH; g.clearRect(0, 0, CW, CH);
+  g.fillStyle = "rgba(40,30,18,.9)"; uiRound(g, 4, 4, CW - 8, CH - 8, 26); g.fill(); g.strokeStyle = "#a07a40"; g.lineWidth = 6; uiRound(g, 7, 7, CW - 14, CH - 14, 24); g.stroke();
+  g.fillStyle = "#f0e0b8"; g.font = "bold 34px sans-serif"; g.textAlign = "left"; g.fillText(BW.on ? "Camera lenses · bird level " + bwLevel() : "Glasses · level " + myLevel(), 28, 50);
+  const cols = 4, W = Math.floor((912 - 3 * 6) / cols), Hh = PK_HH;
+  for (let i = 0; i < 16; i++) { const x = 24 + (i % cols) * (W + 6), y = 70 + Math.floor(i / cols) * PK_ST, it = L[i], on = LPK.sel === i;
+    g.fillStyle = on ? "#ffd65a" : "rgba(255,240,210,.12)"; uiRound(g, x, y, W, Hh, 14); g.fill(); if (!it) continue;
+    g.fillStyle = on ? "#2a1a08" : "#fff4dc"; g.textAlign = "center"; g.font = "bold 22px sans-serif"; uiWrap(g, it.name, x + W / 2, y + 30, W - 10, 23);
+    g.font = "18px sans-serif"; g.fillStyle = on ? "#4a3010" : "#d8c49a"; g.fillText(it.on ? "on" : "put on", x + W / 2, y + Hh - 9); }
+  g.textAlign = "left"; g.font = "22px sans-serif"; g.fillStyle = "#d8c49a";
+  g.fillText(BW.on ? (camFilters().length ? "More filters come with higher bird levels" : "Lens filters come at bird level 10") : lvlGlasses().length ? "Higher Treeocashing levels unlock more glasses" : "Glasses come with your Treeocashing level (from 61)", 28, CH - 40);
+  m.material.map.needsUpdate = true;
+}
+function lpackTick(I, main, off) {                                     // (each frame outside Treeocashing) hold X: the pack; let go: it closes
+  const L = lpackList(); if (!L || !I || !main || !off) { if (LPK.m) LPK.m.visible = false; LPK.open = false; LPK.xT0 = 0; return; }
+  const now = performance.now(), xDown = off.a > .6;
+  if (xDown) { if (!LPK.xT0) LPK.xT0 = now; if (!LPK.open && now - LPK.xT0 > 350 && !LPK.byX) { LPK.byX = true; LPK.open = true; LPK.sel = -1; lpackDraw(); const m = LPK.m;
+      _v1.set(0, 0, -1).applyQuaternion(I.headQ); _v1.y = 0; if (_v1.lengthSq() < 1e-6) _v1.set(0, 0, -1); _v1.normalize(); m.position.copy(I.head).addScaledVector(_v1, .6).add(_v2.set(0, -.2, 0)); m.lookAt(I.head); m.visible = true;
+      gunFoley([[0, 300, .15, .1], [.08, 220, .2, .08]]); buzz(set.hand === "right" ? "R" : "L", .3, 40); } }
+  else { LPK.xT0 = 0; LPK.byX = false; if (LPK.open) { LPK.open = false; LPK.m.visible = false; } }
+  if (LPK.open) GEO.trigLock = true; else if (main.trig < .3) GEO.trigLock = false;
+  if (!LPK.open) return;
+  const m = LPK.m, n = _giV.set(0, 0, 1).applyQuaternion(m.quaternion), d = _v1.set(0, 0, -1).applyQuaternion(main.rayQ), den = d.dot(n); let sel = -1;
+  if (Math.abs(den) > 1e-3) { const t = _v2.copy(m.position).sub(main.rayPos).dot(n) / den; if (t > 0) { const lp = m.worldToLocal(_v2.copy(main.rayPos).addScaledVector(d, t)), u = (lp.x / PK_MW + .5) * PK_CW, v = (.5 - lp.y / PK_MH) * PK_CH;
+      const W = Math.floor((912 - 18) / 4), c = Math.floor((u - 24) / (W + 6)), r = Math.floor((v - 70) / PK_ST); if (c >= 0 && c < 4 && r >= 0 && r < 4 && u - 24 - c * (W + 6) < W && v - 70 - r * PK_ST < PK_HH) sel = r * 4 + c; } }
+  if (sel !== LPK.sel) { LPK.sel = sel; lpackDraw(); if (sel !== -1) buzz(set.hand === "right" ? "R" : "L", .12, 10); }
+  if (edge("lpkT", main.trig) && L[sel]) { const it = L[sel];
+    if (BW.on) BW.filter = it.k; else { LVL.glass = it.k; try { localStorage.setItem("jt-lvglass", LVL.glass); } catch (_) {} }
+    gunFoley(SFX.swap); vrBanner(it.name + (it.k ? " on" : ""), 1.4, 1); LPK.open = false; m.visible = false; }
+}
 function xTap(off) {                                           // X: in Treeocashing a quick tap (holding it opens the backpack); elsewhere a press
-  if (!GEO.on) return edge("xtool", off.a);
+  if (!GEO.on && !lpackOn()) return edge("xtool", off.a);   // (4.12: where there's a little pack, X is a quick tap too: holding it opens the pack)
   const down = off.a > .6, now = performance.now(); let tap = false;
   if (down && !TOOL.xD) TOOL.xD = now; else if (!down && TOOL.xD) { tap = now - TOOL.xD < 350; TOOL.xD = 0; }
   return tap;
@@ -14577,7 +14621,6 @@ function vruiParts() {
     if (state === "play") { g.font = "bold 28px sans-serif"; g.fillStyle = UIC.sun; g.fillText("The game keeps going for everyone while this is open", 550, 184); } };   // online, only you stop
   [["Resume", () => vruiResume(), { primary: true, personal: true }],
    ["Camera roll", () => { BW.rollSel = null; BW.rollAll = null; vruiOpen("camroll"); }, { personal: true, hide: () => !BW.on }],
-   ["Lens filter", () => { const L = [0, ...camFilters().map(f => f[1])], i = L.indexOf(BW.filter || 0); BW.filter = L[(i + 1) % L.length]; }, { personal: true, hide: () => !BW.on || !camFilters().length, labelFn: () => "Lens filter · " + (BW.filter ? (CAM_FILTERS.find(f => f[1] === BW.filter) || [0, 0, "?"])[2] : "none") }],
    ["Bird book", () => vruiOpen("birdbook"), { personal: true, hide: () => !BW.on, labelFn: () => "Bird book · " + Object.keys(BW.book).length + " of " + BW_SP.length }],
    ["Trail guide", () => { GUIDE.sel = 0; GUIDE.pg = 0; const L = guidePages(), i = L.findIndex(p => !p.lock && !GUIDE.seen.has(p.k)); if (i >= 0) { GUIDE.sel = i; GUIDE.pg = Math.floor(i / 9); } vruiOpen("guide"); },
      { personal: true, hide: () => !GEO.on || set.comp, labelFn: () => { const n = guideNew(); return "Trail guide" + (n ? " · " + n + " new" : ""); } }],   // (3.47)
@@ -14585,7 +14628,6 @@ function vruiParts() {
    ["Hand over the host", () => vruiOpen("ghost"), { personal: true, hide: () => !(MP.host && set.geoNet && mpOpen().length) }],
    ["Test Lab: guns", () => vruiOpen("gunlab"), { personal: true, hide: () => !GUNLAB.on || GEO.lab }],
    ["Test Lab tools", () => vruiOpen("glab"), { personal: true, hide: () => !(GEO.on && GEO.lab) }],
-   ["Glasses", () => { lvlGlassNext(); }, { personal: true, hide: () => !lvlGlassAllowed() || !lvlGlasses().length, labelFn: () => "Glasses · " + (LVL.glass && lvlGlasses().includes(LVL.glass) ? lvlGlassName(LVL.glass) : "none") }],   // (4.09) your level's glasses
    ["Level glasses", () => { set.lvlAb = !set.lvlAb; mpHostSetSync(); }, { hide: () => gameMode !== "pvp" || mpGuest(), labelFn: () => "Level glasses · " + (set.lvlAb ? "on" : "off") }],   // (4.09) Deathmatch: may players bring their level's glasses
    ["Damage", () => { const L = DMG_STEPS, i = L.findIndex(z => z[0] === (set.dmgK || 1)); set.dmgK = L[(i + 1) % L.length][0]; mpHostSetSync(); },
      { hide: () => gameMode !== "pvp" || mpGuest(), labelFn: () => "Damage · " + ((DMG_STEPS.find(z => z[0] === (set.dmgK || 1)) || [0, "Normal"])[1]) }],   // (3.68) tap to step through
@@ -18792,7 +18834,7 @@ function bwCamTick(main, dt) {                                        // (each f
     if (!BW.lock) { const h = bwFind(V0); if (h && !h.hid && h.ang < half * .3) { BW.lock = h.B; BW.lockT = 0; BW.lockQ = BW.camQ.clone(); gunFoley([[0, 3000, .02, .06]]); } }
     if (BW.lock) { const t = bwAt(BW.lock), m = new THREE.Matrix4().lookAt(V0.pos, t, new THREE.Vector3(0, 1, 0)), want = new THREE.Quaternion().setFromRotationMatrix(m); BW.lockQ.slerp(want, 1 - Math.exp(-dt * 10)); BW.lockT += dt; }
   } else { BW.lock = null; BW.lockT = 0; }
-  if (edge("camT", main.trig)) bwCamShoot();
+  if (edge("camT", main.trig) && !LPK.open) bwCamShoot();
   if ((BW.hudT = (BW.hudT || 0) - dt) <= 0) { BW.hudT = .2; bwCamHud(); }
 }
 const bwAt = B => new THREE.Vector3(B.x, B.y + B.M.ly + B.M.s * .35, B.z);
