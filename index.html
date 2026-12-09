@@ -315,7 +315,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "3.96";              // Just Trees
+const VERSION = "3.97";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -5263,7 +5263,7 @@ const GI_LIST = [
   ["blglass", "Blacklight glasses", "The world under a blacklight: dark violet, leaves glowing red, white things glowing blue, neon veins in the rocks, animals' tracks glowing, and a glowing mark over the cache you're after (take them out to switch)", 1],   // (3.94: level 77)
   ["tcglass", "Chameleon glasses", "The termite glasses' line world, every outline in a bright colour picked from what it traces; anything warm glows white", 1],   // (3.94: level 79; 3.95: a small set of bright colours)
   ["gfglass", "Acid glasses", "A glowing acid world: hot magenta and purple ground, plants lit cyan and blue with hot-pink edges, lime rock faces, a vivid sky with an aurora (take them out to switch)", 1],   // (3.95: level 81; 3.96: renamed, no moss or footsteps, the ground a colour of its own)
-  ["ssglass", "Super-saturated glasses", "The world as it is, every colour turned up to neon (take them out to switch)", 1],   // (3.96: level 83)
+  ["ssglass", "Super sacho glasses", "The world as neon construction paper: flat, solid neon colours true to what things are, a few shades and cut-out edges (take them out to switch)", 1],   // (3.96: level 83; 3.97: neon paper)
   
 ];
 const GI = {}; GI_LIST.forEach(([k, name, desc, use], i) => { GI[k] = { k, name, desc, use: !!use, n: i + 1 }; });
@@ -13594,10 +13594,19 @@ const THERM_FN = `
           else { float hu = mx == c.r ? mod((c.g - c.b) / (mx - mn), 6.0) : mx == c.g ? (c.b - c.r) / (mx - mn) + 2.0 : (c.r - c.g) / (mx - mn) + 4.0; hu *= 60.0;
             vc = hu < 15.0 || hu >= 330.0 ? vec3(1.0, 0.15, 0.15) : hu < 42.0 ? vec3(1.0, 0.55, 0.1) : hu < 75.0 ? vec3(1.0, 0.95, 0.15) : hu < 160.0 ? vec3(0.2, 1.0, 0.3) : hu < 200.0 ? vec3(0.1, 0.95, 1.0) : hu < 265.0 ? vec3(0.25, 0.4, 1.0) : vec3(1.0, 0.25, 0.9); }
           return mix(vec3(0.015, 0.015, 0.02), vc, smoothstep(0.1, 1.0, tc.r)); }
-        if (uGl > 12.5) {                                     /* 13 (3.96): super-saturated: the world as it is, every colour turned up to neon */
-          vec3 c = texture2D(uCol, uv).rgb; float l = lum(c);
-          vec3 col = clamp(mix(vec3(l), c, 2.6), 0.0, 1.0); col = pow(col, vec3(0.85)) * 1.08;   /* much richer colour, a little brighter */
-          return clamp(col, 0.0, 1.0);
+        if (uGl > 12.5) {                                     /* 13 (3.97): super sacho: neon construction paper: flat solid neon colours, true to what things are, in two or three shades, cut-out edges */
+          float d0 = lin(uv), sky = step(uFar * 0.98, d0);
+          vec3 cb = texture2D(uCol, uv).rgb * 0.2; for (int i = 0; i < 8; i++) { float an = float(i) * 0.785; cb += texture2D(uCol, uv + vec2(cos(an), sin(an)) * px * 3.0).rgb * 0.1; }   /* smoothed: no fine texture, flat like paper */
+          float mx = max(max(cb.r, cb.g), cb.b), mn = min(min(cb.r, cb.g), cb.b), sat = (mx - mn) / max(mx, 0.001), l = lum(cb); vec3 pc;
+          if (sat < 0.16) pc = l > 0.68 ? vec3(0.97, 0.97, 1.0) : l > 0.38 ? vec3(0.72, 0.74, 0.82) : vec3(0.3, 0.31, 0.38);   /* white, grey and charcoal paper */
+          else { float hu = (mx == cb.r ? mod((cb.g - cb.b) / (mx - mn), 6.0) : mx == cb.g ? (cb.b - cb.r) / (mx - mn) + 2.0 : (cb.r - cb.g) / (mx - mn) + 4.0) * 60.0;
+            pc = hu < 12.0 || hu >= 340.0 ? vec3(1.0, 0.13, 0.2) : hu < 28.0 ? vec3(1.0, 0.36, 0.1) : hu < 45.0 ? vec3(1.0, 0.6, 0.05) : hu < 65.0 ? vec3(1.0, 0.94, 0.1) : hu < 92.0 ? vec3(0.65, 1.0, 0.1)
+               : hu < 150.0 ? vec3(0.1, 1.0, 0.3) : hu < 175.0 ? vec3(0.0, 1.0, 0.75) : hu < 200.0 ? vec3(0.0, 0.9, 1.0) : hu < 225.0 ? vec3(0.15, 0.6, 1.0) : hu < 255.0 ? vec3(0.25, 0.32, 1.0)
+               : hu < 285.0 ? vec3(0.6, 0.2, 1.0) : hu < 320.0 ? vec3(1.0, 0.15, 0.85) : vec3(1.0, 0.25, 0.55); }
+          float sh = sky > 0.5 ? 1.0 : l > 0.5 ? 1.0 : l > 0.26 ? 0.8 : 0.6;   /* two or three flat shades: still reads in 3D */
+          vec3 col = pc * sh;
+          col = mix(col, pc * 0.22, smoothstep(0.012, 0.03, edgeAt(uv, px, d0)) * (1.0 - sky) * 0.9);   /* cut-out paper edges */
+          return col;
         }
         if (uGl > 11.5) {                                     /* 12 (3.95): acid (was glowforest): everything glows, nothing dark */
           float d0 = lin(uv), sky = step(uFar * 0.98, d0), far = smoothstep(200.0, 1200.0, d0); vec3 c = texture2D(uCol, uv).rgb; float l = lum(c);
