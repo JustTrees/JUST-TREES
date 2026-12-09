@@ -315,7 +315,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.00";              // Just Trees
+const VERSION = "4.01";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -13799,7 +13799,7 @@ function thermPrep(q, k, span = .51, near = .5, gl = 0, eye, hold) {   // (eye: 
   const T = THERM, N = gl ? 1536 : 1024;   // (3.71: the termite glasses a sharper picture of their own)
   if (!T.rt) { T.rt = new THREE.WebGLRenderTarget(1024, 1024, { depthTexture: new THREE.DepthTexture(1024, 1024) }); T.rt.depthTexture.type = THREE.UnsignedIntType; T.cam = new THREE.PerspectiveCamera(10, 1, .5, 3000); }
   if (gl && !T.rtG) { T.rtG = new THREE.WebGLRenderTarget(N, N, { depthTexture: new THREE.DepthTexture(N, N), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); T.rtG.depthTexture.type = THREE.UnsignedIntType; }   // (3.73: no blending between pixels, so the masks stay crisp)
-  if (eye && !T[eye.key]) { const n = eye.N; T[eye.key] = new THREE.WebGLRenderTarget(n, n, { depthTexture: new THREE.DepthTexture(n, n), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); T[eye.key].depthTexture.type = THREE.UnsignedIntType; }
+  if (eye && !T[eye.key]) { const n = eye.N; T[eye.key] = new THREE.WebGLRenderTarget(n, n, eye.smooth ? { depthTexture: new THREE.DepthTexture(n, n) } : { depthTexture: new THREE.DepthTexture(n, n), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); T[eye.key].depthTexture.type = THREE.UnsignedIntType; }   // (4.01: smooth for the drawn looks, crisp pixels for the termites)
   const drawn = (gl >= 4 && gl <= 6) || gl === 9 || gl === 10 || gl === 12 || gl === 13, NS = renderer.xr.isPresenting ? 1536 : 2048;   // (3.81: blueprint, film, sketch: a smooth, sharper picture of the real colours)
   if (drawn && (!T.rtS || T.rtS.width !== NS)) { if (T.rtS) T.rtS.dispose(); T.rtS = new THREE.WebGLRenderTarget(NS, NS, { depthTexture: new THREE.DepthTexture(NS, NS) }); T.rtS.depthTexture.type = THREE.UnsignedIntType; }
   const RT = eye ? T[eye.key] : drawn ? T.rtS : gl ? T.rtG : T.rt, NN = eye ? eye.N : drawn ? NS : N;
@@ -13867,6 +13867,20 @@ function glassThermRender() {                                  // 3.70: termite 
   const hold = false;   // (3.87: the old film's 18-a-second picture is gone: steady)   // (3.81) the silent film on a PC: the picture changes 18 times a second, like old film (the headset: every frame, to stay comfortable)
   if (!hold) T.fmT = now; T.fmGl = gl;
   if (gl === 10) blShow(true);
+  const XC = xrOn ? renderer.xr.getCamera() : null;
+  if (XC && DEV.glass3d && XC.cameras.length === 2) {          // (4.01) in the headset each eye gets its own picture, from where that eye is: the art in real 3D, not one flat picture for both
+    if (!T.ovE) T.ovE = [0, 1].map(i => { const m = new THREE.Mesh(ov.geometry, ov.material.clone()); m.frustumCulled = false; m.layers.set(i); m.visible = false; scene.add(m); return m; });   // (three r149: the first eye sees layer 0, the second 0 and 1: the right eye's picture on layer 1, drawn over the left's)
+    const drawn = (gl >= 4 && gl <= 6) || gl === 9 || gl === 10 || gl === 12 || gl === 13, sc = new THREE.Vector3();
+    T.ovE.forEach((m, i) => { const c = XC.cameras[i], pos = new THREE.Vector3(), eq = new THREE.Quaternion(); c.matrixWorld.decompose(pos, eq, sc);
+      thermPrep(eq, 1, span, .05, gl, { U: m.material.uniforms, pos, key: (drawn ? "rs" : "rt") + (i ? "R" : "L"), N: drawn ? 1280 : 1152, smooth: drawn }, hold);
+      const V = m.material.uniforms; V.uMode.value = 2; V.uK.value = 1; V.uOpen.value = 1; V.uRoll.value = 0; V.uTxtOn.value = 0; V.uExpK.value = 1; if (gl === 4) bpTitle(V, xrOn);
+      m.renderOrder = 990 + i; });
+    T.ovE.forEach(m => { m.visible = true; });   // (only once both pictures are taken: the left one mustn't end up in the right eye's picture)
+    if (gl === 10) blShow(false);
+    hide.forEach(o => { if (o) o.visible = false; });
+    renderer.render(scene, camera); T.ovE.forEach(m => { m.visible = false; });
+    hide.forEach((o, i) => { if (o) o.visible = was[i]; }); return;
+  }
   thermPrep(q, 1, span, .05, gl, null, hold);
   if (gl === 10) blShow(false);
   U.uMode.value = 2; U.uK.value = 1; U.uOpen.value = 1; U.uRoll.value = 0; U.uTxtOn.value = 0;
@@ -14738,6 +14752,7 @@ function charPortrait(lk, uni) {                                // head and shou
    plates, spikes…), recolour it, watch it move, set how it behaves, and save it to the server by name. A saved creature is a small recipe: the
    model it starts from plus every change; crBuild rebuilds it from that, so the game can make it the same way later. ---- */
 const DEV = { ok: (() => { try { return localStorage.getItem("jt-dev-ok") === "1"; } catch (_) { return false; } })(), key: (() => { try { return localStorage.getItem("jt-dev") || ""; } catch (_) { return ""; } })(), msg: "", msgT: 0, taps: [], url: null };
+try { DEV.glass3d = localStorage.getItem("jt-dev-glass3d") !== "0"; } catch (_) { DEV.glass3d = true; }   // (4.01) the glasses in 3D in the headset (on unless switched off in Dev)
 try { DEV.full = localStorage.getItem("jt-dev-full") === "1"; } catch (_) { DEV.full = false; }   // Dev: Full level
 const DEV_URL = "https://just-trees-online.ron-bb2.workers.dev/dev";
 function devPost(o) { return fetch(DEV.url || DEV_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ key: DEV.key }, o)) }).then(r => r.json().catch(() => ({})).then(j => ({ st: r.status, j }))); }
@@ -15097,6 +15112,8 @@ function devPanels() {
   uiBtn(Ph, 830, 790, 230, 80, "", () => { const ph = one(); if (!ph) return; if (PHOTO.del === ph.id) { photoDelete(ph.id).then(() => { PHOTO.sel = Math.min(PHOTO.sel, PHOTO.list.length - 1); if (!PHOTO.list.length) PHOTO.sel = -1; uiDraw(Ph); }); } else { PHOTO.del = ph.id; uiDraw(Ph); } },
     { fs: 28, hide: () => !one(), labelFn: () => one() && PHOTO.del === one().id ? "Sure? Delete" : "Delete", paintCol: "#6a3a32" });
   uiBtn(Ph, 1080, 790, 230, 80, "All photos", () => { PHOTO.sel = -1; PHOTO.del = -1; uiDraw(Ph); }, { fs: 28, hide: () => !one() });
+  uiBtn(Dv, 490, 780, 420, 90, "", () => { DEV.glass3d = !DEV.glass3d; try { localStorage.setItem("jt-dev-glass3d", DEV.glass3d ? "1" : "0"); } catch (_) {} uiDraw(Dv); },
+    { labelFn: () => "Glasses: " + (DEV.glass3d ? "3D" : "flat"), fs: 32, active: () => !!DEV.glass3d, paintCol: "#3a4a6a" });   // (4.01: compare in the headset; 3D for everyone unless switched off)
   uiBtn(Dv, 930, 780, 380, 90, "Lock Dev Mode", () => devLock(), { fs: 32, paintCol: "#6a3a32" });
   // ---- the Workshop's panel, to the left of the creature
   const Wk = uiPanel("work", 1300, 1170, 1.8, 56, 1.38, 50), x0 = 50, sx = 420, R = () => WS.R, T = k => () => WS.tab !== k;
