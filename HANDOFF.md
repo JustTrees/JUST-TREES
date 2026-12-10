@@ -20,7 +20,7 @@ What the game is, where everything lives, how to build and test it, the design d
 
 ---
 
-## 2. The game now (v4.24)
+## 2. The game now (v4.25)
 
 ### Modes
 - **Hiking** (no guns, no fog; **in a headset, solo or online, the map is Island = the 3 km XXXL island, or Endless** — 2.19, `set.hikeMap`, `HIKEMAP`; PC/phone hiking keeps the normal sizes), **Hunting** (animals; VR has loot guns, bow, grenades; Prehistoric switch = dinosaurs), **PvP** (VR: solo against bots, or online with bots filling the room; PC/phone have the old bots version, on hold). **Online works in every mode** (2.00).
@@ -577,6 +577,23 @@ Ron: "i clicked change Setting. in pause menu, and it showed me sliders. can we 
 - The 4.22 weather pass now covers looks 10 (blacklight) and 12 (acid) as well. In `thermRender` the alpha pass moved after the warm-body (magenta) pass, which these two still use, so warm bodies aren't mistaken for rain. Rain is now always turned back on after it.
 - `glassLook(s)` is a wrapper: it calls the look (`glassLook0`), then for 10 and 12 draws `wxDraw` over it. Blacklight: glowing white-violet rain, pale glowing snow with a violet rim. Acid: cyan rain, pink-white snow with a magenta rim. The lightning flash and bolts work as in 4.22.
 
+### 4.25: Skull Rock, storm and night near it and Dino Island, nightly UFOs in Dev
+- **Skull Rock** (one per planet, `G.skull` picked in the globe build from `seed`: open sea, more than 6.5 km from Dino Island, sea for 1.5 km round; `contS` keeps 800 m round it sea). Nothing marks it.
+  - **Shape:** `skullShape` / `skRad` / `skPos`, an icosahedron (detail 48) pushed out by the head's shape. It has a brow, temples, an upper jaw and a vertical lower face, plus layered ledges, cracks, moss and a crumbled patch. Eyes, nose and mouth (`skHoleT`) are cut through into the hollow, with a bowl round each. Ron chose this "round two" look over later tries; it can be refined later.
+  - **The rest of it:** cone teeth top and bottom with a gap for a boat, jagged boulders heaped round the sides and back, a ring of giant rock islets around and behind it, and sea stacks.
+  - **The glow:** the inside is a firelit glow shell (`SKULL.inM`, a little inside the rock), with a dark back-face rock mesh for overhangs. Halo sprites at each opening are seen from far off (fading up close).
+  - **The mouth is at the waterline:** boat in.
+  - **Built a slice per frame** (`skullBuildGen`) once you are within 7.5 km; shown and placed each frame by `skullTick` (`glFromSphere`).
+  - **Solid** through `skullTop` in `rockTopAt`: a ring at the waterline (72 bearings, `SKULL.bin`), the mouth's way in left open, and the boulders, islets and stacks as columns.
+- **Storm zone** `STZ.k` (`stzTick` in `globeTick`), 0 to 1 over 2.4–0.7 km from Skull Rock and 1.5 km–inside the Dino Island coast:
+  - `hourNow` is pulled towards 00:30, so night falls whatever the time;
+  - lightning is up to 2.6× as often;
+  - wind +0.1, rain sound +40%.
+  - Skull Rock also gets Dino Island's storm region (`isleReg`) within 1.6 km.
+- **Dev: a UFO every night** (light, or 30% the close one) for the host. A Dev guest sends `ufoask` at nightfall and the host brings one; everyone in the room sees it (the existing `ufo` sync).
+- Debug build exposes `SKULL`, `STZ`, `skullTick`, `skullBuild`, `glFromSphere`, `hourNow` (get/set), `enLight`. `STZ.off` (tests) holds the zone at 0.
+- Next (Ron): the cave behind the mouth with a shore, the portal and a final cache. Then layer 1, a ~10 km mini globe inside the planet (fast travel, up-vents back to the surface), more layers down, and at the bottom hell: the inside of a small sphere. Lore: aliens good, robots bad, the centre is evil, the aliens ascend you at the end.
+
 ## 3. How to build and test
 
 - **Edit with a Python patch script** in the scratchpad that replaces exact strings in a copy of `index.html`, **asserting each old string's count**; bump `VERSION` and `<title>`; build to the scratchpad, copy to `index.html` when tests pass.
@@ -831,6 +848,7 @@ Ron: "i clicked change Setting. in pause menu, and it showed me sliders. can we 
 - **4.22** Rain, snow and lightning drawn in the sketchbook, coloured pencil and super sacho looks (alpha weather pass, `wxDraw`); sketchbook sky light grey.
 - **4.23** Hell glasses: animals, players and bots glow like lava; neon glasses: animals and players filled bright neon.
 - **4.24** Rain, snow and lightning in the blacklight and acid glasses.
+- **4.25** Skull Rock (one per planet, glowing, boat in through the mouth, rocks and islets round it); storm and night closing in near it and Dino Island; Dev: a UFO every night, seen by everyone in the room.
 - **2.86** **Rule from Ron: new Treeocashing features go into ONLINE Treeocashing (Dev) first** (`geoNet()`), solo public Treeocashing stays as is. Online, the tent (#14) is a **hammock** (`giNm`/`giDesc`, rolled model): hold it, trigger at a trunk (`hamTrunk`: an obstacle with a trunk radius `tr`, hand 0.2–2.6 m up), then a second trunk 3–5 m away (`HAMMOCK`) → `hamMesh` (sagging cloth, ropes, rings). Trigger at it at night (21:00–05:00, `sleepNight`) → `sleepStart`; hold 1.2 s to pack it. **Sleep:** `GEO.sleep` phases settle (fade, lie at the hammock looking up, no forced view tilt for comfort) → blink ×3 → dark → rise (3.2 m out of the body) → ghost. While asleep P stays at the body (AI, chunks, globe, network all use it); your view is `GEO.sleep.view` (`vrTick`/`vrAfterMove` use it), `update` → `sleepMove` (left stick flies where you look 32 m/s, right stick up/down, ≤1.2 km from the body, ≥0.8 m above ground, ≤400 m up). Ghost look: `GEO.ghostK` → desaturated blue grading, fog, stars, brighter exposure at night, a blue multiply sphere, drifting sparkles; hint "B: wake up …". Others see your body at the hammock (`sleepBody` in the "s" message). `sleepTick` checks 4×/s: a hit → wake at once; a predator ≤70 m or any animal ≤12 m or a player ≤60 m → warn (heartbeat, red pulse, 1.4 s) → yanked back, standing beside the hammock. B wakes any time; daylight wakes you. Guns, marks, the pack, fruit etc. are off while asleep; health +0.6/s (test_286).
 - **2.85** Sunset/sunrise no longer snap to blue: `setLighting` used to switch from sun to moon in one frame at sun −4° (sun light colour/direction/intensity, hemisphere fill, leaf glow, soft shadows, the water's highlight) and to switch the plum dusk tint at +2°. Now `sw = smooth(-9, -1, el)` crossfades every one of them (directions blended and normalised), and the dusk tint fades with `smooth(4, 0, el)`. Biggest one-minute change across dusk: 0.85 → 0.026.
 - **2.84** **Gun Lab** (Dev menu; the Dev menu rearranged: Workshop on top, Map Lab · Gear Lab, Gun Lab · Online Treeocashing): a hunting island (medium, sparse trees, gentle, no dinosaurs; your old map settings come back after) with every gun at the chosen stars. `gunLabRange` picks the clearest of 32 directions from where you stand and puts dummies at ~10/25/50/100/200/400 m, each a little to the side (none in front of another) on dry ground, with a yellow pole and a label (distance, shield/health bars, last hit, then "N hits (h head) · t s" when it drops; back up after 2.5 s). Bullets: `gunLabHit` (head sphere .14 at 1.62 m, body cylinder .25) in `bulletStep`, damage via `shotDmg` (so the sniper's distance rule and head × count). Y → "Gun Lab tools" (`gunlab` panel): per gun damage, fire rate (shots a minute), magazine, bullet speed, reach, recoil ×, head shot ×, size ×, auto/semi; stars 1–5; shield on/off; standing/strafing; re-lay the range; reset gun/all. Tweaks saved in "jt-guntune" and only applied inside the Gun Lab (`gunLabApply`; `generate` restores the game's numbers). New gun fields used everywhere with defaults: `W.recoil` (×1), `W.head` (2), `W.size` (1) (test_284).

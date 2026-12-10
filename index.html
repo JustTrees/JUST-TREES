@@ -315,7 +315,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.24";              // Just Trees
+const VERSION = "4.25";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -2334,6 +2334,7 @@ function rsColumnExact(x, z, B) {                            // the solid spans 
   return RS.n;
 }
 function rockTopAt(x, z, y, head, pad) {                     // the top of the rock here; with a height: a rock with a gap under it (an overhang) doesn't count while you're under it
+  if (SKULL.on) { const sk = skullTop(x, z, y); if (sk > -1e8) return sk; }   // (4.25) Skull Rock is solid (but you can go in through its mouth)
   let n;                                                       // (pad: room over the head that still counts as "under"; .4 unless said)
   if (ENDLESS) { const ch = enRockGrid(x, z); if (!ch) return -1e9; const k = Math.floor(z - ch.z0) * EN_C + Math.floor(x - ch.x0);   // each square near you has its own grid; and its own real shapes
     if (!ch.rg.mask) ch.rg.mask = rsMaskOf(ch.rg.top, EN_C); if (!ch.rg.mask[k]) return -1e9; n = rsColumn(x, z, ch.rg.B); }
@@ -3111,7 +3112,7 @@ function stormTick(dt, now) {
   if (!STORM.next) STORM.next = now + 4000 + Math.random() * 8000;
   if (now > STORM.next) {
     spawnStrike(now);
-    STORM.next = now + (Math.random() < .35 ? 250 + Math.random() * 1800 : 2500 + Math.min(26000, -Math.log(1 - Math.random() * .999) * 8000));   // bursts, then long quiet spells
+    STORM.next = now + (Math.random() < .35 ? 250 + Math.random() * 1800 : 2500 + Math.min(26000, -Math.log(1 - Math.random() * .999) * 8000)) / (1 + 1.6 * STZ.k);   // bursts, then long quiet spells (4.25: more often near Skull Rock and the dinosaur island)
   }
   let flash = 0, dirFlash = 0; const T = now / 1000;
   for (let i = STORM.strikes.length - 1; i >= 0; i--) {
@@ -3271,12 +3272,12 @@ function soundTick(dt) {
     }
     T.water = wd < 99 ? Math.max(0, 1 - wd / 40) : 0;
   }
-  const windAmt = .05 + Math.min(.12, alt / 500) + (weather.blizzard ? .2 : weather.storm ? .12 : weather.precip ? .03 : 0);
+  const windAmt = .05 + Math.min(.12, alt / 500) + (weather.blizzard ? .2 : weather.storm ? .12 : weather.precip ? .03 : 0) + .1 * STZ.k;   // (4.25: windier near Skull Rock and the dinosaur island)
   const lull = (.4 + .6 * smooth(-.35, .6, Math.sin(t * .09) * Math.sin(t * .037 + 2))) * (1 - (UFO.hush || 0));   // the wind breathes: gusts, then quiet spells (and drops away when something's overhead, 3.75)
   SND.wind.gain.setTargetAtTime(windAmt * .15 * (.8 + .4 * Math.sin(t * .23) * Math.sin(t * .51)) * lull, t, .5);
   SND.windF.frequency.setTargetAtTime(weather.blizzard ? 520 + 160 * Math.sin(t * .11) : 300 + 200 * (1 + Math.sin(t * .17)), t, .8);   // a blizzard howls higher
   SND.rustle.gain.setTargetAtTime(T.trees * (soundEnv.season === "winter" ? .003 : .007) * (.6 + .6 * Math.max(0, Math.sin(t * .4) * Math.sin(t * .27 + 1))) * (1 + windAmt * 1.2) * lull, t, .4);
-  SND.rain.gain.setTargetAtTime(weather.precip === "rain" ? (weather.storm ? .026 : .014) * (weather.k || 1) * (1 - T.trees * .35) : weather.blizzard ? .007 : 0, t, .6);   // gentle, and quieter under trees; a soft hiss in a blizzard
+  SND.rain.gain.setTargetAtTime(weather.precip === "rain" ? (weather.storm ? .026 : .014) * (weather.k || 1) * (1 - T.trees * .35) * (1 + .4 * STZ.k) : weather.blizzard ? .007 : 0, t, .6);   // gentle, and quieter under trees; a soft hiss in a blizzard
   if (SND.rainLP) SND.rainLP.frequency.setTargetAtTime(weather.blizzard ? 3800 : 1700 - T.trees * 700, t, .8);                                                               // and duller under the canopy
   SND.water.gain.setTargetAtTime(iced ? 0 : T.water * .06 * (.85 + .15 * Math.sin(t * 3.1)), t, .3);
   const quiet = weather.precip || soundEnv.biome === "polar";
@@ -4636,10 +4637,21 @@ function globeSetup(E, rnd) {
       s += oc * (-1.5 + ch * bl * 2.1 + big * 2.2); }
     if (G.isle) { const I = G.isle, dI = G.isleArc(p) + wob * .6;   // (the big island, open sea all round it)
       if (dI < I.r + .2) { const land = smooth(I.r + .01, I.r - .035, dI), sea = smooth(I.r + .2, I.r + .05, dI) * (1 - land); s = lerp(s, Math.min(s, -.9), sea); s = lerp(s, Math.max(s, .6), land); } }
+    if (G.skull) { const d = glArc(p, G.skull.c); if (d < G.skull.sea) s = lerp(s, Math.min(s, -.9), smooth(G.skull.sea, G.skull.sea * .5, d)); }   // (4.25: nothing but sea round Skull Rock)
     return s;
   };
   const contH = s => s > 0 ? Math.min(1, s) * 16 : Math.max(-95, s * 120);
   G.contS = contS; G.contH = contH;
+  /* (4.25) Skull Rock: one per planet, out in open sea far from everything (nothing marks it: you find it by looking) */
+  { const Rs = mulberry32(seed * 977 + 31); G.skull = null;
+    for (let t = 0; t < 4000 && !G.skull; t++) { const p = glNorm([Rs() * 2 - 1, Rs() * 2 - 1, Rs() * 2 - 1]); if (Math.abs(p[1]) > .72) continue;
+      if (G.isle && glArc(p, G.isle.c) * R < 6500) continue;
+      let ok = contS(p, p[0] * R, p[1] * R, p[2] * R) < -.5; const f = glFrame(p);
+      for (let k = 0; k < 12 && ok; k++) { const a = k / 12 * 6.283, d = 1500 / R, q = glNorm([p[0] + (f.E[0] * Math.cos(a) + f.N[0] * Math.sin(a)) * d, p[1] + (f.E[1] * Math.cos(a) + f.N[1] * Math.sin(a)) * d, p[2] + (f.E[2] * Math.cos(a) + f.N[2] * Math.sin(a)) * d]);
+        if (contS(q, q[0] * R, q[1] * R, q[2] * R) > -.2) ok = false; }
+      if (!ok) continue;
+      const b = Rs() * 6.283, d2 = 200 / R, c2 = glNorm([p[0] + (f.E[0] * Math.cos(b) + f.N[0] * Math.sin(b)) * d2, p[1] + (f.E[1] * Math.cos(b) + f.N[1] * Math.sin(b)) * d2, p[2] + (f.E[2] * Math.cos(b) + f.N[2] * Math.sin(b)) * d2]);
+      G.skull = { c: p, c2, seed: Math.floor(Rs() * 1e9), sea: 800 / R, zone: 2300 / R }; } }
   // the climate: which environments a spot belongs to (by latitude, wobbling; varied by longitude), and how much
   const VAR = { 2: ["desert", "badlands"], 3: ["temperate", "birchmaple", "redwood", "swamp"] }, GROUP = ["rainforest", "tropical", null, null, "boreal", "tundra", "polar"];
   const regs = new Map();
@@ -4678,6 +4690,7 @@ function globeSetup(E, rnd) {
     for (let q = 0; q < n; q++) tot += cand[q][0];
     for (let q = 0; q < n; q++) { EN_RL[q].reg = reg(cand[q][1], cand[q][2]); EN_RL[q].w = cand[q][0] / tot; }
     if (G.isle && G.isleArc(p) < G.isle.r + .05) for (let q = 0; q < n; q++) EN_RL[q].reg = isleReg(EN_RL[q].reg);   // (the dinosaur island's storm)
+    else if (G.skull && glArc(p, G.skull.c) < G.skull.zone * .7) for (let q = 0; q < n; q++) EN_RL[q].reg = isleReg(EN_RL[q].reg);   // (4.25: and Skull Rock's)
     return n;
   };
   const roughAt = (X, Y, Z) => Math.max(0, Math.min(1, set.rough + f3(nR, X, Y, Z, 1 / 5000, 2) * .9));
@@ -4898,6 +4911,8 @@ function globeTick(dt) {                                       // every frame on
     if (Math.abs(A.p[1]) < .999999) { G.Nf = [glDot(f.N, A.ax), glDot(f.N, A.az)]; G.Ef = [glDot(f.E, A.ax), glDot(f.E, A.az)]; } else if (!G.Nf) { G.Nf = [0, -1]; G.Ef = [1, 0]; }   // (right on the pole north is everywhere: keep the last)
   }
   hourNow = ((G.utc + G.lon / 15) % 24 + 24) % 24;
+  stzTick(dt); if (STZ.k > .001) { const d = ((.5 - hourNow + 36) % 24) - 12; hourNow = (hourNow + d * STZ.k + 24) % 24; }   // (4.25) near Skull Rock or the dinosaur island it's night, whatever the clock says
+  skullTick(dt);
   { const F1 = geoFocus(); if (state === "play" && Math.hypot(F1.x - G.ox, F1.z - G.oz) > GLB.RE * (G.folKey && G.folKey === (geoFrameArr() || []).join() ? 2 : 1)) { G.folKey = null; globeReanchor(); } }   // (sharing the host's layout: keep it further out)
 }
 // the planet picture (painted once at the start): ice, forest, desert, jungle, ocean, islands — for the globe on your map
@@ -11313,6 +11328,178 @@ function spookTick(A, dt) {                                   // sets where it's
 }
 /* (3.45) standing on the dinosaur island (the big one on the Treeocashing planet) switches the Prehistoric behaviour on: raptors hunt
    you, they creep up and scare you, the dinosaurs call, the T. rex comes for you. Leaving the island ends any hunt. */
+/* ---- (4.25) Skull Rock: a whole island that is a great skull of weathered rock, out at sea, one on every planet, different on each. Its eyes, nose and
+   mouth are holes into a hollow lit by firelight, so they glow; the mouth is at the waterline: boat in. Near it (and near the dinosaur island) a storm
+   closes in and night falls whatever the time: STZ.k (0 far off, 1 there) darkens the clock, brings more lightning, wind and rain. ---- */
+const STZ = { k: 0 };
+function stzTick(dt) {
+  const G = GLOBE; let k = 0;
+  if (G && G.p && state === "play") {
+    if (G.skull) k = Math.max(k, smooth(2400, 700, glArc(G.p, G.skull.c) * G.R));
+    if (G.isle && G.isleArc) k = Math.max(k, smooth(1500, -150, (G.isleArc(G.p) - G.isle.r) * G.R));
+  }
+  if (STZ.off) { STZ.k = 0; return; }   // (tests)
+  STZ.k += (k - STZ.k) * Math.min(1, (dt || 0) * .7); if (STZ.k < .002 && k === 0) STZ.k = 0;
+}
+const SKULL = { on: false, g: null, o: [0, 0], o2: [0, 0], x: 0, z: 0, yaw: 0, t: 0 };
+const skHash = (i, j, k, s) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 1274126177) ^ Math.imul(s, 1103515245); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+function skNoise(x, y, z, s) {                                         // smooth value noise, -1..1
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); let fx = x - i, fy = y - j, fz = z - k; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); fz = fz * fz * (3 - 2 * fz);
+  const L = (a, b, t) => a + (b - a) * t, h = (a, b, c) => skHash(i + a, j + b, k + c, s);
+  return L(L(L(h(0, 0, 0), h(1, 0, 0), fx), L(h(0, 1, 0), h(1, 1, 0), fx), fy), L(L(h(0, 0, 1), h(1, 0, 1), fx), L(h(0, 1, 1), h(1, 1, 1), fx), fy), fz) * 2 - 1;
+}
+const skFbm = (x, y, z, s, o) => { let v = 0, w = 1, t = 0, f = 1; for (let i = 0; i < o; i++) { v += skNoise(x * f, y * f, z * f, s + i * 31) * w; t += w; w *= .5; f *= 2.07; } return v / t; };
+function skullShape(r) {                                               // this planet's skull: its size and features, from its own seed
+  const Rr = 40 + r() * 42, sx = .88 + r() * .24, sy = .95 + r() * .25, sz = .9 + r() * .2, cy = Rr * sy * (.5 + r() * .12);   // (the whole face above the sea, the jaw dipping in)
+  const K = { Rr, R: Rr, sx, sy, sz, cy, lean: (r() - .5) * .3, tilt: (r() - .5) * .2, sd: Math.floor(r() * 1e6), bands: 7 + r() * 9, crumble: r(), moss: r() };
+  const dirN = v => { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; };
+  const hole = (c, a, b, sl, kind, dep) => { const tx = dirN([c[2], 0, -c[0]]), ty = [c[1] * tx[2] - c[2] * tx[1], c[2] * tx[0] - c[0] * tx[2], c[0] * tx[1] - c[1] * tx[0]]; return { c, a, b, sl, kind, dep, tx, ty }; };
+  const eR = .19 + r() * .08, sep = .3 + r() * .07, eY = .16 + r() * .08, slant = (r() - .5) * .7, un = (r() - .5) * .06, eB = eR * (.82 + r() * .3);
+  K.holes = [hole(dirN([-sep, eY + un, 1]), eR * (1 + (r() - .5) * .15), eB, slant, 0, .2 + r() * .1), hole(dirN([sep, eY - un, 1]), eR * (1 + (r() - .5) * .15), eB, -slant, 0, .2 + r() * .1),
+    hole(dirN([0, -.05 - r() * .04, 1]), .07 + r() * .03, .1 + r() * .03, 0, 1, .14)];
+  const my = Math.max(-.7, (6.5 - cy) / (Rr * sy * .95)), mB = Math.max(.17, 12.5 / (Rr * sy)), mA = .3 + r() * .1;   // (the mouth at the waterline: the way in)
+  K.mouth = hole(dirN([0, my, Math.sqrt(Math.max(.1, 1 - my * my))]), mA, mB, 0, 2, .06); K.holes.push(K.mouth);
+  K.brow = eY + eR * 1.2; K.cheek = [dirN([-.58, -.08, .78]), dirN([.58, -.08, .78])]; K.maxY = my + mB * 1.6;
+  return K;
+}
+function skHoleT(H, d) {                                              // how far d is from a hole's middle, against its outline (< 1: in the hole)
+  if (d[0] * H.c[0] + d[1] * H.c[1] + d[2] * H.c[2] < .55) return 9;
+  let u = d[0] * H.tx[0] + d[1] * H.tx[1] + d[2] * H.tx[2], v = d[0] * H.ty[0] + d[1] * H.ty[1] + d[2] * H.ty[2];
+  if (H.sl) { const c = Math.cos(H.sl), s2 = Math.sin(H.sl), uu = u * c - v * s2; v = u * s2 + v * c; u = uu; }
+  if (H.kind === 1) return Math.max(Math.abs(u) / (H.a * (.3 + .7 * Math.min(1, Math.max(0, (v / H.b + 1) / 2)))), Math.abs(v) / H.b);   // the nose: wide at the top, a point below
+  if (H.kind === 2) return Math.pow(Math.pow(Math.abs(u) / H.a, 4) + Math.pow(Math.abs(v) / H.b, 4), .25);                                 // the mouth: a wide slot
+  return Math.hypot(u / H.a, v / H.b);
+}
+function skRad(K, d) {                                                // the rock's reach in direction d (1 = the plain head)
+  const sd = K.sd; let rad = 1 + skFbm(d[0] * 2.1, d[1] * 2.1, d[2] * 2.1, sd, 3) * .06 + skFbm(d[0] * 5, d[1] * 5, d[2] * 5, sd + 9, 3) * .045 + skNoise(d[0] * 18, d[1] * 18, d[2] * 18, sd + 17) * .012;
+  const sb = d[1] * K.bands + skNoise(d[0] * 3, d[1] * 3, d[2] * 3, sd + 3) * 1.4, fr = sb - Math.floor(sb); rad += smooth(.44, .5, fr) * .012 - .006;   // stacked ledges
+  rad -= .03 * Math.max(0, 1 - Math.abs(skNoise(d[0] * 3, d[1] * 2, d[2] * 3, sd + 5)) * 18);                                                        // cracks
+  rad += .08 * Math.exp(-Math.pow(d[1] - K.brow, 2) / .005) * smooth(.35, .8, d[2]);                                                                  // the brow
+  for (const c of K.cheek) rad += .1 * Math.exp(-((d[0] - c[0]) ** 2 + (d[1] - c[1]) ** 2 + (d[2] - c[2]) ** 2) / .02);                              // cheekbones
+  rad -= .05 * Math.exp(-((Math.abs(d[0]) - .92) ** 2 + (d[1] - .15) ** 2 + (d[2] - .2) ** 2) / .03);                                               // temples
+  rad += .07 * Math.exp(-Math.pow(d[1] - K.maxY, 2) / .01) * smooth(.6, .9, d[2]) * smooth(.5, .2, Math.abs(d[0]));                                  // the upper jaw pushed forward over the teeth
+  rad += .05 * Math.exp(-(d[0] * d[0]) / .004) * Math.exp(-Math.pow(d[1] - (K.brow - .12), 2) / .01) * smooth(.6, .9, d[2]);                          // the bridge between the eyes
+  if (K.crumble > .5) rad -= (K.crumble - .5) * .25 * smooth(.55, .9, skNoise(d[0] * 1.6, d[1] * 1.6, d[2] * 1.6, sd + 11));                           // a crumbled patch
+  for (const H of K.holes) { const t = skHoleT(H, d); if (t < 1.45) rad -= H.dep * (1 - (t / 1.45) ** 2); }                                            // sockets: bowls round each hole
+  return rad;
+}
+function skPos(K, d, rad, out) {                                      // direction and reach to a point (skull frame: y up from the sea, +z the face)
+  let x = d[0] * rad * K.Rr * K.sx, y = d[1] * rad * K.Rr * K.sy, z = d[2] * rad * K.Rr * K.sz;
+  if (d[2] > .35) z *= 1 - .16 * smooth(.35, .95, d[2]);               // a flatter face
+  if (d[2] > 0) z = lerp(z, Math.max(z, K.Rr * K.sz * .8 * smooth(0, .5, d[2])), smooth(.02, -.22, d[1]));   // below the nose the face comes straight down to the sea: the upper jaw, the mouth, the chin
+  x *= 1 - .24 * smooth(K.cheek[0][1], K.mouth.c[1], d[1]) * smooth(-.1, .55, d[2]);   // below the cheekbones the face narrows to the teeth
+  x *= 1 - .07 * Math.exp(-Math.pow(d[1] - .25, 2) / .02) * smooth(-.2, .3, d[2]);   // and a little in at the temples
+  const cl = Math.cos(K.lean), sl = Math.sin(K.lean), ct = Math.cos(K.tilt), st = Math.sin(K.tilt);
+  let x1 = x * cl - y * sl, y1 = x * sl + y * cl; let y2 = y1 * ct - z * st, z2 = y1 * st + z * ct;
+  out[0] = x1; out[1] = Math.max(-34, y2 + K.cy); out[2] = z2; return out;
+}
+function skullBuild(S) { const j = skullBuildGen(S); while (!j.next().done); }
+function* skullBuildGen(S) {                                        // (built a slice each frame as you come within sight: no stall)
+  const K = SKULL.K = skullShape(mulberry32(S.seed)), g = new THREE.Group();
+  const ico = new THREE.IcosahedronGeometry(1, 48), src = ico.attributes.position, nTri = src.count / 3, pos = [], col = [], gcol = [], p = [0, 0, 0];
+  const radC = new Map(), rk = new THREE.Color(), dirOf = i => { const l = Math.hypot(src.getX(i), src.getY(i), src.getZ(i)); return [src.getX(i) / l, src.getY(i) / l, src.getZ(i) / l]; };
+  for (let t = 0; t < nTri; t++) {
+    if (t % 2500 === 2499) yield;
+    const ds = [dirOf(t * 3), dirOf(t * 3 + 1), dirOf(t * 3 + 2)], cd = [(ds[0][0] + ds[1][0] + ds[2][0]) / 3, (ds[0][1] + ds[1][1] + ds[2][1]) / 3, (ds[0][2] + ds[1][2] + ds[2][2]) / 3];
+    let cut = false; for (const H of K.holes) if (skHoleT(H, cd) < 1) { cut = true; break; } if (cut) continue;   // the openings
+    for (const d of ds) {
+      const ck = Math.round(d[0] * 4e4) * 1e10 + Math.round(d[1] * 4e4) * 1e5 + Math.round(d[2] * 4e4); let rad = radC.get(ck); if (rad === undefined) { rad = skRad(K, d); radC.set(ck, rad); }   // (each corner is shared by six triangles: work it out once)
+      skPos(K, d, rad, p); pos.push(p[0], p[1], p[2]);
+      const n = skNoise(d[0] * 9, d[1] * 9, d[2] * 9, K.sd + 21), dk = smooth(.94, 1.04, rad);
+      rk.setRGB(.36 + n * .05, .33 + n * .045, .3 + n * .04).multiplyScalar(.62 + .45 * dk);              // weathered grey-brown, the hollows darker
+      if (p[1] < 3) rk.multiplyScalar(.55 + .45 * smooth(-2, 3, p[1]));                                     // wet and dark at the waterline
+      if (d[1] > .25 && skNoise(d[0] * 5, d[1] * 5, d[2] * 5, K.sd + 33) > .35 - K.moss * .5) rk.lerp(new THREE.Color(.2, .27, .14), .55);   // moss on the top
+      let bowl = 0, rim = 0; for (const H of K.holes) { const ht = skHoleT(H, d); bowl = Math.max(bowl, smooth(1.45, 1.0, ht)); rim = Math.max(rim, smooth(1.2, 1.0, ht)); }
+      rk.multiplyScalar(1 - bowl * .65); rk.lerp(new THREE.Color(.5, .26, .1), rim * .5);   // the sockets deep and dark, their inner edges lit by the fire
+      col.push(rk.r, rk.g, rk.b);
+      const gl = (.12 + .8 * smooth(.6, -.45, d[1])) * (.75 + .25 * n), wm = smooth(.2, .9, gl);              // inside: firelight, brightest low down, deep red up in the dome
+      gcol.push(.9 * gl + .1 * wm, (.22 + .3 * wm) * gl, (.05 + .12 * wm) * gl);
+    }
+  }
+  ico.dispose();
+  const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+  const ip = new Float32Array(pos.length); for (let i = 0; i < pos.length; i += 3) { ip[i] = pos[i] * .955; ip[i + 1] = K.cy + (pos[i + 1] - K.cy) * .955; ip[i + 2] = pos[i + 2] * .955; }   // (the glow a little inside the rock: it shows only through the holes)
+  const gin = new THREE.BufferGeometry(); gin.setAttribute("position", new THREE.Float32BufferAttribute(ip, 3)); gin.setAttribute("color", new THREE.Float32BufferAttribute(gcol, 3));
+  const rockM = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  SKULL.inM = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false });
+  const backM = new THREE.MeshLambertMaterial({ color: 0x2a2622, side: THREE.BackSide });   // (the underside of an overhang, seen from outside, is rock)
+  g.add(new THREE.Mesh(geo, rockM), new THREE.Mesh(geo, backM), new THREE.Mesh(gin, SKULL.inM));
+  // teeth along the mouth: the top row hanging down, the bottom row breaking the water; a gap in the middle for a boat
+  const M = K.mouth, tg = new THREE.ConeGeometry(1, 1, 5), tm = new THREE.MeshLambertMaterial({ color: 0x5a5249, flatShading: true }), r = mulberry32(S.seed + 7);
+  for (const row of [1, -1]) for (let u = -M.a * .92; u <= M.a * .92; u += M.a * (.11 + r() * .05)) {
+    if (Math.abs(u) < M.a * .3 || r() < .18) continue;                  // the gap, and some teeth missing
+    const d0 = [M.c[0] + M.tx[0] * u + M.ty[0] * M.b * row, M.c[1] + M.tx[1] * u + M.ty[1] * M.b * row, M.c[2] + M.tx[2] * u + M.ty[2] * M.b * row], l = Math.hypot(...d0), d = d0.map(v => v / l);
+    skPos(K, d, skRad(K, d) * .99, p); const len = (row > 0 ? 4 : 6) + r() * (K.Rr * .08), w = 1.3 + r() * (K.Rr * .03);
+    const m = new THREE.Mesh(tg, tm); m.scale.set(w, len * (r() < .25 ? .55 : 1), w * .8); m.position.set(p[0], p[1] - row * len * .42, p[2] - 1); if (row > 0) m.rotation.x = Math.PI; m.rotation.y = r() * 3; g.add(m); }
+  // jagged rocks out of the sea round it
+  SKULL.stacks = []; const sg = new THREE.ConeGeometry(1, 1, 6, 3), sp = sg.attributes.position;
+  for (let i = 0; i < sp.count; i++) { const y = sp.getY(i); if (y > -.49 && y < .49) { sp.setX(i, sp.getX(i) * (.75 + Math.random() * .5)); sp.setZ(i, sp.getZ(i) * (.75 + Math.random() * .5)); } } sg.computeVertexNormals();
+  const n = 5 + Math.floor(r() * 6); for (let i = 0; i < n; i++) { const a = r() * 6.283, dd = K.Rr * (1.25 + r() * 1.1), h = 6 + r() * 22, w = 2.5 + r() * 6;
+    if (Math.cos(a) > .8) continue;                                      // (not right in front of the mouth)
+    const x = Math.sin(a) * dd, z = Math.cos(a) * dd, m = new THREE.Mesh(sg, tm); m.scale.set(w, h, w); m.position.set(x, h * .5 - 3, z); m.rotation.set((r() - .5) * .25, r() * 6, (r() - .5) * .25); g.add(m); SKULL.stacks.push({ x, z, r: w * .9, h: h - 3 }); }
+  // (4.25) big jagged boulders round the sides, back and top: the skull is the face of a heap of broken rock
+  { const bg = new THREE.IcosahedronGeometry(1, 1), bm = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), nb = 9 + Math.floor(r() * 5);
+    for (let i = 0; i < nb; i++) {
+      const top = i === 0, az = top ? Math.PI * (.75 + r() * .5) : (i % 2 ? 1 : -1) * (1.3 + r() * 1.1), el = top ? .55 + r() * .25 : -.45 + r() * .6,   /* (low round the sides and back, like a heap the skull sits in; one up behind the crown) */ d = [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)];
+      const g2 = bg.clone(), gp = g2.attributes.position, cc = [], c = new THREE.Color(), mo = r();
+      for (let v = 0; v < gp.count; v++) { const k = .75 + skHash(Math.round(gp.getX(v) * 50), Math.round(gp.getY(v) * 50), Math.round(gp.getZ(v) * 50), S.seed + i) * .45; gp.setXYZ(v, gp.getX(v) * k, gp.getY(v) * k, gp.getZ(v) * k); }
+      g2.computeVertexNormals(); const nr = g2.attributes.normal;
+      for (let v = 0; v < gp.count; v++) { c.setRGB(.34, .34, .3).multiplyScalar(.7 + skHash(v, i, 3, S.seed) * .3); if (nr.getY(v) > .45 && mo > .3) c.lerp(new THREE.Color(.3, .38, .17), .55); cc.push(c.r, c.g, c.b); }
+      g2.setAttribute("color", new THREE.Float32BufferAttribute(cc, 3));
+      const m = new THREE.Mesh(g2, bm), sc = K.Rr * (top ? .45 : .26 + r() * .3); skPos(K, d, skRad(K, d) + sc * .95 / K.Rr, p); m.position.set(p[0], p[1], p[2]); m.scale.set(sc * (.85 + r() * .3), sc * (.8 + r() * .35), sc * (.85 + r() * .3)); m.rotation.set(r() * 6, r() * 6, r() * 6); g.add(m);   // (mostly outside the shell: the hollow stays clear)
+      SKULL.stacks.push({ x: p[0], z: p[2], r: sc * .8, h: p[1] + sc * .8 }); }
+    bg.dispose(); }
+  // (4.25) giant rock islets round it and behind it: a ring of broken rock out in the sea
+  { const ig = new THREE.IcosahedronGeometry(1, 1), im = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), ni = 5 + Math.floor(r() * 4);
+    for (let i = 0; i < ni; i++) {
+      let a = r() * 6.283; if (Math.cos(a) > .45) a += Math.PI * .6;                                  // (not out in front of the face: the way in stays open)
+      const dd = K.Rr * (2.4 + r() * 3.2), cx = Math.sin(a) * dd, cz = Math.cos(a) * dd, nr = 2 + Math.floor(r() * 3);
+      for (let j = 0; j < nr; j++) {
+        const g2 = ig.clone(), gp = g2.attributes.position, cc = [], c = new THREE.Color();
+        for (let v = 0; v < gp.count; v++) { const k = .7 + skHash(Math.round(gp.getX(v) * 50), Math.round(gp.getY(v) * 50), Math.round(gp.getZ(v) * 50), S.seed + 100 + i * 7 + j) * .55; gp.setXYZ(v, gp.getX(v) * k, gp.getY(v) * k, gp.getZ(v) * k); }
+        g2.computeVertexNormals(); const nn = g2.attributes.normal;
+        for (let v = 0; v < gp.count; v++) { c.setRGB(.35, .33, .3).multiplyScalar(.65 + skHash(v, i, j, S.seed) * .35); if (nn.getY(v) > .5) c.lerp(new THREE.Color(.22, .3, .15), .5); cc.push(c.r, c.g, c.b); }
+        g2.setAttribute("color", new THREE.Float32BufferAttribute(cc, 3));
+        const w = 8 + r() * 16, h = (j ? .5 : 1) * (12 + r() * 30), ox = cx + (r() - .5) * w * 1.6, oz = cz + (r() - .5) * w * 1.6, m = new THREE.Mesh(g2, im);
+        m.scale.set(w, h, w * (.7 + r() * .6)); m.position.set(ox, h * .35 - 4, oz); m.rotation.set((r() - .5) * .5, r() * 6, (r() - .5) * .5); g.add(m); SKULL.stacks.push({ x: ox, z: oz, r: w * .85, h: h * 1.3 - 4 }); } }
+    ig.dispose(); }
+  // the glow out of each opening, seen from far off (strongest at night)
+  if (!SKULL.haloT) { const cv = document.createElement("canvas"); cv.width = cv.height = 64; const x2 = cv.getContext("2d"), gr = x2.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, "rgba(255,190,110,1)"); gr.addColorStop(.35, "rgba(255,120,40,.55)"); gr.addColorStop(1, "rgba(255,80,20,0)"); x2.fillStyle = gr; x2.fillRect(0, 0, 64, 64); SKULL.haloT = new THREE.CanvasTexture(cv); }
+  SKULL.halos = [];
+  for (const H of K.holes) { const sm = new THREE.SpriteMaterial({ map: SKULL.haloT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), sprt = new THREE.Sprite(sm);
+    skPos(K, H.c, skRad(K, H.c) * .85, p); sprt.position.set(p[0], p[1], p[2]); const sz = Math.max(H.a, H.b) * K.Rr * (H.kind === 2 ? 1.6 : 2.4); sprt.scale.set(sz * (H.kind === 2 ? 1.8 : 1), sz, 1); g.add(sprt); SKULL.halos.push(sprt); }
+  // for the collision: the head's size at each height, and the mouth's way in
+  // for the collision: how far the rock reaches at the waterline, all the way round (72 bearings), and the mouth's way in
+  const bin = new Float32Array(72); let top = 0; for (let i = 0; i < pos.length; i += 3) { const y = pos[i + 1]; top = Math.max(top, y); if (y > -6 && y < 6) { const k = Math.floor((Math.atan2(pos[i], pos[i + 2]) / 6.2832 + 1) * 72) % 72; bin[k] = Math.max(bin[k], Math.hypot(pos[i], pos[i + 2])); } }
+  for (let k = 0; k < 72; k++) if (!bin[k]) bin[k] = Math.max(bin[(k + 71) % 72], bin[(k + 1) % 72]);
+  SKULL.bin = bin; SKULL.top = top; SKULL.Rr = K.Rr; SKULL.ext = K.Rr * 7;
+  SKULL.mouthA = Math.atan2(M.a * K.Rr * K.sx * .85, K.Rr * K.sz) * .85; skPos(K, [M.c[0] + M.ty[0] * M.b, M.c[1] + M.ty[1] * M.b, M.c[2] + M.ty[2] * M.b], .95, p); SKULL.mouthTop = p[1] - 1;
+  scene.add(g); SKULL.g = g; SKULL.seed = S.seed;
+}
+function skullTick(dt) {
+  const G = GLOBE, S = G && G.skull;
+  if (!S || state === "setup" || !G.c) { if (SKULL.g) SKULL.g.visible = false; SKULL.on = false; return; }
+  const o = glFromSphere(S.c, SKULL.o), o2 = glFromSphere(S.c2, SKULL.o2), d = Math.hypot(o[0] - camera.position.x, o[1] - camera.position.z);
+  if (d > 7500) { if (SKULL.g) SKULL.g.visible = false; SKULL.on = false; return; }
+  if (SKULL.g && SKULL.seed !== S.seed) { scene.remove(SKULL.g); SKULL.g = null; }   // (a new planet)
+  if (!SKULL.g) { if (!SKULL.job || SKULL.jobSeed !== S.seed) { SKULL.job = skullBuildGen(S); SKULL.jobSeed = S.seed; } if (!SKULL.job.next().done) return; SKULL.job = null; }
+  const g = SKULL.g; g.visible = true; SKULL.on = true; SKULL.x = o[0]; SKULL.z = o[1]; SKULL.yaw = Math.atan2(o2[0] - o[0], o2[1] - o[1]); g.position.set(o[0], water, o[1]); g.rotation.y = SKULL.yaw;
+  SKULL.t += dt || 0; const t = SKULL.t, fl = .82 + .1 * Math.sin(t * 7.3) + .06 * Math.sin(t * 13.1 + 1) + .04 * Math.sin(t * 2.1);   // the fire flickers
+  const night0 = 1 - smooth(-6, 12, sunPos(G.lat || 0, set.month, hourNow).el); SKULL.inM.color.setScalar(fl * (.3 + .7 * Math.max(night0, STZ.k))); const night = 1 - smooth(-6, 12, sunPos(G.lat || 0, set.month, hourNow).el);
+  const far = smooth(SKULL.Rr * 1.4, SKULL.Rr * 4, d);   // (the glow fades as you come close: up close the holes themselves glow)
+  for (const h of SKULL.halos) { h.material.opacity = (.25 + .55 * Math.max(night, STZ.k)) * fl * far; h.visible = far > .01; }
+}
+function skullTop(x, z, y) {                                         // Skull Rock in rockTopAt: its shell is solid, the mouth (at the waterline) and the hollow are open
+  const S = SKULL, dx = x - S.x, dz = z - S.z; if (Math.abs(dx) > S.ext || Math.abs(dz) > S.ext) return -1e9;
+  const c = Math.cos(S.yaw), sn = Math.sin(S.yaw), lx = dx * c - dz * sn, lz = dx * sn + dz * c, yl = (typeof y === "number" ? y : water) - water;
+  for (const st of S.stacks) if (Math.hypot(lx - st.x, lz - st.z) < st.r && yl < st.h) return water + st.h;
+  if (yl > S.top || yl < -40) return -1e9;
+  const k = Math.floor((Math.atan2(lx, lz) / 6.2832 + 1) * 72) % 72, e = Math.hypot(lx, lz) / S.bin[k];
+  if (e > 1.03 || e < .82) return -1e9;
+  if (lz > 0 && Math.abs(Math.atan2(lx, lz)) < S.mouthA && yl < S.mouthTop) return -1e9;   // the way in
+  return water + S.top;
+}
 function geoDinoIsleTick() {
   const on = !!GLOBE && GEO.on && !set.dino && gameMode === "hunt" && VR_ON && state === "play" && geoDinoAt(P.x, P.z);
   if (on === !!DINO.isle) return;
@@ -18210,11 +18397,12 @@ function ufoTick(I, dt) {
   if (!guest) {
     const night = ufoNight(), nk = Math.floor(((GLOBE ? GLOBE.utc : hourNow) + (GLOBE ? 0 : 0)) / 24 * 1) + (GEO.found ? GEO.found.size * 0 : 0);
     if (night && UFO.night !== "n" && BIRDWORLD) { UFO.night = "n"; let nn = 0; try { nn = (+localStorage.getItem("jt-birdnights") || 0) + 1; localStorage.setItem("jt-birdnights", String(nn)); } catch (_) {} UFO.plan = nn % 3 === 0 ? { kind: "close", at: 30 + Math.random() * 150 } : Math.random() < .3 ? { kind: "light", at: 10 + Math.random() * 300 } : null; }   // (4.11) the bird world: every third night, a close encounter
-    if (night && UFO.night !== "n") { UFO.night = "n"; const r = Math.random(); UFO.plan = r < 1 / 500 ? { kind: "close", at: 20 + Math.random() * 200 } : r < .1 ? { kind: "light", at: 10 + Math.random() * 300 } : null; }
+    if (night && UFO.night !== "n") { UFO.night = "n"; const r = Math.random(); UFO.plan = r < 1 / 500 ? { kind: "close", at: 20 + Math.random() * 200 } : r < .1 ? { kind: "light", at: 10 + Math.random() * 300 } : null;
+      if (DEV.ok) UFO.plan = { kind: Math.random() < .3 ? "close" : "light", at: 15 + Math.random() * 75 }; }   // (4.25) Dev: they come every night, for you (and everyone with you sees them)
     if (!night && UFO.night !== "d") { UFO.night = "d"; UFO.plan = Math.random() < 1 / 60 ? { kind: "glint", at: 30 + Math.random() * 500 } : null; }
     if (UFO.plan && !UFO.s && (UFO.plan.at -= dt) <= 0) { ufoStart(UFO.plan.kind); UFO.plan = null; }
     UFO.shy = Math.max(0, UFO.shy - dt / 600);
-  }
+  } else if (DEV.ok) { const night = ufoNight(); if (night && UFO.askN !== "n") { UFO.askN = "n"; mpSend({ t: "ufoask" }); } else if (!night) UFO.askN = "d"; }   // (4.25) Dev in someone else's room: ask the host to bring them
   const S = UFO.s; if (!S) { if (g) g.visible = false; UFO.hush += (0 - UFO.hush) * Math.min(1, dt); ufoHum(0); return; }
   const G = ufoMake(), U = G.userData; G.visible = true; S.t += dt; const lpx = UFO.lpx, lpz = UFO.lpz;
   const hd = I ? I.head : camera.position, fw = _v2.set(0, 0, -1).applyQuaternion(I ? I.headQ : camera.quaternion);
@@ -20202,7 +20390,8 @@ function mpRecv(o, L) {
   if (o.t === "reveal") { if (!MP.host) { if (VRUI.stage === "preview" && !MP.genBusy) mpRevealStart(o.list); else MP.pendingReveal = o.list; } return; }
   if (o.t === "start") { if (!MP.host) mpGuestStart(o); return; }
   if (o.t === "take") { dropTake(o.id, true); return; }
-  if (o.t === "ufo") { ufoNet(o); return; }                   // (3.75) the host's UFO
+  if (o.t === "ufo") { ufoNet(o); return; }
+  if (o.t === "ufoask") { if (MP.host && !UFO.s && ufoMode()) UFO.plan = { kind: Math.random() < .3 ? "close" : "light", at: 10 + Math.random() * 40 }; return; }   // (4.25) a Dev guest summons one: everyone sees it                   // (3.75) the host's UFO
   if (o.t === "hr") { if (!MP.host && GLOBE && typeof o.u === "number") { const d = ((o.u - GLOBE.utc + 36) % 24) - 12; GLOBE.utc = Math.abs(d) > .1 ? o.u : (GLOBE.utc + d * .5 + 24) % 24; } else if (!MP.host && ENDLESS) enClockSet(o.h); return; }
   if (o.t === "s" && ENDLESS && !GLOBE && o.h) { const dx = Math.round((o.h[0] - P.x) / EN_P) * EN_P, dz = Math.round((o.h[2] - P.z) / EN_P) * EN_P;   // the 25 km loop
     if (dx || dz) for (const a of [o.h, o.l, o.r, o.g && o.g.p]) if (a) { a[0] -= dx; a[2] -= dz; } }
