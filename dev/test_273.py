@@ -21,7 +21,7 @@ async def main():
         r = await pg.evaluate("""() => { const o = {}, P = D.P; const still = () => { P.y = D.groundAt(P.x, P.z); D.camera.position.set(P.x, P.y + 1.7, P.z); D.camera.lookAt(P.x, P.y + 1.7, P.z - 10); D.camera.updateMatrixWorld(); };
           still(); D.MP.hp = 100; D.GEO.food = D.GEO.water = 100;
           // a wolf pack: circles, then they dart in and bite
-          const W = [0, 1, 2, 3].map(i => put('wolf', 40 + i * 3, 10, 77)); D.predGo(W[0], 'circle', { a: 0, r: 26, dir: 1, wait: 3, pack: 4 }); W.slice(1).forEach((A, i) => D.predGo(A, 'circle', { a: i, r: 26, dir: 1, wait: 5 + i * 2, pack: 4 }));
+          const W = [0, 1, 2, 3].map(i => put('coyote', 40 + i * 3, 10, 77)); D.predGo(W[0], 'circle', { a: 0, r: 26, dir: 1, wait: 3, pack: 4 }); W.slice(1).forEach((A, i) => D.predGo(A, 'circle', { a: i, r: 26, dir: 1, wait: 5 + i * 2, pack: 4 }));
           let minD = 1e9, circled = 0; tick(30 * 25, () => { still(); for (const A of W) { const d = Math.hypot(A.x - P.x, A.z - P.z); minD = Math.min(minD, d); if (A.pred && A.pred.st === 'circle' && d > 18 && d < 40) circled++; } });
           o.wolves = [Math.round(100 - D.MP.hp), +minD.toFixed(1), circled > 30];
           // bear spray: they all turn away
