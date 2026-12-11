@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.31";              // Just Trees
+const VERSION = "4.32";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -13706,9 +13706,10 @@ function vrHandsParts() {
   };
   return vrHandsObj = { L: make(-1), R: make(1) };
 }
-function poseHand(H, curl, idx, th) {                       // curl 0 = open flat, 1 = a fist round the grip; the index finger follows the trigger
-  H.fingers.forEach((f, k) => { const c = k === 0 ? idx : curl;
+function poseHand(H, curl, idx, th, mf) {                   // curl 0 = open flat, 1 = a fist round the grip; the index finger follows the trigger; mf: the middle finger up (0-1)
+  H.fingers.forEach((f, k) => { let c = k === 0 ? idx : curl; if (mf) c = k === 1 ? c * (1 - mf) : c + (1 - c) * mf;
     f[0].rotation.set(0, 0, -H.sgn * c * 1.5); f[1].rotation.set(0, 0, -H.sgn * c * 1.55); f[2].rotation.set(0, 0, -H.sgn * c * 1.0); });   // fingers close toward the palm
+  if (mf) th = th + (1 - th) * mf;                                // (the thumb folds over the curled fingers)
   H.thumb[0].rotation.set(.85 - th * .25, 0, -H.sgn * (.3 + th * .6)); H.thumb[1].rotation.set(0, 0, -H.sgn * th * .7);
 }
 function vrHands() {
@@ -13719,8 +13720,12 @@ function vrHands() {
     const p = handPose(hand, h), isMain = hand === set.hand, onGun = vr.gun && vr.gun.visible && (isMain || vr.two);
     H.g.visible = true; H.g.position.copy(p.pos); H.g.quaternion.copy(p.q);
     const g = onGun ? 1 : h.grip, t = h.trig || 0;
-    poseHand(H, .08 + .92 * g, onGun && isMain ? .35 + .45 * t : .08 + .92 * Math.max(g * .9, t), Math.max(g, t * .6));
     const glow = !!(C.was[side + "in"] || C.hold === side);          // inside something you can hold: the hand shows through it in x-ray blue
+    const busy = onGun || glow || (vr.rl && vr.rl.grab && !isMain) || (JET.ride && JET.ride.grab[side]) || (LV.ride && LV.ride.grab[side]) || (BT.ride && BT.ride.grab[side]);
+    const mfOn = side === "L" && !busy && h.grip > .6 && t < .4;      // (4.32) an empty left grip: the middle finger (grip and trigger together still make a fist, for fist bumps)
+    const nw = performance.now(), hdt = Math.min(.1, (nw - (H.mt || nw)) / 1000); H.mt = nw;
+    H.mf = (H.mf || 0) + ((mfOn ? 1 : 0) - (H.mf || 0)) * Math.min(1, hdt * 14); if (H.mf < .01) H.mf = 0;
+    poseHand(H, .08 + .92 * g, onGun && isMain ? .35 + .45 * t : .08 + .92 * Math.max(g * .9, t), Math.max(g, t * .6), H.mf);
     for (const gp of H.ghostParts) gp.visible = glow;
     const jg = (JET.ride && JET.ride.grab[side] && jetGripAt(side)) || (LV.ride && LV.ride.grab[side] && lvGripAt(side)) || btGripAt(side); if (jg) { H.g.position.copy(jg); poseHand(H, 1, 1, 1); }   // hands stuck to the bars
   }
@@ -21224,10 +21229,14 @@ function vbChar(B, dt) {
   if (!B.alive) { if (B.hold) B.hold.visible = false; if (C.deadT < 0) charKill(C, B.killFrom || null, B.killHead); C.top.visible = B.deadT < PVP.bodyGone; if (C.top.visible) charDeath(C, dt); return true; }
   if (C.deadT >= 0) vbRevive(C);
   C.top.scale.setScalar(Math.max(.85, Math.min(1.2, EYE / C.rest.eye)) * CH_BIG);   // (bigger: easier to see)
-  const sp = S.speed || 0, aimYaw = S.yaw; let legYaw = aimYaw, back = false;
-  if (sp > .5) { const mv = Math.atan2(-S.vx, -S.vz), d = angDiff(mv, aimYaw); if (Math.abs(d) < 1.9) legYaw = mv; else { legYaw = mv + Math.PI; back = true; } }
-  C.legY = C.legY === undefined ? legYaw : C.legY + angDiff(legYaw, C.legY) * Math.min(1, dt * 8);
-  C.yaw = C.legY; C.x = S.x; C.z = S.z; C.y = S.y; C.top.position.set(S.x, S.y, S.z);
+  const sp = S.speed || 0, aimYaw = S.yaw; let rel = 0, back = !!C.legBack;
+  if (sp > .5) { const mv = Math.atan2(-S.vx, -S.vz), d = angDiff(mv, aimYaw);   // (4.32) forward or backward steps, with a gap between so it doesn't flip back and forth (that spun the legs round in circles)
+    if (Math.abs(d) < (back ? 1.45 : 2.2)) back = false; else back = true;
+    rel = back ? angDiff(mv + Math.PI, aimYaw) : d; }
+  else back = false;
+  C.legBack = back; rel = Math.max(-1.25, Math.min(1.25, rel));                // the hips never turn more than ~70° from where it aims, and always the short way (never round the back)
+  C.legRel = C.legRel === undefined ? rel : C.legRel + (rel - C.legRel) * Math.min(1, dt * 8);
+  C.legY = aimYaw + C.legRel; C.yaw = C.legY; C.x = S.x; C.z = S.z; C.y = S.y; C.top.position.set(S.x, S.y, S.z);
   vbAnimate(C, { speed: sp, crouch: S.crouch, air: !S.onGround, back, dt });
   const tw = Math.max(-1.3, Math.min(1.3, angDiff(aimYaw, C.yaw)));
   if (Math.abs(tw) > .01) for (const b of ["spine_01", "spine_02", "spine_03"]) charRot(C, b, _chUp, tw / 3);
@@ -21535,7 +21544,18 @@ function charRemote(R, L, s, dt) {
     C.top.updateMatrixWorld(true); const hp = C.by.Head.getWorldPosition(_chV); C.top.position.add(_chV2.copy(s.h.p).sub(hp)); C.top.updateMatrixWorld(true); charHead(C, s.h.q); C.px = undefined;
   } else charVR(C, { head: s.h.p, headQ: s.h.q, feet: s.feet, dt: adt, air: Math.abs(C.vy) > 2.5 });   // top half = their headset, legs step the way they move
   for (const [sd, h] of [["r", s.r], ["l", s.l]]) if (h) charArm(C, sd, h.p.clone().add(_chV.set(0, 0, .07).applyQuaternion(h.q)), h.q);
+  R.mfK = (R.mfK || 0) + (((s.gp | 0) & 4 && s.l ? 1 : 0) - (R.mfK || 0)) * Math.min(1, adt * 12); if (R.mfK > .01) charFinger(C, "l", R.mfK);   // (4.32) their left hand's middle finger
   C.top.updateMatrixWorld(true); return true;
+}
+const CH_CURL = new THREE.Vector3(0, 0, 1), _cfQ = new THREE.Quaternion(), _cfQ2 = new THREE.Quaternion();
+function charFinger(C, sd, k) {                                // the middle finger up, the others curled into the palm (the thumb stays as the moves have it, tucked in) (k: how far, 0-1)
+  if (!C.bRest) { C.bRest = {}; for (const b of CHAR.mdl[charKey(C.lk)].js.bones) C.bRest[b.n] = new THREE.Quaternion().fromArray(b.r); }
+  const sg = sd === "l" ? 1 : -1;
+  for (const f of ["index", "middle", "ring", "pinky"]) for (let j = 1; j <= 3; j++) {
+    const b = C.by[f + "_0" + j + "_" + sd], r = C.bRest[f + "_0" + j + "_" + sd]; if (!b || !r) continue;
+    const a = f === "middle" ? 0 : [1.45, 1.6, 1.1][j - 1];
+    _cfQ.copy(r).multiply(_cfQ2.setFromAxisAngle(CH_CURL, sg * a)); b.quaternion.slerp(_cfQ, k);
+  }
 }
 // ---- VR bodies. The top half is the player: the chest stays under the headset, turning and bending as they really do (no
 // animation bob, lean or twist); only the legs are animated, stepping the way the player is actually moving (forward, sideways, backward:
@@ -21580,12 +21600,14 @@ function charVR(C, st) {
   const sp = Math.hypot(C.vx, C.vz); C.speed = sp;
   // the legs face the way they move (up to 75° from where the head looks); moving backward, they face forward and step in reverse
   let want = C.legYaw, dir = 1;
-  if (sp > .35 && !st.air) { const ty = Math.atan2(-C.vx, -C.vz), rel = angDiff(ty, hy);
+  if (st.air || st.fly) want = hy;                                                 // (4.32) in the air or flying: the legs line up under the chest (they used to stay turned the way you last walked)
+  else if (sp > .35) { const ty = Math.atan2(-C.vx, -C.vz), rel = angDiff(ty, hy);
     if (Math.abs(rel) <= 1.92) want = hy + Math.max(-1.31, Math.min(1.31, rel));
     else { dir = -1; want = hy + Math.max(-1.31, Math.min(1.31, angDiff(ty + Math.PI, hy))); } }
   else if (Math.abs(angDiff(hy, C.legYaw)) > .5) C.turning = true;                  // standing still: the feet shuffle round once the head turns far enough
   if (sp <= .35 && C.turning) { want = hy; if (Math.abs(angDiff(hy, C.legYaw)) < .08) C.turning = false; }
-  C.legYaw += angDiff(want, C.legYaw) * Math.min(1, dt * (sp > .35 ? 7 : 5)); C.dirK += (dir - C.dirK) * Math.min(1, dt * 8);
+  C.legYaw += angDiff(want, C.legYaw) * Math.min(1, dt * (sp > .35 || st.air ? 7 : 5)); C.dirK += (dir - C.dirK) * Math.min(1, dt * 8);
+  { const lr = angDiff(C.legYaw, hy); if (Math.abs(lr) > 1.6) C.legYaw = hy + Math.sign(lr) * 1.6; }   // (4.32) a fast turn never leaves the legs behind the back (they'd wind round the long way)
   const back = C.dirK < 0, lfx = -Math.sin(C.legYaw), lfz = -Math.cos(C.legYaw);
   // the legs' steps (no crouch moves: crouching is the body bending, below)
   const ts = (n, v) => Math.max(.55, Math.min(1.5, sp / v)) * (back ? -1 : 1);
@@ -21844,7 +21866,7 @@ function mpTick(dt) {                                       // (also runs offlin
     const SB = GEO.sleep && GEO.hm ? sleepBody() : null;   // asleep, the others see your body in the hammock (not where your spirit is)
     mpSend({ t: "s", ts: Math.round(performance.now()), h: SB ? SB.h : pose7(I.head, I.headQ), l: SB ? SB.l : Lh ? pose7(Lh.pos, Lh.q) : null, r: SB ? SB.r : Rh ? pose7(Rh.pos, Rh.q) : null, f: +P.y.toFixed(3),
       g: G ? { k: vr.gunKind, o: 1, p: pose7(G.position, G.quaternion) } : null, a: MP.dead <= 0 && !COMP.out, gl: !!P.gliding, hp: MP.hp, k: gameMode === "hunt" ? hunt.kills : MP.kills, dd: MP.deaths, pts: gameMode === "hunt" ? +hunt.score.toFixed(1) : MP.pts, dm: MP.dmg | 0,
-      gh: GEO.sleep && GEO.sleep.view && GEO.ghostK > .3 ? [+I.head.x.toFixed(2), +I.head.y.toFixed(2), +I.head.z.toFixed(2)] : undefined, sr: Math.round(sense.R || 0), hi: playerHigh() ? 1 : 0, rd: legendSeen() ? 1 : 0, tl: toolNet(), js: JET.ride && JET.ride.J.obj ? pose7(JET.ride.J.obj.position, JET.ride.J.obj.quaternion) : undefined, tc: GEO.on ? (GEO.worn.has("torch") ? 1 : 0) | (GEO.worn.has("headlamp") ? 2 : 0) || undefined : undefined, bt: BT.me && BT.me.obj ? pose7(BT.me.obj.position, BT.me.obj.quaternion).concat([+BT.me.sp.toFixed(2), BT.me.kind === "dive" ? 1 : 0]) : undefined, bo: BT.pass ? [BT.pass.id, BT.pass.seat] : BT.ski ? [BT.ski.own === "me" ? mpMyId() : BT.ski.own, BT.ski.wait ? -2 : -1] : undefined, lv: LV.ride && LV.ride.V.obj ? [LV_KINDS.indexOf(LV.ride.V.kind)].concat(pose7(LV.ride.V.obj.position, LV.ride.V.obj.quaternion)) : undefined, cl: COMP.on ? COMP.lv : undefined, cbw: compBW() ? 1 : undefined, co: COMP.out ? 1 : undefined, gp: (Lh && Lh.grip > .5 ? 1 : 0) | (Rh && Rh.grip > .5 ? 2 : 0) });
+      gh: GEO.sleep && GEO.sleep.view && GEO.ghostK > .3 ? [+I.head.x.toFixed(2), +I.head.y.toFixed(2), +I.head.z.toFixed(2)] : undefined, sr: Math.round(sense.R || 0), hi: playerHigh() ? 1 : 0, rd: legendSeen() ? 1 : 0, tl: toolNet(), js: JET.ride && JET.ride.J.obj ? pose7(JET.ride.J.obj.position, JET.ride.J.obj.quaternion) : undefined, tc: GEO.on ? (GEO.worn.has("torch") ? 1 : 0) | (GEO.worn.has("headlamp") ? 2 : 0) || undefined : undefined, bt: BT.me && BT.me.obj ? pose7(BT.me.obj.position, BT.me.obj.quaternion).concat([+BT.me.sp.toFixed(2), BT.me.kind === "dive" ? 1 : 0]) : undefined, bo: BT.pass ? [BT.pass.id, BT.pass.seat] : BT.ski ? [BT.ski.own === "me" ? mpMyId() : BT.ski.own, BT.ski.wait ? -2 : -1] : undefined, lv: LV.ride && LV.ride.V.obj ? [LV_KINDS.indexOf(LV.ride.V.kind)].concat(pose7(LV.ride.V.obj.position, LV.ride.V.obj.quaternion)) : undefined, cl: COMP.on ? COMP.lv : undefined, cbw: compBW() ? 1 : undefined, co: COMP.out ? 1 : undefined, gp: (Lh && Lh.grip > .5 ? 1 : 0) | (Rh && Rh.grip > .5 ? 2 : 0) | (vrHandsObj && vrHandsObj.L.mf > .5 ? 4 : 0) });
   }
   for (const L of MP.links.values()) { if (L.open && !L.bad) mpRemoteTick(L, dt); else if (L.R) mpRemoteDrop(L); mpTrailTick(L, dt); }
   mpOnlineTick(dt, playing);
