@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.32";              // Just Trees
+const VERSION = "4.33";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -13601,7 +13601,7 @@ function buzz(side, strength, ms) {                       // a little controller
 }
 
 /* ---- your hands: gloves built in the controller's grip space (palm, four fingers and a thumb that close with grip and trigger) ---- */
-let vrHandsObj = null;
+let vrHandsObj = null, gloveMesh = null;
 /* (the hands "look like they are held with all fingers straight … pointed down"): on a gun, the gloves take the gun's own
    grip — the gun hand wrapped round the pistol grip (raked back like the grip, index finger at the trigger), the front hand palm-up
    under the handguard just in front of the magazine, and on a pistol the other hand wrapped over the gun hand. */
@@ -13641,21 +13641,24 @@ function handPose(hand, h) {                               // where a hand is dr
 }
 function vrHandsParts() {
   if (vrHandsObj) return vrHandsObj;
-  const mat = grade(new THREE.MeshLambertMaterial({ color: 0x2c3326 })), pad = grade(new THREE.MeshLambertMaterial({ color: 0x1b1e19 }));
+  const mat = grade(new THREE.MeshLambertMaterial({ color: 0x3a4330 })), pad = grade(new THREE.MeshLambertMaterial({ color: 0x1c1f1a }));   // (4.33) a lighter olive so the shape reads; the cuff darker
   const ghost = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: "#include <common>\n#include <skinning_pars_vertex>\nvarying vec3 vN; varying vec3 vV;\nvoid main(){\n#include <beginnormal_vertex>\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <begin_vertex>\n#include <skinning_vertex>\n vec4 mv = modelViewMatrix * vec4(transformed, 1.0); vN = normalize(normalMatrix * objectNormal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }",
     fragmentShader: "varying vec3 vN; varying vec3 vV; void main(){ float r = 1.0 - abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vec3(0.3, 0.72, 1.0) * (0.25 + 1.1 * r * r), 1.0); }" });
   const make = sgn => {
     const g = new THREE.Group();
     // bones: the wrist, three joints per finger, two for the thumb (same places as before, so the poses carry over)
-    const root = new THREE.Bone(), bones = [root], fingers = [], FZ = [-.031, -.0105, .0105, .031];
-    const LEN = k => [.046, .029, .023].map(v => v * (k === 3 ? .82 : k === 2 ? .96 : 1)), RAD = k => k === 3 ? .0102 : .0116;
+    const root = new THREE.Bone(), bones = [root], fingers = [], FZ = [-.0325, -.011, .011, .032];   // (4.33) a little spread, so the glove has room between the fingers
+    // (4.33, from a real hand) each finger its own length (middle longest, ring a touch past the index, pinky short), the knuckles on a curve
+    // (the pinky's sits well back toward the wrist), and the fingers fanning out a little
+    const LEN = k => [[.040, .025, .019], [.045, .028, .021], [.042, .027, .02], [.032, .02, .017]][k], RAD = k => [.0096, .0097, .0093, .0084][k];
+    const KN = [.003, 0, .003, .012], SPL = [.09, .02, -.05, -.13];
     FZ.forEach((z, k) => {
-      const L = LEN(k), j0 = new THREE.Bone(); j0.position.set(.03 * sgn, -.01, z); root.add(j0);
+      const L = LEN(k), j0 = new THREE.Bone(); j0.position.set(.03 * sgn, -.01 + KN[k], z); j0.rotation.x = SPL[k]; root.add(j0);
       const j1 = new THREE.Bone(); j1.position.y = -L[0]; j0.add(j1); const j2 = new THREE.Bone(); j2.position.y = -L[1]; j1.add(j2);
       bones.push(j0, j1, j2); fingers.push([j0, j1, j2]);
     });
-    const t0 = new THREE.Bone(); t0.position.set(.018 * sgn, .045, -.038); root.add(t0); const t1 = new THREE.Bone(); t1.position.y = -.042; t0.add(t1); bones.push(t0, t1);
+    const t0 = new THREE.Bone(); t0.position.set(.018 * sgn, .052, -.036); root.add(t0); const t1 = new THREE.Bone(); t1.position.y = -.042; t0.add(t1); bones.push(t0, t1);
     // geometry in the rest pose (fingers straight down), each vertex tied to one or two bones with a soft blend across every joint
     const P = [], N = [], SI = [], SW = [], IX = [];
     const bi = b => bones.indexOf(b);
@@ -13664,34 +13667,67 @@ function vrHandsParts() {
       const band = .007; for (let i = 0; i < cuts.length; i++) if (t < cuts[i] + band) { const w = Math.max(0, Math.min(1, (t - (cuts[i] - band)) / (2 * band))); return [ids[i], ids[i + 1], w * w * (3 - 2 * w)]; }
       return [ids[ids.length - 1], ids[ids.length - 1], 0];
     };
-    // a tube hanging from (bx, by, bz) along a local direction, rings every few mm, a rounded tip; d: distance along it
-    const tube = (base, dir, side, len, r0, r1, cuts, ids, seg) => {
-      const rings = [], step = .0045, n = Math.ceil(len / step), side2 = new THREE.Vector3().crossVectors(dir, side).normalize();
-      for (let i = 0; i <= n + 3; i++) {
-        let d = Math.min(len, i * step), r = r0 + (r1 - r0) * (d / len);
-        if (i > n) { const a = (i - n) / 4 * Math.PI / 2; d = len + Math.sin(a) * r1 * .9; r = Math.cos(a) * r1; }   // the rounded fingertip
-        const c = base.clone().addScaledVector(dir, d), row = [];
-        const [a, b, w] = blend(d, cuts, ids);
-        for (let j = 0; j < seg; j++) {
-          const ang = j / seg * Math.PI * 2, nrm = side.clone().multiplyScalar(Math.cos(ang) * 1.08).addScaledVector(side2, Math.sin(ang)).normalize();   // a touch flatter across the palm
-          const p = c.clone().addScaledVector(side, Math.cos(ang) * r * 1.08).addScaledVector(side2, Math.sin(ang) * r);
-          row.push(vert(p.x, p.y, p.z, nrm.x, nrm.y, nrm.z, a, b, w));
-        }
-        rings.push(row);
-      }
-      const tipC = base.clone().addScaledVector(dir, len + r1 * .9), [a, b, w] = blend(len, cuts, ids), tip = vert(tipC.x, tipC.y, tipC.z, dir.x, dir.y, dir.z, a, b, w);
-      for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < seg; j++) { const A = rings[i][j], B = rings[i][(j + 1) % seg], C = rings[i + 1][j], D = rings[i + 1][(j + 1) % seg]; IX.push(A, C, B, B, C, D); }
-      const last = rings[rings.length - 1]; for (let j = 0; j < seg; j++) IX.push(last[j], tip, last[(j + 1) % seg]);
-    };
-    FZ.forEach((z, k) => {                                       // fingers start a little inside the palm so the knuckles stay closed
-      const L = LEN(k), r = RAD(k), base = new THREE.Vector3(.03 * sgn, .004, z);
-      tube(base, new THREE.Vector3(0, -1, 0), new THREE.Vector3(sgn, 0, 0), .014 + L[0] + L[1] + L[2] - .004, r, r * .86,
-           [.014, .014 + L[0], .014 + L[0] + L[1]], [bi(root), bi(fingers[k][0]), bi(fingers[k][1]), bi(fingers[k][2])], 9);
-    });
-    tube(new THREE.Vector3(.018 * sgn, .062, -.038), new THREE.Vector3(0, -1, 0), new THREE.Vector3(sgn, 0, 0), .017 + .042 + .03, .0135, .0108, [.017, .059], [bi(root), bi(t0), bi(t1)], 9);
-    // the palm and back of the hand: a rounded block on the wrist bone
     const addBox = (geo, x, y, z, boneI) => { const p = geo.attributes.position, nn = geo.attributes.normal, o = P.length / 3; for (let i = 0; i < p.count; i++) vert(p.getX(i) + x, p.getY(i) + y, p.getZ(i) + z, nn.getX(i), nn.getY(i), nn.getZ(i), boneI, boneI, 0); const id = geo.index; for (let i = 0; i < id.count; i++) IX.push(o + id.getX(i)); };
-    addBox(roundBox(.038, .1, .092, .015), .027 * sgn, .036, 0, 0);
+    // (4.33) the glove: one stretchy skin over the whole hand. Palm, thumb pad, thumb and fingers are soft shapes that melt into the palm
+    // (the webbing and knuckles come from that), wrapped in a single surface (surface nets over the shape's distance field); each point
+    // follows the finger bone it sits on, blended across every joint, so it bends and creases instead of coming apart.
+    const FG = FZ.map((z, k) => { const L = LEN(k), r = RAD(k), j0 = fingers[k][0], d = new THREE.Vector3(0, -1, 0).applyEuler(j0.rotation), B = j0.position.clone().addScaledVector(d, -.014);
+      return { k, x: B.x, y0: B.y, z: B.z, d, fl: true, len: .014 + L[0] + L[1] + L[2] - .004, r0: r, r1: r * .82,
+      cuts: [.014, .014 + L[0], .014 + L[0] + L[1]], ids: [0, bi(fingers[k][0]), bi(fingers[k][1]), bi(fingers[k][2])] }; });
+    t0.rotation.set(.85, 0, -sgn * .3);                           // the thumb is made where it sits with the hand open (out from the palm), and bound there
+    { const R = new THREE.Vector3(0, -1, 0).applyEuler(t0.rotation), B = t0.position.clone().addScaledVector(R, -.017);
+      FG.push({ k: 4, x: B.x, y0: B.y, z: B.z, d: R, len: .017 + .04 + .027, r0: .012, r1: .0096, cuts: [.017, .057], ids: [0, bi(t0), bi(t1)] }); }   // the thumb
+    const along = (F, x, y, z) => F.d ? Math.max(0, Math.min(F.len, (x - F.x) * F.d.x + (y - F.y0) * F.d.y + (z - F.z) * F.d.z)) : Math.max(0, Math.min(F.len, F.y0 - y));
+    const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * .25; };
+    const fingerD = (F, x, y, z) => { const t = along(F, x, y, z); let r = F.r0 + (F.r1 - F.r0) * t / F.len;
+      for (let c = 1; c < F.cuts.length; c++) r *= 1 + .07 * Math.exp(-(((t - F.cuts[c]) / .005) ** 2));   // a little knuckle at each joint
+      if (F.d) return Math.hypot((x - (F.x + F.d.x * t)) / (F.fl ? 1.06 : 1), y - (F.y0 + F.d.y * t), z - (F.z + F.d.z * t)) - r;   // (fingers a touch flatter across the palm)
+      const dx = (x - F.x) / 1.06, dy = y - (F.y0 - t), dz = z - F.z; return Math.sqrt(dx * dx + dy * dy + dz * dz) - r; };   // (a touch flatter across the palm)
+    const palmD = (x, y, z) => { const lx = (x - .027 * sgn) * sgn, ly = y - .034 - .009 * Math.max(0, z / .045) ** 2,   /* (the pinky side of the palm ends sooner, following the knuckles) */ ty = Math.max(0, Math.min(1, (ly + .052) / .104));
+      const hx = .0175 * (1 - .12 * ty) + (lx > 0 ? .004 * (1 - (z / .046) ** 2) : 0), hz = .045 * (1 - .2 * ty), hy = .052, rr = lx > 0 ? .019 : .016;
+      const qx = Math.abs(lx) - (hx - rr), qy = Math.abs(ly) - (hy - rr), qz = Math.abs(z) - (hz - rr);
+      return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - rr; };
+    const padD = (x, y, z) => { const ex = (x - .018 * sgn) / .013, ey = (y - .05) / .03, ez = (z + .029) / .016, l = Math.sqrt(ex * ex + ey * ey + ez * ez); return (l - 1) * .012; };
+    const near = [0, 0];                                         // which part a point is nearest: -1 palm, else the finger / thumb
+    const sdf = (x, y, z) => { const pm = smin(palmD(x, y, z), padD(x, y, z), .008); let d = 1e9, best = -1, bd = pm;
+      for (const F of FG) { const f = fingerD(F, x, y, z); d = Math.min(d, smin(pm, f, F.k === 4 ? .005 : .007)); if (f < bd) { bd = f; best = F.k; } }
+      near[0] = best; return d; };
+    if (gloveMesh && gloveMesh.sgn !== sgn) {                       // the other hand: the same glove, mirrored
+      const G = gloveMesh; for (let v = 0; v < G.P.length; v += 3) { P.push(-G.P[v], G.P[v + 1], G.P[v + 2]); N.push(-G.N[v], G.N[v + 1], G.N[v + 2]); }
+      for (let v = 0; v < G.SI.length; v++) { SI.push(G.SI[v]); SW.push(G.SW[v]); } for (let t = 0; t < G.IX.length; t += 3) IX.push(G.IX[t], G.IX[t + 2], G.IX[t + 1]);
+    } else { const hx = .0017, hy = .0026, hz = .0017, x0 = (sgn > 0 ? -.016 : -.062), y0 = -.128, z0 = -.112, nx = Math.ceil(.078 / hx), ny = Math.ceil(.238 / hy), nz = Math.ceil(.166 / hz);   // (finer across the fingers than along them)
+      const V = new Float32Array((nx + 1) * (ny + 1) * (nz + 1)), id = (i, j, k) => (k * (ny + 1) + j) * (nx + 1) + i, BS = 4;
+      for (let K = 0; K <= nz; K += BS) for (let J = 0; J <= ny; J += BS) for (let I = 0; I <= nx; I += BS) {   // only near the surface in full detail: far blocks just take the sign
+        const d0 = sdf(x0 + (I + BS / 2) * hx, y0 + (J + BS / 2) * hy, z0 + (K + BS / 2) * hz), far = Math.abs(d0) > 1.6 * Math.hypot(hx, hy, hz) * BS / 2 + .002;
+        for (let k = K; k < Math.min(K + BS, nz + 1); k++) for (let j = J; j < Math.min(J + BS, ny + 1); j++) for (let i = I; i < Math.min(I + BS, nx + 1); i++) V[id(i, j, k)] = far ? d0 : sdf(x0 + i * hx, y0 + j * hy, z0 + k * hz);
+      }
+      const cid = (i, j, k) => (k * ny + j) * nx + i, CV = new Int32Array(nx * ny * nz).fill(-1), CO = [[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
+      const ED = [[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]], base = P.length / 3, cv = new Float32Array(8);
+      for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        let m = 0; for (let c = 0; c < 8; c++) { cv[c] = V[id(i + CO[c][0], j + CO[c][1], k + CO[c][2])]; if (cv[c] < 0) m |= 1 << c; }
+        if (m === 0 || m === 255) continue;
+        let sx = 0, sy = 0, sz = 0, n = 0;
+        for (const [a, b] of ED) if ((cv[a] < 0) !== (cv[b] < 0)) { const t = cv[a] / (cv[a] - cv[b]); sx += CO[a][0] + (CO[b][0] - CO[a][0]) * t; sy += CO[a][1] + (CO[b][1] - CO[a][1]) * t; sz += CO[a][2] + (CO[b][2] - CO[a][2]) * t; n++; }
+        let px = x0 + (i + sx / n) * hx, py = y0 + (j + sy / n) * hy, pz = z0 + (k + sz / n) * hz;
+        const e = .0004, grad = () => { const gx = sdf(px + e, py, pz) - sdf(px - e, py, pz), gy = sdf(px, py + e, pz) - sdf(px, py - e, pz), gz = sdf(px, py, pz + e) - sdf(px, py, pz - e), l = Math.hypot(gx, gy, gz) || 1; return [gx / l, gy / l, gz / l]; };
+        const g = grad(), d1 = sdf(px, py, pz); px -= g[0] * d1; py -= g[1] * d1; pz -= g[2] * d1;   // settle onto the surface
+        sdf(px, py, pz); const nb = near[0];
+        let a = 0, b = 0, w = 0;
+        if (nb >= 0) { const F = FG[nb], r = blend(along(F, px, py, pz), F.cuts, F.ids); a = r[0]; b = r[1]; w = r[2]; }
+        CV[cid(i, j, k)] = vert(px, py, pz, g[0], g[1], g[2], a, b, w);
+      }
+      const quad = (a, b, c, d, flip) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; if (flip) IX.push(a, c, b, a, d, c); else IX.push(a, b, c, a, c, d); };
+      for (let k = 1; k < nz; k++) for (let j = 1; j < ny; j++) for (let i = 0; i < nx; i++) { const s0 = V[id(i, j, k)] < 0; if (s0 === (V[id(i + 1, j, k)] < 0)) continue;   // edges along x
+        quad(CV[cid(i, j - 1, k - 1)], CV[cid(i, j, k - 1)], CV[cid(i, j, k)], CV[cid(i, j - 1, k)], !s0); }
+      for (let k = 1; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 1; i < nx; i++) { const s0 = V[id(i, j, k)] < 0; if (s0 === (V[id(i, j + 1, k)] < 0)) continue;   // along y
+        quad(CV[cid(i - 1, j, k - 1)], CV[cid(i - 1, j, k)], CV[cid(i, j, k)], CV[cid(i, j, k - 1)], !s0); }
+      for (let k = 0; k < nz; k++) for (let j = 1; j < ny; j++) for (let i = 1; i < nx; i++) { const s0 = V[id(i, j, k)] < 0; if (s0 === (V[id(i, j, k + 1)] < 0)) continue;   // along z
+        quad(CV[cid(i - 1, j - 1, k)], CV[cid(i, j - 1, k)], CV[cid(i, j, k)], CV[cid(i - 1, j, k)], !s0); }
+      for (let t = 0; t < IX.length; t += 3) {                    // every triangle facing out (by the surface's own direction)
+        const A = IX[t] * 3, B = IX[t + 1] * 3, C = IX[t + 2] * 3, ux = P[B] - P[A], uy = P[B + 1] - P[A + 1], uz = P[B + 2] - P[A + 2], vx = P[C] - P[A], vy = P[C + 1] - P[A + 1], vz = P[C + 2] - P[A + 2];
+        const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx; if (cx * N[A] + cy * N[A + 1] + cz * N[A + 2] < 0) { const tmp = IX[t + 1]; IX[t + 1] = IX[t + 2]; IX[t + 2] = tmp; } }
+      gloveMesh = { sgn, P: P.slice(), N: N.slice(), SI: SI.slice(), SW: SW.slice(), IX: IX.slice() };
+    }
     const cuffStart = IX.length;
     addBox(new THREE.CylinderGeometry(.03, .028, .05, 14), .022 * sgn, .08, 0, 0);            // a slim wristband that sits inside the sleeve
     const geo = new THREE.BufferGeometry();
@@ -13702,13 +13738,13 @@ function vrHandsParts() {
     g.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones));
     const gh = new THREE.SkinnedMesh(geo, ghost); gh.frustumCulled = false; gh.renderOrder = 997; gh.visible = false; gh.bind(mesh.skeleton, mesh.bindMatrix); g.add(gh);
     g.visible = false; scene.add(g);
-    return { g, fingers, thumb: [t0, t1], ghostParts: [gh], sgn };
+    return { g, fingers, thumb: [t0, t1], ghostParts: [gh], sgn, spl: SPL };
   };
   return vrHandsObj = { L: make(-1), R: make(1) };
 }
 function poseHand(H, curl, idx, th, mf) {                   // curl 0 = open flat, 1 = a fist round the grip; the index finger follows the trigger; mf: the middle finger up (0-1)
   H.fingers.forEach((f, k) => { let c = k === 0 ? idx : curl; if (mf) c = k === 1 ? c * (1 - mf) : c + (1 - c) * mf;
-    f[0].rotation.set(0, 0, -H.sgn * c * 1.5); f[1].rotation.set(0, 0, -H.sgn * c * 1.55); f[2].rotation.set(0, 0, -H.sgn * c * 1.0); });   // fingers close toward the palm
+    f[0].rotation.set(H.spl[k] * (1 - .7 * c), 0, -H.sgn * c * 1.5); f[1].rotation.set(0, 0, -H.sgn * c * 1.55); f[2].rotation.set(0, 0, -H.sgn * c * 1.0); });   // fingers close toward the palm
   if (mf) th = th + (1 - th) * mf;                                // (the thumb folds over the curled fingers)
   H.thumb[0].rotation.set(.85 - th * .25, 0, -H.sgn * (.3 + th * .6)); H.thumb[1].rotation.set(0, 0, -H.sgn * th * .7);
 }
