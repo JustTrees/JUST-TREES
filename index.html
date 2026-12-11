@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.30";              // Just Trees
+const VERSION = "4.31";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -13192,7 +13192,7 @@ function vrTick(dt) {
   vr.binos = (gameMode === "hike" || !vr.gunOut) && !!main && !!off && main.grip > .5 && off.grip > .5 && main.pos.distanceTo(I.head) < .3 && off.pos.distanceTo(I.head) < .3;
   if (BW.on && main && state === "play" && !vr.binos && edge("bwcall", main.b)) bwCall(); else if (!BW.on) edge("bwcall", 0);   // bird watching: B whistles your call (4.11: A is the camera)
   bwCamTick(main, dt);                                                  // (4.11) the camera
-  if (BW.on) edge("photo", 0);
+  if (BW.on && !DEV.ok) edge("photo", 0);   // (4.31: in Dev the binoculars take a full photo in bird watching too)
   else if (vr.binos && DEV.ok && state === "play" && edge("photo", main ? main.trig : 0)) PHOTO.want = true; else if (!vr.binos) edge("photo", 0);   // the Dev camera
   if (vr.binos) { const B = vrBinos(); B.visible = true; B.position.copy(main.pos).add(off.pos).multiplyScalar(.5); B.quaternion.copy(main.rayQ).slerp(off.rayQ, .5); vr.zoom = Math.max(0, Math.min(binoFovs().length - 1, vr.zoom)); }
   else if (binos) binos.visible = false;
@@ -14227,6 +14227,10 @@ function photoRefresh() {                                     // the list (newes
     if (VRUI.panels.photos) uiDraw(VRUI.panels.photos); }).catch(() => { PHOTO.say = "Photos can't be kept in this browser"; PHOTO.sayT = performance.now(); });
 }
 function photoDelete(id) { const im = PHOTO.img.get(id); if (im) { URL.revokeObjectURL(im.src); PHOTO.img.delete(id); } PHOTO.del = -1; return photoReq("readwrite", st => st.delete(id)).then(photoRefresh); }
+function photoDownload(blob, t, tag) {                         // (4.31) a picture to this device's Downloads (any photo: the Dev camera's or the bird camera's)
+  const a = document.createElement("a"), u = URL.createObjectURL(blob), d = new Date(t || Date.now()), z = n => String(n).padStart(2, "0");
+  a.href = u; a.download = "just-trees-" + (tag ? tag + "-" : "") + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + "-" + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds()) + ".jpg"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); return a.download;
+}
 function photoSave(ph) {                                       // to the headset's Downloads
   const a = document.createElement("a"), u = URL.createObjectURL(ph.blob), d = new Date(ph.id), z = n => String(n).padStart(2, "0");
   a.href = u; a.download = "just-trees-" + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + "-" + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds()) + ".jpg"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
@@ -19184,6 +19188,7 @@ function bwCamShoot() {                                               // the tri
   const px = bwShot(BW.photoRT, cam, BW.filter, true), cv = document.createElement("canvas"); cv.width = W; cv.height = Hh;
   { const g = cv.getContext("2d"), img = g.createImageData(W, Hh), d = img.data; for (let y = 0; y < Hh; y++) d.set(px.subarray((Hh - 1 - y) * W * 4, (Hh - y) * W * 4), y * W * 4); for (let i = 3; i < d.length; i += 4) d[i] = 255; g.putImageData(img, 0, 0);
     if (camEnh()) { const c2 = document.createElement("canvas"); c2.width = W; c2.height = Hh; const g2 = c2.getContext("2d"); g2.filter = "contrast(1.08) saturate(1.18) brightness(1.03)"; g2.drawImage(cv, 0, 0); g.clearRect(0, 0, W, Hh); g.drawImage(c2, 0, 0); } }
+  if (DEV.ok) cv.toBlob(bl => { if (bl) photoReq("readwrite", st => st.put({ id: Date.now(), blob: bl, w: W, h: Hh, at: GLOBE && GLOBE.lat !== undefined ? [+GLOBE.lat.toFixed(4), +GLOBE.lon.toFixed(4)] : null, mode: "birds", zoom: +V.fov.toFixed(1) })).then(() => PHOTO.list.unshift({ id: 0 })).catch(() => {}); }, "image/jpeg", .92);   // (4.31) Dev: every camera photo in Dev → Photos too, full size
   if (!h || h.hid) { vrBanner(h ? "Something's in the way of the bird" : "No bird in the middle of the picture (kept in your camera roll anyway)", 2, 2); bwRollAdd(cv, null, 0, 0, false); return; }
   let st = bwStars(h); const blur = camStab() === 0 && BW.handW > 1.2 && !BW.lock; if (blur && st > 1) st--;   // (a shaky hand, no stabiliser: a softer picture)
   const sp = h.B.sp, master = !!(BW.lock === h.B && BW.lockT > 1 && st >= 2);
@@ -19252,6 +19257,7 @@ function bwRollPanel() {                                              // the cam
   for (let i = 0; i < 10; i++) uiBtn(Pn, ...tile(i, 5), 280, 200, "", () => { const r = mine()[i]; if (r) BW.rollPick = r.id; }, { ghost: true, personal: true, hide: () => !BW.rollSel });
   const pick = () => (BW.rollAll || []).find(r => r.id === BW.rollPick);
   uiBtn(Pn, 480, 830, 340, 80, "Save to book", () => { const r = pick(); if (r) bwBookAdd(r).then(ok => { if (ok) vrBanner("Saved in the bird book", 1.5, 1); }); }, { fs: 32, personal: true, hide: () => !BW.rollSel || !pick() || BW.rollSel === "none" });
+  uiBtn(Pn, 80, 830, 380, 80, "Download", () => { const r = pick(); if (r && r.blob) vrBanner("Saved to Downloads: " + photoDownload(r.blob, r.t, "bird"), 3, 1); }, { fs: 32, personal: true, hide: () => !BW.rollSel || !pick() });   // (4.31) the picture to this device's Downloads
   uiBtn(Pn, 840, 830, 260, 80, "Delete", () => { const r = pick(); if (r) bwReq("roll", "readwrite", s => s.delete(r.id)).then(() => { BW.rollPick = null; BW.img.delete("p" + r.id); bwUiRefresh(); }); }, { fs: 32, personal: true, hide: () => !BW.rollSel || !pick(), paintCol: "#6a3a32" });
   uiBtn(Pn, 1120, 830, 400, 80, "All birds", () => { BW.rollSel = null; BW.rollPick = null; }, { fs: 32, personal: true, hide: () => !BW.rollSel });
   uiBtn(Pn, 80, 910, 260, 76, "Back", () => { BW.rollSel = null; vruiOpen(state === "play" ? "pause" : "home"); }, { fs: 36, personal: true });
