@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.48";              // Just Trees
+const VERSION = "4.49";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -16759,7 +16759,7 @@ function pcxInputs() {                                             // the "contr
   const headQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(PCX.pitch, PCX.yaw + vr.yaw, 0, "YXZ"));
   const at = (x, y, z) => head.clone().add(new THREE.Vector3(x, y, z).applyQuaternion(headQ)), sg = set.hand === "right" ? 1 : -1, k = pcxDown;
   const grabE = k("KeyE") ? 1 : 0, wh = PCX.wheel, menuP = PCX.menu > 0 ? 1 : 0;   // (one-frame pulses: cleared at the end of the frame in pcxTick, since the inputs are read more than once a frame)
-  const main = { pos: at(sg * .17, -.24, -.34), q: headQ.clone(), rayPos: at(0, -.015, -.05), rayQ: headQ.clone(), trig: PCX.mb[0] ? 1 : 0, grip: grabE, stickBtn: 0, a: k("KeyF") ? 1 : 0, b: k("KeyV") ? 1 : 0, sx: 0, sy: wh };
+  const main = { pos: at(sg * .17, -.24, -.34), q: headQ.clone(), rayPos: at(0, -.015, -.05), rayQ: headQ.clone(), trig: PCX.mb[0] ? 1 : 0, grip: grabE, stickBtn: 0, a: k("KeyF") || PCX.camTog ? 1 : 0, b: k("KeyV") ? 1 : 0, sx: 0, sy: wh };
   const off = { pos: at(-sg * .17, -.26, -.32), q: headQ.clone(), rayPos: at(-sg * .17, -.26, -.32), rayQ: headQ.clone(), trig: k("KeyQ") ? 1 : 0, grip: grabE, stickBtn: k("ShiftLeft") || k("ShiftRight") ? 1 : 0,
     a: k("KeyB") ? 1 : 0, b: menuP, sx: MTC.j ? MTC.jx : (k("KeyD") ? 1 : 0) - (k("KeyA") ? 1 : 0), sy: MTC.j ? MTC.jy : (k("KeyS") ? 1 : 0) - (k("KeyW") ? 1 : 0) };   // (4.30: a phone's stick is smooth)
   if (MTC.tap && (VRUI.on || state !== "play")) { main.rayPos.copy(head); main.rayQ.setFromUnitVectors(new THREE.Vector3(0, 0, -1), MTC.tap); main.trig = MTC.press > 0 ? 1 : 0; }   // (4.30) a phone: tap a menu button where it is
@@ -16807,7 +16807,7 @@ function pcxTick(dt) {                                             // (each fram
   const I = pcxInputs(), se = state === "play" ? pcxSeatEye() : null;
   const I0 = !se && state === "play" && vr.I && vr.I.head && vr.I.headQ ? vr.I : I;   // (3.79) on foot: the same head the gun was put in your hand from this frame, so the gun sits dead still in your view while you walk
   camera.position.copy(I0.head); camera.quaternion.copy(I.headQ);              // (3.76) on a vehicle: the view locked to the seat, the ups and downs smoothed
-  if (se) { PCX.rideY = PCX.rideY === undefined ? se.y : PCX.rideY + (se.y - PCX.rideY) * Math.min(1, dt * 16); camera.position.set(se.x, PCX.rideY, se.z); } else PCX.rideY = undefined; PCX.wheel = 0; if (PCX.menu > 0) PCX.menu--;
+  if (se) { PCX.rideY = PCX.rideY === undefined ? se.y : PCX.rideY + (se.y - PCX.rideY) * Math.min(1, dt * 16); camera.position.set(se.x, PCX.rideY, se.z); } else PCX.rideY = undefined; PCX.wheel = 0; PCX.camTog = 0; if (PCX.menu > 0) PCX.menu--;
   const zf = vr.camVF && state === "play" ? bwCamView().fov : vr.scoped ? scopeFovs()[vr.zoom] : vr.binos ? (binoFovs()[vr.zoom] || 11) : vr.ads && vr.gun && vr.gun.visible ? 50 : PCX.fov, a = innerWidth / Math.max(1, innerHeight);   // (no scope: down the sights, a little closer)
   if (Math.abs(camera.fov - zf) > .01 || Math.abs(camera.aspect - a) > .001) { camera.fov = zf; camera.aspect = a; camera.updateProjectionMatrix(); }
   const scp = !!(vr.scoped || vr.binos) && state === "play", play = state === "play" && !VRUI.on;
@@ -16908,7 +16908,8 @@ for (const [ev, f] of [["keydown", e => {                          // (capture: 
   ["mousemove", e => { if (!PCX.on) return; e.stopImmediatePropagation(); if (document.pointerLockElement !== renderer.domElement) return;
     const zs = camera.fov / 75; PCX.yaw -= e.movementX * .0022 * zs; PCX.pitch = Math.max(-1.5, Math.min(1.5, PCX.pitch - e.movementY * .0022 * zs)); }],
   ["wheel", e => { if (!PCX.on) return; e.stopImmediatePropagation(); if (Math.abs(e.deltaY) < 1) return;
-    if (state === "play" && !VRUI.on && !vr.scoped && !vr.binos && !pcxDown("KeyQ") && ARMED()) pcxGunStep(e.deltaY > 0 ? 1 : -1); else PCX.wheel = e.deltaY < 0 ? -1 : 1; }]]) addEventListener(ev, f, { capture: true, passive: ev !== "wheel" && ev !== "keydown" && ev !== "mousedown" });
+    if (state === "play" && !VRUI.on && BW.on && !vr.camVF && !vr.binos) PCX.camTog = 1;   // (4.49) bird watching: the wheel swaps empty hands and the camera (looking through it, right click, it zooms)
+    else if (state === "play" && !VRUI.on && !vr.scoped && !vr.binos && !pcxDown("KeyQ") && ARMED()) pcxGunStep(e.deltaY > 0 ? 1 : -1); else PCX.wheel = e.deltaY < 0 ? -1 : 1; }]]) addEventListener(ev, f, { capture: true, passive: ev !== "wheel" && ev !== "keydown" && ev !== "mousedown" });
 
 /* ---------------- Player ---------------- */
 let footEnv = { snow: false, sandy: false, leaves: false, snowLine: 1e9 };
@@ -19835,7 +19836,7 @@ function bwAddXp(n) {
 }
 function bwCamModel() {
   if (BW.camM) { if (BW.camTierN !== camTier().n) bwCamShell(); return BW.camM; } const g = new THREE.Group();
-  const W = 384, Hh = 216; BW.vfRT = new THREE.WebGLRenderTarget(W, Hh); BW.vfRT.texture.encoding = THREE.sRGBEncoding; BW.vfCam = new THREE.PerspectiveCamera(30, W / Hh, .1, 3000);
+  const W = 384, Hh = 216; BW.vfRT = new THREE.WebGLRenderTarget(W, Hh); BW.vfRT.texture.encoding = THREE.sRGBEncoding; BW.vfRT.texture.internalFormat = "RGBA8"; BW.vfRT.isXRRenderTarget = true;   /* (4.49: like the photo targets: a plain sRGB one crashed the graphics on PC, the black screen) */ BW.vfCam = new THREE.PerspectiveCamera(30, W / Hh, .1, 3000);
   BW.hudCv = document.createElement("canvas"); BW.hudCv.width = 384; BW.hudCv.height = 216; BW.hudTex = new THREE.CanvasTexture(BW.hudCv);
   g.visible = false; scene.add(g); BW.camQ = new THREE.Quaternion(); BW.camZ = 1; BW.filter = 0; BW.camM = g; bwCamShell();
   return g;
@@ -19870,7 +19871,7 @@ const _camHQ = new THREE.Quaternion(), _camTilt = new THREE.Quaternion().setFrom
 function bwCamTick(main, dt, off) {                                   // (each frame, in the bird world) the camera in your hand
   const M = bwCamModel(); vr.camVF = false;
   if (!BW.on || state !== "play") { M.visible = false; BW.camOut = false; edge("camA", 0); edge("camT", 0); return; }
-  if (main && !vr.binos && edge("camA", main.a)) { BW.camOut = !BW.camOut; gunFoley(BW.camOut ? [[0, 2200, .02, .1], [.05, 1600, .03, .08]] : [[0, 1400, .03, .08]]); if (BW.camOut) { BW.camQ.copy(main.rayQ || main.q); BW.lock = null; vrBanner("Camera: stick up/down zooms, trigger takes the photo · A puts it away", 3, 1); } }
+  if (main && !vr.binos && edge("camA", main.a)) { BW.camOut = !BW.camOut; gunFoley(BW.camOut ? [[0, 2200, .02, .1], [.05, 1600, .03, .08]] : [[0, 1400, .03, .08]]); if (BW.camOut) { BW.camQ.copy(main.rayQ || main.q); BW.lock = null; vrBanner(PCX.on ? "Camera: right click to look through it, scroll to zoom while you do · click takes the photo · scroll puts it away" : "Camera: stick up/down zooms, trigger takes the photo · A puts it away", 3, 1); } }
   if (!BW.camOut || !main || vr.binos) { M.visible = false; edge("camT", 0); return; }
   // (4.34) held like a camera, not a sword: the grip in your hand, the body out to the side, the lens level when your hand is upright
   // (the controller's pointing ray aims high when you hold it like a camera grip, so the lens is tipped down from it). PC: dead on the crosshair.
