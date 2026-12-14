@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.47";              // Just Trees
+const VERSION = "4.48";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -10623,7 +10623,7 @@ function lifeFxTick(dt, t) {
   let b = "temperate", season = "summer"; try { const L = ENDLESS && ENDLESS.here ? ENDLESS.envL[ENDLESS.here.k] : null; if (L) { b = L.biome || ENDLESS.here.b; season = L.season; } else { b = (soundEnv && soundEnv.biome) || b; season = (soundEnv && soundEnv.season) || season; } } catch (_) {}
   const nk = typeof NIGHT_K === "number" ? NIGHT_K : 0, wet = !!(weather && weather.precip), cold = b === "polar" || b === "tundra" || season === "winter", warm = season === "summer" || season === "tropical", lush = !/desert|badlands|polar|tundra/.test(b);
   const day = 1 - nk, dusk = Math.max(0, Math.min(1, nk * 2.2)) * (1 - Math.max(0, nk - .9) * 5);
-  const on = [ !wet && !cold && lush && (warm || season === "spring") ? day * .9 : 0,                                // butterflies
+  const on = [ 0,                                                                                                    // butterflies (4.48: Ron: off)
                !wet && !cold && warm && /temperate|swamp|birchmaple|tropical|rainforest|redwood/.test(b) ? Math.max(dusk, nk * .8) : 0,   // fireflies
                season === "fall" && /temperate|birchmaple|boreal|redwood|swamp/.test(b) ? .9 : 0,                    // leaves
                !wet && !cold && lush && (season === "spring" || warm) ? day * .7 : 0,                                // pollen
@@ -14758,7 +14758,7 @@ function bayoStab(o, dir) {                                      // what the bla
     if (raptorRushing(A) && aHead) { hitAnimal(A, aT, 1e6, true, null); if (!A.dead && !(A.net && mpNetGuest())) { A.hp = 0; killAnimal(A, aT); } vrBanner("Kill strike!", 3, 3); buzz(sd, 1, 140); gunFoley([[0, 900, .04, .5], [.03, 140, .18, .6]]); return; }
     hitAnimal(A, aT, BAYO.dmg, aHead, null); buzz(sd, .9, 90); gunFoley([[0, 700, .03, .4], [.02, 180, .12, .5]]); return;
   }
-  if (ph) { const dm = Math.round(BAYO.pdmg * (ph.head ? 1.6 : 1)); mpSendTo(ph.L, { t: "hit", d: dm, hd: ph.head }); myDmg(dm, null); hitTick(ph.head); buzz(sd, .9, 90); gunFoley([[0, 700, .03, .4], [.02, 180, .12, .5]]); return; }
+  if (ph) { const dm = Math.round(BAYO.pdmg * (ph.head ? 1.6 : 1)); mpSendTo(ph.L, { t: "hit", d: dm, hd: ph.head }); myDmg(dm, null); hitTick(ph.head); if (ph.L.R && ph.L.R.head) dmgNum(ph.L.R.head, dm, ph.L.id, ph.head ? 1 : 0); buzz(sd, .9, 90); gunFoley([[0, 700, .03, .4], [.02, 180, .12, .5]]); return; }
   if (VB.list.length && gameMode === "pvp" && vbBullet(fake, o, dir, reach)) { buzz(sd, .9, 90); gunFoley([[0, 700, .03, .4], [.02, 180, .12, .5]]); return; }
   gunFoley([[0, 1400, .05, .12]]); buzz(sd, .2, 20);                // a jab at the air: just the swish
 }
@@ -18276,7 +18276,7 @@ function nadeBoom(p, remote) {
   if (gameMode === "pvp" && MP.on) for (const L of MP.links.values()) {
     const R = L.R; if (!L.open || L.bad || !R || !R.alive || (teamsOn() && mpMate(L))) continue;   // (no friendly fire)
     const rd = Math.min(R.head.distanceTo(p), new THREE.Vector3(R.head.x, R.feet + .3, R.head.z).distanceTo(p));
-    if (rd < NADE.R) { const dm = Math.max(10, Math.round(120 * (1 - rd / NADE.R))); mpSendTo(L, { t: "hit", d: dm, hd: false }); myDmg(dm, null); hitTick(); }
+    if (rd < NADE.R) { const dm = Math.max(10, Math.round(120 * (1 - rd / NADE.R))); mpSendTo(L, { t: "hit", d: dm, hd: false }); myDmg(dm, null); hitTick(); if (L.R && L.R.head) dmgNum(L.R.head, dm, L.id, 0); }
   }
 }
 function boomSound(d) {
@@ -20066,6 +20066,7 @@ function bwBookPanel() {
   uiBtn(Bk, 80, 910, 260, 76, "Back", () => vruiOpen(state === "play" ? "pause" : "home"), { fs: 36, personal: true });
 }
 function pvpHud(I, dt) {
+  dmgNumTick(dt);                                                        // (4.48) your damage numbers
   archTick(I, dt); bwTick(I, dt);
   ufoTick(I, dt); blTick(dt);
   const show = (gameMode === "pvp" || gameMode === "hunt" || !!MP.code) && vr.on && state === "play" && !VRUI.on && !ARCH.on;   // always there (not hiking alone)
@@ -21731,6 +21732,40 @@ function vbRayOne(B, from, dir, maxT) {
   const e = vbEye(B); _vbR.head.set(e[0], e[1] + .05, e[2]); _vbR.feet = B.y; _vbR.C = null; return mpHitOne(_vbR, from, dir, maxT);
 }
 const _vbH = new THREE.Vector3();
+/* (4.48) damage numbers in deathmatch: your hits show "-N" floating up from where they landed (white; gold for a head shot; red when it's the
+   kill). Built so full auto can't glitch it: the digits are drawn once into one picture, there are 16 number tags made at the start and reused,
+   and rapid hits on the same target add up on one number. They never get smaller than about 1.7 degrees tall, so you can read them far off,
+   and through a scope or the binoculars they're shrunk by the zoom so they don't fill the view. Only you see yours. */
+const DMGN = { tags: [], tex: null, geos: null, cells: "0123456789-" }, _dnV = new THREE.Vector3(), _dnQ = new THREE.Quaternion();
+function dmgNumInit() {
+  if (DMGN.tex) return; const cv = document.createElement("canvas"); cv.width = 704; cv.height = 96; const g = cv.getContext("2d");
+  g.font = "bold 78px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
+  [...DMGN.cells].forEach((ch, i) => { const x = 32 + i * 64; g.lineWidth = 12; g.strokeStyle = "#000"; g.strokeText(ch, x, 52); g.fillStyle = "#fff"; g.fillText(ch, x, 52); });
+  DMGN.tex = new THREE.CanvasTexture(cv);
+  DMGN.geos = [...DMGN.cells].map((_, i) => { const q = new THREE.PlaneGeometry(.62, .93), uv = q.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setX(k, (i * 64 + uv.getX(k) * 64) / 704); return q; });
+  for (let n = 0; n < 16; n++) { const mat = new THREE.MeshBasicMaterial({ map: DMGN.tex, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false }), grp = new THREE.Group(), glyphs = [];
+    for (let c = 0; c < 6; c++) { const m = new THREE.Mesh(DMGN.geos[0], mat); m.renderOrder = 989; m.frustumCulled = false; grp.add(m); glyphs.push(m); }
+    grp.visible = false; scene.add(grp); DMGN.tags.push({ grp, mat, glyphs, t: 9, key: null, v: 0, kind: 0, p: new THREE.Vector3() }); }
+}
+function dmgNum(at, dm, key, kind) {                                  // kind: 0 a hit, 1 a head shot, 2 the kill
+  dm = Math.round(dm); if (!(dm > 0) || !at) return; dmgNumInit();
+  let T = key != null ? DMGN.tags.find(q => q.key === key && q.t < .9) : null;
+  if (T) { T.v += dm; T.t = Math.min(T.t, .15); T.kind = Math.max(T.kind, kind); }
+  else { T = DMGN.tags.reduce((a, b) => b.t > a.t ? b : a); T.v = dm; T.t = 0; T.key = key; T.kind = kind; T.p.copy(at); T.p.y += .25; }
+  const s = "-" + Math.min(99999, T.v);
+  T.glyphs.forEach((m, i) => { const ch = s[i]; m.visible = !!ch; if (ch) { m.geometry = DMGN.geos[DMGN.cells.indexOf(ch)]; m.position.x = (i - (s.length - 1) / 2) * .58; } });
+  T.mat.color.set(T.kind === 2 ? 0xff4a3a : T.kind === 1 ? 0xffd23a : 0xffffff);
+}
+function dmgNumTick(dt) {                                              // (every frame) rising, fading, facing you, sized for the distance and the zoom
+  if (!DMGN.tex) return; const I = vr.on && vr.I; if (I) { _dnV.copy(I.head); _dnQ.copy(I.headQ); } else { camera.getWorldPosition(_dnV); camera.getWorldQuaternion(_dnQ); }
+  const zv = vr.on && (vr.scoped || vr.binos) ? Math.max(1, vr.zoomK || 1) : 1, zp = Math.max(1, Math.tan(36 * Math.PI / 180) / Math.tan(camera.fov * Math.PI / 360)), z = Math.max(zv, PCX.on ? zp : 1);
+  for (const T of DMGN.tags) {
+    if (T.t >= 1.25 || state !== "play") { T.grp.visible = false; if (state !== "play") T.t = 9; continue; }
+    T.t += dt; const d = T.p.distanceTo(_dnV), h = Math.max(.42, d * .03) / z;
+    T.grp.scale.setScalar(h); T.grp.position.copy(T.p); T.grp.position.y += T.t * 1.1 * h; T.grp.quaternion.copy(_dnQ);
+    T.mat.opacity = T.t < .85 ? 1 : Math.max(0, 1 - (T.t - .85) / .4); T.grp.visible = true;
+  }
+}
 function myDmg(dm, t) { MP.dmg = (MP.dmg || 0) + dm; MP.lastDmg = t && t.gun === "hunt" ? dm : 0; }   // damage you've done (the killing shot's size picks the kill sound)
 function vbBullet(t, a, d, maxT) {                                            // nearest thing this bullet reaches this step; applies the hit
   let best = null;
@@ -21748,6 +21783,7 @@ function vbBullet(t, a, d, maxT) {                                            //
   else if (w.conn !== undefined) mpSendTo(w, { t: "hit", d: dmg, hd: best.head, b: t.bot.i });
   else if (mpGuest()) { mpSendHost({ t: "bh", i: w.i, d: dmg, hd: best.head ? 1 : 0 }); hitTick(best.head, sn); }
   else { vbDamage(w, dmg, best.head, shooter, t.from); if (!t.bot) hitTick(best.head, sn); }
+  if (!t.bot && w !== "me") dmgNum(_vbH.copy(a).addScaledVector(d, best.t), dmg, w.conn !== undefined ? w.id : "b" + w.i, w.conn === undefined && w.alive === false ? 2 : best.head ? 1 : 0);   // (4.48) your number
   return best;
 }
 function vbWhiz(t, a, d, len, shooter) {                                      // a bullet going past makes a bot jumpy (and tells it someone's there)
@@ -21767,7 +21803,7 @@ function vbBlast(p) {                                                          /
   for (const B of VB.list) {
     if (!B.alive || B.x === undefined || vbMate(B.id, mpMyId())) continue;
     const rd = Math.min(Math.hypot(B.x - p.x, B.y + 1.5 - p.y, B.z - p.z), Math.hypot(B.x - p.x, B.y + .3 - p.y, B.z - p.z));
-    if (rd < NADE.R) { const dmg = Math.max(10, Math.round(120 * (1 - rd / NADE.R))); myDmg(dmg, null); if (mpGuest()) mpSendHost({ t: "bh", i: B.i, d: dmg, hd: 0 }); else vbDamage(B, dmg, false, mpMyId(), p.clone()); hitTick(); }
+    if (rd < NADE.R) { const dmg = Math.max(10, Math.round(120 * (1 - rd / NADE.R))); myDmg(dmg, null); if (mpGuest()) mpSendHost({ t: "bh", i: B.i, d: dmg, hd: 0 }); else vbDamage(B, dmg, false, mpMyId(), p.clone()); hitTick(); dmgNum(new THREE.Vector3(B.x, (B.y || 0) + 1.6, B.z), dmg, "b" + B.i, B.alive === false ? 2 : 0); }
   }
 }
 function vbDamage(B, dmg, head, by, from) {                                  // host / solo: a hit on a bot (shield first, like a player)
@@ -22876,7 +22912,7 @@ function bulletStep(t, dt) {                                // move one frame al
   if (bh) { rh = null; end = a.clone().addScaledVector(d, bh.t); h = { kind: null }; }
   const gl = GUNLAB.on && !t.remote && !t.bot ? gunLabHit(a, d, rh ? rh.t : end ? a.distanceTo(end) : seg) : null;   // the range's dummies
   if (gl) { rh = null; end = a.clone().addScaledVector(d, gl.t); h = { kind: null }; gunLabDamage(gl.D, shotDmg(t, gl.head, end), gl.head); hitTick(gl.head, t.gun === "hunt" ? 100 : 0); }
-  if (rh) { end = a.clone().addScaledVector(d, rh.t); h = { kind: null }; const dm = shotDmg(t, rh.head, end); mpSendTo(rh.L, { t: "hit", d: dm, hd: rh.head }); myDmg(dm, t); hitTick(rh.head, t.gun === "hunt" ? dm : 0); }
+  if (rh) { end = a.clone().addScaledVector(d, rh.t); h = { kind: null }; const dm = shotDmg(t, rh.head, end); mpSendTo(rh.L, { t: "hit", d: dm, hd: rh.head }); myDmg(dm, t); hitTick(rh.head, t.gun === "hunt" ? dm : 0); dmgNum(end, dm, rh.L.id, rh.head ? 1 : 0); }
   const pos = end || b, out = !end && outMap(b.x, b.z);
   t.gone += a.distanceTo(pos); a.copy(pos);
   const cd = pos.distanceTo(camera.position), vd = _bT.copy(t.v).normalize(), w = .006 + cd * .0005;   // thin
