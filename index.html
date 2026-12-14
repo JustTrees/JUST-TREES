@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.43";              // Just Trees
+const VERSION = "4.44";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -15394,7 +15394,7 @@ function charSelf(dt, I) {
   const f = _chV.set(0, 0, -1).applyQuaternion(I.headQ), yaw = Math.atan2(-f.x, -f.z), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
   const sc = Math.max(.85, Math.min(1.2, vr.stand / C.rest.eye)); C.top.scale.setScalar(sc);   // the body's eyes at your eye height
   for (const sd of ["l", "r"]) { C.by["lowerarm_" + sd].scale.set(1, 1, 1); C.by["upperarm_" + sd].scale.set(1, 1, 1); }
-  charVR(C, { head: I.head, headQ: I.headQ, feet: P.y, dt, air: !!P.gliding || (!P.onGround && Math.abs(P.vy || 0) > 2.5), fly: !!P.gliding, back: .13 });   // flying too: upright under your head, legs streaming back (the others still see you laid out) // your top half = your headset; legs step the way you move; ducking crouches the whole body
+  charVR(C, { head: I.head, headQ: I.headQ, feet: P.y, dt, ride: ARCH.ride && ARCH.horse && ARCH.saddleY !== undefined ? { yaw: ARCH.h, seat: ARCH.saddleY } : null, air: !!P.gliding || (!P.onGround && Math.abs(P.vy || 0) > 2.5), fly: !!P.gliding, back: .13 });   // flying too: upright under your head, legs streaming back (the others still see you laid out) // your top half = your headset; legs step the way you move; ducking crouches the whole body
   for (const [sd, hand] of [["r", "right"], ["l", "left"]]) {
     const h = I.hands[hand]; if (!h) continue;
     const hp = handPose(hand, h), T = hp.pos.clone().add(_chV.set(sd === "r" ? .02 : -.02, .07, 0).applyQuaternion(hp.q));   // the wrist, just above the glove
@@ -16388,7 +16388,8 @@ function vruiOpen(stage) {
   if (stage !== "lobby" || VRUI.stage !== "lobby") VRUI.edit = false;
   const I = vr.readInputs ? vr.readInputs() : null;
   const inWorld = stage === "pause" || stage === "perf" || stage === "guide" || ((stage === "birdbook" || stage === "camroll" || stage === "bwbird") && state === "play") || (stage === "height" && VRUI.afterH === "pause");   // set your height without leaving the game
-  vruiPlace(I, inWorld);
+  const keep = VRUI.on && VRUI.inWorld === inWorld && VRUI.placedI && !!I;   // (4.44) from one menu screen to the next: it stays where it was first put (not wherever you're looking when you click)
+  if (!keep) { vruiPlace(I, inWorld); VRUI.placedI = !!I; }
   if (!inWorld && ((renderer.xr.isPresenting && vr.base) || PCX.on)) { if (vr.base) renderer.xr.setReferenceSpace(vr.base); vr.ox = vr.oy = vr.oz = 0; vr.yaw = 0; }
   VRUI.inWorld = inWorld;
   if (world) world.visible = inWorld;
@@ -18938,7 +18939,7 @@ function archStart() {                                               // the firs
   const a = archOpenDir(); ARCH.yaw = a; ARCH.x0 = P.x; ARCH.z0 = P.z;
   if (ARCH.kind === "field") { for (const A of beasts.slice()) enAnimDrop(A); ARCH.nextB = 2; ARCH.nextT = 0; ARCH.cells = new Map(); archFieldSync();
     vrBanner("Targets: walk anywhere, shoot anything. Balloons come up round you (the small ones and gold ones are worth more).", 5, 2); }
-  else { archHorse(); ARCH.ride = !!ROAD.pts; ARCH.h = a; ARCH.sp = 0; if (!ROAD.pts) vrBanner("No road on this map", 3, 2); vrBanner("Horseback: gallop down the road. Shoot through the rings, hit the targets, hunt the game at the sides.", 5, 2); }
+  else { archHorse(); ARCH.ride = !!ROAD.pts; ARCH.h = a; ARCH.sp = 0; ARCH.hPrev = undefined; ARCH.eyeOff = .82 - Math.max(1, Math.min(1.9, vr.headLocalY || 1.6)); /* (4.44) seated: your eyes ~0.8 m over the saddle, however tall you stand */ if (!ROAD.pts) vrBanner("No road on this map", 3, 2); vrBanner("Horseback: gallop down the road. Shoot through the rings, hit the targets, hunt the game at the sides.", 5, 2); }
 }
 const ARCH_CELL = 38, ARCH_NEAR = 150;                                  // (4.21) targets all over the map: one spot per 38 m square, made as you come near and the same one each time
 function archFieldSync() {
@@ -19042,7 +19043,9 @@ function archRide(dt) {                                              // (from up
   const gal = ARCH.sp > 10;
   Hh.legs.forEach((Lg, k) => { Lg.rotation.x = Math.sin(ARCH.gait + (gal ? [0, .4, 2.6, 3.0][k] : (k === 0 || k === 3 ? 0 : Math.PI))) * (gal ? .85 : .55); });
   Hh.tail.rotation.x = -.7 + Math.sin(ARCH.gait * .5) * .2; if (Hh.neck) Hh.neck.rotation.x = .55 + Math.sin(ARCH.gait) * .08;
-  P.y = gy + 1.62 + bob; P.vy = 0; P.onGround = true;
+  ARCH.saddleY = gy + bob * .6 + 1.62;                                // (4.44) the top of the saddle
+  P.y = gy + 1.62 + bob + (vr.on ? (ARCH.eyeOff ?? 0) : 0); P.vy = 0; P.onGround = true;   // (4.44) a headset: sitting in the saddle, not standing on it
+  if (vr.on) { if (ARCH.hPrev !== undefined) vr.pendTurn = (vr.pendTurn || 0) + angDiff(ARCH.h, ARCH.hPrev); ARCH.hPrev = ARCH.h; }   // (4.44) the horse turns: you turn with it (still free to twist on it)
   ARCH.eye.set(P.x + fx * (.05 + lurch), gy + 2.45 + bob, P.z + fz * (.05 + lurch));
   for (let k = ARCH.rings.length - 1; k >= 0; k--) { const Q = ARCH.rings[k]; if ((Q.c.x - P.x) * fx + (Q.c.z - P.z) * fz < -50 || Q.c.distanceTo(new THREE.Vector3(P.x, Q.c.y, P.z)) > 200) { scene.remove(Q.g); ARCH.rings.splice(k, 1); } }
   for (const T of ARCH.tg.slice()) { const p = T.g.position; if ((p.x - P.x) * fx + (p.z - P.z) * fz < -60 || Math.hypot(p.x - P.x, p.z - P.z) > 200) archDropTarget(T); }
@@ -22251,11 +22254,13 @@ const _vrN = new THREE.Vector3(), _vrP = new THREE.Vector3(), _vrF = new THREE.V
 // st: { head (world), headQ, feet (ground y), dt, air (falling), crouchMax }
 function charVR(C, st) {
   const dt = st.dt, R = C.rest, sc = C.top.scale.x, up = _chUp;
+  if (st.ride) { st.feet = st.ride.seat - R.pelv * sc; st.air = st.fly = false; }   // (4.44) on the horse: the hips in the saddle
   const f = _chV.set(0, 0, -1).applyQuaternion(st.headQ), fh = Math.hypot(f.x, f.z), uq = _chV2.set(0, 1, 0).applyQuaternion(st.headQ);
   const wx = f.x * fh - uq.x * Math.max(0, f.y) + uq.x * Math.max(0, -f.y), wz = f.z * fh - uq.z * Math.max(0, f.y) + uq.z * Math.max(0, -f.y);   // which way the head faces, steady even looking straight down or up (the top of the head points the way)
   const hy0 = Math.hypot(wx, wz) > 1e-4 ? Math.atan2(-wx, -wz) : (C.chestY ?? 0);
   if (C.chestY === undefined) C.chestY = hy0;
-  { const d = angDiff(hy0, C.chestY), lim = 1.5;                                       // the body keeps its facing: the head turns up to ~90 degrees either way first
+  if (st.ride) { C.chestY = st.ride.yaw + Math.max(-1.4, Math.min(1.4, angDiff(hy0, st.ride.yaw))); C.hx0 = st.head.x; C.hz0 = st.head.z; C.hsp = 0; }   // (4.44) the chest turns with you on the horse, the hips stay facing its way
+  else { const d = angDiff(hy0, C.chestY), lim = 1.5;                                       // the body keeps its facing: the head turns up to ~90 degrees either way first
     if (Math.abs(d) > lim) C.chestY = hy0 - Math.sign(d) * lim;
     if (C.hx0 !== undefined) { const v = Math.hypot(st.head.x - C.hx0, st.head.z - C.hz0) / Math.max(dt, 1e-3); C.hsp = (C.hsp || 0) + (Math.min(9, v) - (C.hsp || 0)) * Math.min(1, dt * 5); } C.hx0 = st.head.x; C.hz0 = st.head.z;
     if ((C.hsp || 0) > .6) C.chestY += angDiff(hy0, C.chestY) * Math.min(1, dt * 2.5); }   // (walking it comes round to face the way you look; just turning your head doesn't)
@@ -22266,7 +22271,8 @@ function charVR(C, st) {
   if (C.px === undefined) { C.px = _vrN.x; C.pz = _vrN.z; C.vx = C.vz = 0; C.legYaw = hy; C.dirK = 1; }
   const k = Math.min(1, dt * 6), ivx = (_vrN.x - C.px) / Math.max(dt, 1e-3), ivz = (_vrN.z - C.pz) / Math.max(dt, 1e-3); C.px = _vrN.x; C.pz = _vrN.z;
   C.vx += (Math.max(-9, Math.min(9, ivx)) - C.vx) * k; C.vz += (Math.max(-9, Math.min(9, ivz)) - C.vz) * k;
-  const sp = Math.hypot(C.vx, C.vz); C.speed = sp;
+  const sp = st.ride ? 0 : Math.hypot(C.vx, C.vz); C.speed = sp;
+  if (st.ride) { C.legYaw = st.ride.yaw; C.turning = false; }
   // the legs face the way they move (up to 75° from where the head looks); moving backward, they face forward and step in reverse
   let want = C.legYaw, dir = 1;
   if (st.air || st.fly) want = hy;                                                 // (4.32) in the air or flying: the legs line up under the chest (they used to stay turned the way you last walked)
@@ -22280,18 +22286,19 @@ function charVR(C, st) {
   const back = C.dirK < 0, lfx = -Math.sin(C.legYaw), lfz = -Math.cos(C.legYaw);
   // the legs' steps (no crouch moves: crouching is the body bending, below)
   const ts = (n, v) => Math.max(.55, Math.min(1.5, sp / v)) * (back ? -1 : 1);
-  if (st.fly) charPlay(C, "A_TPose", 0, .2);                                       // your own body flying: straight legs, trailing (below)
+  if (st.ride) charPlay(C, "Idle_Loop");                                           // (4.44) riding: no steps (the legs are set below)
+  else if (st.fly) charPlay(C, "A_TPose", 0, .2);                                       // your own body flying: straight legs, trailing (below)
   else if (st.air) { const a = charPlay(C, "Jump_Loop", 0, .15); if (a) a.time = .35; }
   else if (sp < .35) charPlay(C, "Idle_Loop");
   else if (sp < 2.3) charPlay(C, "Walk_Loop", ts("w", CH_SPEED.Walk_Loop));
   else if (sp < 5) charPlay(C, "Jog_Fwd_Loop", ts("j", CH_SPEED.Jog_Fwd_Loop));
   else charPlay(C, "Sprint_Loop", ts("s", CH_SPEED.Sprint_Loop));
   // the body stands where the neck is (feet slightly behind the head when bent over); first the steps as animated
-  const bodyYaw = hy + Math.max(-.42, Math.min(.42, angDiff(C.legYaw, hy))), legX = angDiff(C.legYaw, bodyYaw);   // the hips turn at most ~25° from the chest; the steps swing the rest of the way
+  const bodyYaw = st.ride ? st.ride.yaw : hy + Math.max(-.42, Math.min(.42, angDiff(C.legYaw, hy))), legX = angDiff(C.legYaw, bodyYaw);   // the hips turn at most ~25° from the chest; the steps swing the rest of the way
   C.top.rotation.order = "YXZ"; C.top.rotation.set(0, bodyYaw + Math.PI, 0); C.yaw = bodyYaw; C.chestYaw = hy;
   C.top.position.set(_vrN.x, st.feet, _vrN.z); C.mixer.update(dt); C.top.updateMatrixWorld(true);
   const pel = C.by.pelvis, bob = pel.getWorldPosition(_vrP).y;                    // (the animation's own up-and-down, only for the bounce)
-  const feetW = st.air ? null : ["l", "r"].map(sd => ({ p: C.by["foot_" + sd].getWorldPosition(new THREE.Vector3()), q: C.by["foot_" + sd].getWorldQuaternion(new THREE.Quaternion()) }));
+  const feetW = st.air || st.ride ? null : ["l", "r"].map(sd => ({ p: C.by["foot_" + sd].getWorldPosition(new THREE.Vector3()), q: C.by["foot_" + sd].getWorldQuaternion(new THREE.Quaternion()) }));
   // the hips: as high as standing allows, lower when the head is lower (a crouch), and back behind the neck so the spine reaches it
   const drop = Math.max(0, st.feet + R.neck * sc - _vrN.y);
   let py = st.air ? _vrN.y - (R.neck - R.pelv) * sc : st.feet + R.pelv * sc - Math.min(drop * .62, (R.pelv - .38) * sc);
@@ -22320,6 +22327,12 @@ function charVR(C, st) {
     const A = C.by["thigh_" + sd].getWorldPosition(new THREE.Vector3()), Bk = C.by["calf_" + sd].getWorldPosition(new THREE.Vector3()), Ft = C.by["foot_" + sd].getWorldPosition(new THREE.Vector3());
     const len = (A.distanceTo(Bk) + Bk.distanceTo(Ft)) * .96, T = A.clone().add(new THREE.Vector3(-lfx * .55 * len, -.83 * len, -lfz * .55 * len));
     charLimb(C, "thigh_" + sd, "calf_" + sd, "foot_" + sd, T, new THREE.Vector3(lfx, -.3, lfz)); }
+  if (st.ride) { const hf = _chV3.set(-Math.sin(st.ride.yaw), 0, -Math.cos(st.ride.yaw)), rt = new THREE.Vector3(Math.cos(st.ride.yaw), 0, -Math.sin(st.ride.yaw)), pc = C.by.pelvis.getWorldPosition(new THREE.Vector3());
+    for (const sd of ["l", "r"]) {                                               // (4.44) astride the horse: thighs forward and out round its sides, knees bent, feet down in the stirrups
+      const A = C.by["thigh_" + sd].getWorldPosition(new THREE.Vector3()), Bk = C.by["calf_" + sd].getWorldPosition(new THREE.Vector3()), Ft = C.by["foot_" + sd].getWorldPosition(new THREE.Vector3());
+      const len = A.distanceTo(Bk) + Bk.distanceTo(Ft), s = Math.sign(A.clone().sub(pc).dot(rt)) || (sd === "r" ? 1 : -1);
+      const T = A.clone().addScaledVector(rt, s * .24 * len).addScaledVector(hf, .12 * len).add(new THREE.Vector3(0, -.66 * len, 0));
+      charLimb(C, "thigh_" + sd, "calf_" + sd, "foot_" + sd, T, hf.clone().addScaledVector(rt, s * .55)); } }
   charHead(C, st.headQ);
   C.top.updateMatrixWorld(true); C.x = C.top.position.x; C.y = st.feet; C.z = C.top.position.z;
   C.flyK = 0; charBounce(C, dt, false, bob);
