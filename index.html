@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.37";              // Just Trees
+const VERSION = "4.38";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -3432,6 +3432,12 @@ function drawMap(canvas) {
     ctx.beginPath(); ctx.moveTo(mx, mz); ctx.lineTo(mx - r * .7, mz - r * 1.4); ctx.arc(mx, mz - r * 1.6, r * .75, Math.PI * .8, Math.PI * .2, false); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(mx, mz - r * 1.6, r * .28, 0, 6.3); ctx.fill(); ctx.restore();
   }
+  if (canvas.id === "vrMap" && BW.on) {   // (4.38) bird watching: the bird book, in the corner (point at it with your empty gun hand)
+    const bx = W - 70, by = 10; ctx.save(); ctx.fillStyle = "rgba(10,16,12,.8)"; uiRound(ctx, bx - 4, by - 4, 64, 60, 10); ctx.fill(); ctx.strokeStyle = "#ffd860"; ctx.lineWidth = 2; uiRound(ctx, bx - 4, by - 4, 64, 60, 10); ctx.stroke();
+    ctx.fillStyle = "#e9dcb8"; ctx.beginPath(); ctx.moveTo(bx + 28, by + 12); ctx.quadraticCurveTo(bx + 16, by + 6, bx + 4, by + 10); ctx.lineTo(bx + 4, by + 44); ctx.quadraticCurveTo(bx + 16, by + 40, bx + 28, by + 46); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(bx + 28, by + 12); ctx.quadraticCurveTo(bx + 40, by + 6, bx + 52, by + 10); ctx.lineTo(bx + 52, by + 44); ctx.quadraticCurveTo(bx + 40, by + 40, bx + 28, by + 46); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "#6a5a3a"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(bx + 28, by + 12); ctx.lineTo(bx + 28, by + 46); ctx.stroke();
+    ctx.fillStyle = "#3a6a4a"; ctx.beginPath(); ctx.ellipse(bx + 40, by + 28, 7, 5, -.3, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(bx + 46, by + 23, 3.5, 0, 7); ctx.fill(); ctx.restore(); }
   ctx.fillStyle = "#fff"; ctx.font = `700 ${Math.max(10, W / 18)}px system-ui`; ctx.textAlign = "center"; ctx.fillText("N", W / 2, Math.max(12, W / 16));
   if (canvas.id === "vrMap" && FPSM.fps) { ctx.textAlign = "left"; ctx.font = `600 ${Math.max(10, W / 30)}px system-ui`; ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(4, 4, W * .36, W / 22); ctx.fillStyle = FPSM.low > 30 ? "#ff8a6a" : "#cfe8c0"; ctx.fillText(FPSM.fps + " fps · worst " + FPSM.low + " ms", 10, 4 + W / 30);
     if (DEV.ok && SPD.show.all !== undefined) { const S = SPD.show, f = v => (v || 0).toFixed(1), fr = FPSM.fps ? 1000 / FPSM.fps : 0;   // (Dev: where each frame's time goes)
@@ -13210,6 +13216,79 @@ function plTick(main) {
   if (hov >= 0 && edge("plm", main.trig)) { if (hov >= 100) { const L = rows[hov - 100].L; if (L) mpKick(L.id); } else { const L = rows[hov].L; L.muted = !L.muted; } buzz(set.hand === "right" ? "R" : "L", .3, 25); }
   const key = rows.map(r => r.tag + r.c + r.team + (r.L && r.L.muted ? 1 : 0)).join("|") + hov; if (key !== Pn.userData.key) { Pn.userData.key = key; plDraw(rows, hov); }
 }
+/* ---- (4.38) the map pointer: with the map up and nothing in your gun hand, point that hand straight at the map and a laser shows.
+   Pull the trigger: a mark there (on the map and a beam in the world; it stays till you move it, or pull on it again to take it away).
+   Bird watching: a little book in the map's top-right corner opens the bird book where the map was; the gun-hand stick left/right turns
+   its pages, pulling on a bird plays its call, and the corner takes you back to the map. ---- */
+const MPT = { L: null, D: null, book: false, bk: null, bkPg: -1, bkT: 0, flip: false };
+function mptParts() {
+  if (MPT.L) return;
+  MPT.L = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 6, 1, true).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: .7, depthWrite: false, fog: false, toneMapped: false }));
+  MPT.D = new THREE.Mesh(new THREE.SphereGeometry(.0045, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe070, fog: false, toneMapped: false }));
+  MPT.L.renderOrder = MPT.D.renderOrder = 7; MPT.L.visible = MPT.D.visible = false; MPT.L.frustumCulled = MPT.D.frustumCulled = false; scene.add(MPT.L, MPT.D);
+}
+function mptHide() { if (MPT.L) MPT.L.visible = MPT.D.visible = false; MPT.flip = false; if (MPT.bk) MPT.bk.visible = false; if (vrMap) vrMap.material.visible = true; }
+function mptFree(main) {                                          // the gun hand is empty: no gun, camera, binoculars, grenade, flare gun, GPS, bow, gear, nor holding on to a climb
+  const ms = set.hand === "right" ? "R" : "L", A = ARMED();
+  return !!main && state === "play" && !(vr.gun && vr.gun.visible) && !vr.binos && !(BW.on && BW.camOut) && !(GEO.gps && GEO.gps.visible) && !GEO.held && !GEO.packOpen && !LPK.open
+    && !(A && (vr.nadeMode || vr.bowMode)) && !(vr.flareMode && vr.flares > 0) && !(vr.cl && vr.cl.hold === ms) && !GEO.sleep;
+}
+function mptBookCv() {
+  if (MPT.bk) return MPT.bk;
+  const cv = document.createElement("canvas"); cv.width = 1024; cv.height = 640;
+  MPT.bk = new THREE.Mesh(new THREE.PlaneGeometry(.384, .24), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, fog: false, toneMapped: false }));
+  MPT.bk.userData.cv = cv; MPT.bk.visible = false; vrMap.add(MPT.bk); return MPT.bk;
+}
+function mptBookDraw() {
+  vruiParts(); const Bk = VRUI.panels && VRUI.panels.birdbook, M = mptBookCv(), cv = M.userData.cv, g = cv.getContext("2d"); if (!Bk || !Bk.paint) return;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 1024, 640); g.setTransform(.64, 0, 0, .64, 0, 0);
+  try { Bk.paint(g, { W: 1600, H: 1000 }); } catch (_) {}
+  g.fillStyle = "rgba(10,16,12,.85)"; uiRound(g, 1440, 20, 136, 92, 18); g.fill(); g.strokeStyle = "#ffd860"; g.lineWidth = 3; uiRound(g, 1440, 20, 136, 92, 18); g.stroke();   // back to the map
+  g.fillStyle = "#ffd860"; g.font = "bold 30px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("MAP", 1508, 66);
+  const pgs = bwPages(), pn = Math.max(0, Math.min(pgs.length - 1, BW.pg || 0));
+  g.fillStyle = "#0e1a13"; uiRound(g, 40, 905, 1520, 80, 16); g.fill(); g.fillStyle = UIC.text; g.font = "bold 30px sans-serif";
+  g.fillText("◀   stick turns pages   ▶   ·   point at a bird to hear it   ·   page " + (pn + 1) + " of " + pgs.length, 800, 945);
+  g.textBaseline = "alphabetic"; g.setTransform(1, 0, 0, 1, 0, 0); M.material.map.needsUpdate = true; MPT.bkPg = BW.pg; MPT.bkT = 1;
+}
+function mptMark(x, z, own) {                                    // a mark from the map: like tapping B, but it stays
+  if (!vr.mark) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.18, .18, 70, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd860, transparent: true, opacity: .55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    m.frustumCulled = false; scene.add(m); vr.mark = m; }
+  const y = H(x, z); vr.mark.position.set(x, y + 35, z); vr.mark.visible = true; vr.markT = 1e9; drawMap($("miniMap"));
+  if (MP.on && !geoNet() && !compMode()) for (const L of mpOpen()) if (gameMode !== "pvp" || (teamsOn() && mpMate(L))) mpSendTo(L, { t: "mk", x, y, z });
+}
+function mptTick(main, dt) {
+  mptParts(); const L = MPT.L, D = MPT.D; L.visible = D.visible = false; MPT.flip = false;
+  const zoomedOut = GEO.on && GLOBE && GLOBE.pic && GEO.mz > .03;            // (the planet view has its own drawing: no pointing on it)
+  if (!BW.on) MPT.book = false;
+  const book = MPT.book && BW.on; if (book) { const M = mptBookCv(); M.visible = true; vrMap.material.visible = false; if (MPT.bkPg !== BW.pg || (MPT.bkT -= dt) <= 0) mptBookDraw(); }
+  else { if (MPT.bk) MPT.bk.visible = false; vrMap.material.visible = true; }
+  if (!vrMap.visible || !mptFree(main)) { edge("mptT", 0); return; }
+  if (book) { MPT.flip = true; if (edge("mptR", main.sx)) { BW.pg++; mptBookDraw(); buzz(set.hand === "right" ? "R" : "L", .2, 15); } if (edge("mptLf", -main.sx)) { BW.pg--; mptBookDraw(); buzz(set.hand === "right" ? "R" : "L", .2, 15); } }
+  vrMap.updateMatrixWorld(true);
+  const o = main.rayPos, d = _v2.set(0, 0, -1).applyQuaternion(main.rayQ), n = _v1.set(0, 0, 1).applyQuaternion(vrMap.quaternion), den = d.dot(n);
+  if (Math.abs(den) < .35) { edge("mptT", 0); return; }                       // (side-on: not pointing at it)
+  const t = vrMap.position.clone().sub(o).dot(n) / den; if (t <= 0 || t > 1.5) { edge("mptT", 0); return; }
+  const hit = o.clone().addScaledVector(d, t), lp = vrMap.worldToLocal(hit.clone()), hw = book ? .192 : .13, hh = book ? .12 : .13;
+  if (Math.abs(lp.x) > hw || Math.abs(lp.y) > hh) { edge("mptT", 0); return; }
+  vr.plHover = true;                                                           // (not shooting, nothing else on this squeeze)
+  const len = t, w = .0011; L.position.copy(o).addScaledVector(d, len / 2); L.lookAt(hit); L.scale.set(w, w, len); L.visible = true; D.position.copy(hit); D.visible = true;
+  if (!edge("mptT", main.trig)) return;
+  const side = set.hand === "right" ? "R" : "L";
+  if (book) {
+    const px = (lp.x / .384 + .5) * 1600, py = (.5 - lp.y / .24) * 1000;
+    if (px > 1430 && py < 125) { MPT.book = false; drawMap(vrMapCv); vrMapTex.needsUpdate = true; buzz(side, .3, 25); return; }   // back to the map
+    for (let i = 0; i < 12; i++) { const x = 60 + (i % 4) * 375, y = 155 + Math.floor(i / 4) * 245; if (px >= x && px <= x + 355 && py >= y && py <= y + 230) {
+      const pg = bwPages()[BW.pg], sp = pg && pg.L[i]; if (sp && SND.ctx && SND.on) bwVoice(sp.song, sp.f, .7, 0, true); buzz(side, .2, 15); return; } }
+    return;
+  }
+  const px = (lp.x / .26 + .5) * 512, py = (.5 - lp.y / .26) * 512;
+  if (BW.on && px > 436 && py < 76) { MPT.book = true; mptBookDraw(); buzz(side, .3, 25); return; }   // the book in the corner
+  if (zoomedOut) return;
+  const x = px / 512 * MAPV.s + MAPV.cx - MAPV.half, z = py / 512 * MAPV.s + MAPV.cz - MAPV.half;
+  if (vr.mark && vr.mark.visible) { const mx = (vr.mark.position.x - MAPV.cx + MAPV.half) / MAPV.s * 512, mz = (vr.mark.position.z - MAPV.cz + MAPV.half) / MAPV.s * 512;
+    if (Math.hypot(px - mx, py - (mz - 512 / 30 * 1.2)) < 22 || Math.hypot(px - mx, py - mz) < 14) { vr.mark.visible = false; drawMap(vrMapCv); vrMapTex.needsUpdate = true; drawMap($("miniMap")); buzz(side, .2, 20); return; } }   // pulling on your mark takes it away
+  mptMark(x, z); drawMap(vrMapCv); vrMapTex.needsUpdate = true; buzz(side, .4, 30); gunFoley([[0, 1800, .02, .08], [.06, 2400, .02, .07]]);
+}
 // wrist display and the map you raise with the off-hand trigger
 let wrist = null, wristCv = null, vrMap = null, vrMapTex = null, vrMapCv = null, vignette = null;
 function vrHudParts() {
@@ -13273,7 +13352,8 @@ function vrTick(dt) {
   if (main) {
     const camZ = BW.on && BW.camOut && !vr.binos, zoomed = vr.scoped || vr.binos || camZ, upDown = Math.abs(main.sy) > Math.abs(main.sx);   // (4.07) scoped or in the binoculars: up/down zooms, left/right still turns you
     if (zoomed) { if (edge("zin", upDown ? -main.sy : 0)) { if (camZ) BW.camZ = Math.min(camZoomMax(), BW.camZ + 1); else vr.zoom++; } if (edge("zout", upDown ? main.sy : 0)) { if (camZ) BW.camZ = Math.max(0, BW.camZ - 1); else vr.zoom--; } }
-    if (zoomed && upDown) { edge("tr", 0); edge("tl", 0); }
+    if (MPT.flip) { edge("tr", 0); edge("tl", 0); }                  // (4.38) the bird book on the map: the stick turns its pages
+    else if (zoomed && upDown) { edge("tr", 0); edge("tl", 0); }
     else if (set.turn === "smooth") { const a = Math.abs(main.sx); if (a > .2) turn = -Math.sign(main.sx) * TURN_SMOOTH * dt * Math.min(1, (a - .2) / .7); }   // smooth turning, faster the further you push
     else { if (edge("tr", main.sx)) turn = -Math.PI / 6; if (edge("tl", -main.sx)) turn = Math.PI / 6; }
   }
@@ -13412,7 +13492,7 @@ function vrAfterMove(dt) {                                // carry the play spac
   }
   // wrist, map, mark, comfort vignette
   vrHudParts();
-  if (VRUI.on) { if (vrMap) vrMap.visible = false; if (GEO.globe) GEO.globe.visible = false; return; }   // a menu is open (the game going on behind it): no map, no wrist
+  if (VRUI.on) { if (vrMap) vrMap.visible = false; mptHide(); if (GEO.globe) GEO.globe.visible = false; return; }   // a menu is open (the game going on behind it): no map, no wrist
   const off = vr.off, main = vr.main;
   watchTick(I);                                              // the watch (endless land), always on the left wrist
   if (off) {
@@ -13427,7 +13507,8 @@ function vrAfterMove(dt) {                                // carry the play spac
       if (mapDirty || !mapWas) { vrMapTex.needsUpdate = true; mapDirty = false; } }   // only re-send the picture when it changed
     else if (GEO.globe) GEO.globe.visible = false;
     plTick(vrMap.visible ? main : null);                     // the player list beside the map
-  } else { wrist.visible = false; vrMap.visible = false; plTick(null); if (GEO.globe) GEO.globe.visible = false; }
+    if (!vr.plHover) mptTick(main, dt); else mptHide();     // (4.38) the map pointer
+  } else { wrist.visible = false; vrMap.visible = false; plTick(null); mptHide(); if (GEO.globe) GEO.globe.visible = false; }
   if (vr.mark && vr.mark.visible && (vr.markT -= dt) <= 0) { vr.mark.visible = false; drawMap($("miniMap")); }
   vignette.position.copy(I.head); vignette.material.uniforms.uFwd.value.set(0, 0, -1).applyQuaternion(I.headQ); vignette.material.uniforms.uAmt.value = vr.moveAmt * .6;
   vrAvatar(dt);
@@ -16274,7 +16355,7 @@ function vruiOpen(stage) {
   if (stage === "pause") { const W = VRUI.panels.pause.widgets.filter(w => !(w.hide && w.hide())), st = Math.min(124, (980 - 205) / Math.max(1, W.length)); W.forEach((w, k) => { w.y = 205 + k * st; w.h = Math.min(106, st - 14); }); }   // only the buttons that apply, packed together (3.47: and squeezed to fit)
   vruiShow();
   if (vr.gun) vr.gun.visible = false; if (binos) binos.visible = false; if (vr.avatar) vr.avatar.group.visible = false; if (vr.meC) vr.meC.top.visible = false;
-  for (const o of [wrist, vrMap, vignette, vr.mark, zoomOv, vr.wheelM, vr.cross, UW.mesh, VHUD.m, CAPT && CAPT.ring, CAPT && CAPT.flag]) if (o) o.visible = false; if (vr.wh) vr.wh.open = false;
+  for (const o of [wrist, vrMap, vignette, vr.mark, zoomOv, vr.wheelM, vr.cross, UW.mesh, VHUD.m, CAPT && CAPT.ring, CAPT && CAPT.flag, MPT.L, MPT.D]) if (o) o.visible = false; if (vr.wh) vr.wh.open = false;
   if (VRUI.dio && stage !== "preview") { VRUI.root.remove(VRUI.dio); VRUI.dio = null; }
   if (stage === "preview") { if (VRUI.dio) VRUI.root.remove(VRUI.dio); VRUI.dio = geoPickOn(true) ? geoPickGlobe() : buildDiorama(); VRUI.root.add(VRUI.dio); }
   if (stage === "intro") { intro.t0 = performance.now(); paintIntroHi(0); introSounds(true); }
@@ -16537,7 +16618,7 @@ function vrEnded(wasMenu) {                                      // out of the h
       vruiClose(); VRUI.fadeGo = null; VRUI.fadeV = 0; if (VRUI.fade) VRUI.fade.visible = false;
       if (wasMenu) { state = "setup"; $("loading").classList.add("hidden"); $("setup").classList.remove("hidden"); renderSetup(); }
       vr.on = false; VR_ON = false; vr.cl = null; vr.climbing = false; vr.goodX = undefined; if (vrHandsObj) for (const k of ["L", "R"]) vrHandsObj[k].g.visible = false; vr.base = null; renderer.xr.setReferenceSpace(null);
-      for (const o of [vr.gun, binos, wrist, vrMap, vignette, vr.mark, zoomOv, vr.wheelM, vr.cross]) if (o) o.visible = false; if (vr.wh) vr.wh.open = false;
+      for (const o of [vr.gun, binos, wrist, vrMap, vignette, vr.mark, zoomOv, vr.wheelM, vr.cross, MPT.L, MPT.D]) if (o) o.visible = false; if (vr.wh) vr.wh.open = false;
       if (vr.avatar) { disposeSoldier(vr.avatar); vr.avatar = null; } if (vr.meC) { charDrop(vr.meC); vr.meC = null; }
       if (state === "play") pause();
 }
