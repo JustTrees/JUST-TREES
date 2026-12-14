@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.44";              // Just Trees
+const VERSION = "4.45";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -12977,6 +12977,29 @@ function qdinoLoad(kind) {
   QDINO.loading[kind] = true;
   fetch((QD_DINO[kind] ? "models/dinos/" : "models/animals/") + kind + ".bin").then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then(buf => { QDINO.models[kind] = qdinoParse(buf, kind); }).catch(() => { QDINO.failed++; });
 }
+/* (4.45) the animals' shapes, finished off: the corners of the low-poly models rounded (a few passes that pull each point toward its
+   neighbours and push back out again, so nothing shrinks), and the shading made smooth over the body, sharp only at real edges (hooves,
+   horns, ears' rims). The same triangles as before, so it costs nothing to draw. ?nosmooth in the address shows them as they were. */
+const QA_SMOOTH = typeof location === "undefined" || !/nosmooth/.test(location.search);
+function qaSmooth(geo) {
+  const pa = geo.attributes.position, P = pa.array, n = pa.count, ids = new Int32Array(n), map = new Map(); let u = 0;
+  for (let i = 0; i < n; i++) { const k = Math.round(P[i * 3] * 2e3) + "," + Math.round(P[i * 3 + 1] * 2e3) + "," + Math.round(P[i * 3 + 2] * 2e3); let id = map.get(k); if (id === undefined) { id = u++; map.set(k, id); } ids[i] = id; }
+  const pos = new Float64Array(u * 3), nb = Array.from({ length: u }, () => new Set());
+  for (let i = 0; i < n; i++) { const id = ids[i]; pos[id * 3] = P[i * 3]; pos[id * 3 + 1] = P[i * 3 + 1]; pos[id * 3 + 2] = P[i * 3 + 2]; }
+  for (let t = 0; t < n; t += 3) { const a = ids[t], b = ids[t + 1], c = ids[t + 2]; if (a === b || b === c || a === c) continue; nb[a].add(b).add(c); nb[b].add(a).add(c); nb[c].add(a).add(b); }
+  const tmp = new Float64Array(u * 3), step = f => { for (let i = 0; i < u; i++) { const N = nb[i]; if (N.size < 3) { tmp[i * 3] = pos[i * 3]; tmp[i * 3 + 1] = pos[i * 3 + 1]; tmp[i * 3 + 2] = pos[i * 3 + 2]; continue; }
+      let x = 0, y = 0, z = 0; for (const j of N) { x += pos[j * 3]; y += pos[j * 3 + 1]; z += pos[j * 3 + 2]; } const m = N.size;
+      tmp[i * 3] = pos[i * 3] + f * (x / m - pos[i * 3]); tmp[i * 3 + 1] = pos[i * 3 + 1] + f * (y / m - pos[i * 3 + 1]); tmp[i * 3 + 2] = pos[i * 3 + 2] + f * (z / m - pos[i * 3 + 2]); } pos.set(tmp); };
+  for (let it = 0; it < 3; it++) { step(.5); step(-.53); }                       // (Taubin: smooth, then inflate back)
+  for (let i = 0; i < n; i++) { const id = ids[i]; P[i * 3] = pos[id * 3]; P[i * 3 + 1] = pos[id * 3 + 1]; P[i * 3 + 2] = pos[id * 3 + 2]; }
+  const fn = new Float32Array(n), F = new Float32Array(n), corners = Array.from({ length: u }, () => []), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), a = new THREE.Vector3(), fN = [];   // face normals (area-weighted), then each corner: the faces round it within 65 degrees
+  for (let t = 0; t < n; t += 3) { a.fromArray(P, t * 3); e1.fromArray(P, t * 3 + 3).sub(a); e2.fromArray(P, t * 3 + 6).sub(a); const c = new THREE.Vector3().crossVectors(e1, e2); fN.push(c); for (let k = 0; k < 3; k++) corners[ids[t + k]].push(t / 3); }
+  const NA = new Float32Array(n * 3), cut = Math.cos(65 * Math.PI / 180), sum = new THREE.Vector3(), mine = new THREE.Vector3(), o = new THREE.Vector3();
+  for (let i = 0; i < n; i++) { const f = (i / 3) | 0; mine.copy(fN[f]).normalize(); sum.set(0, 0, 0);
+    for (const g of corners[ids[i]]) { o.copy(fN[g]); const L = o.length(); if (L < 1e-12) continue; if (o.dot(mine) / L >= cut) sum.add(o); }
+    if (sum.lengthSq() < 1e-20) sum.copy(mine); sum.normalize(); NA[i * 3] = sum.x; NA[i * 3 + 1] = sum.y; NA[i * 3 + 2] = sum.z; }
+  geo.setAttribute("normal", new THREE.BufferAttribute(NA, 3)); pa.needsUpdate = true;
+}
 function qdinoParse(buf, kind) {
   const dv = new DataView(buf), jl = dv.getUint32(4, true), js = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, jl))), B = 8 + jl, M = js.mesh, n = M.n, [mn, mx] = M.bb;
   const pq = new Int16Array(buf, B + M.pos, n * 3), P = new Float32Array(n * 3), n4 = new Int8Array(buf, B + M.nrm, n * 4), N = new Int8Array(n * 3), c4 = new Uint8Array(buf, B + M.col, n * 4), C = new Uint8Array(n * 3);
@@ -12985,6 +13008,7 @@ function qdinoParse(buf, kind) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(P, 3)); geo.setAttribute("normal", new THREE.BufferAttribute(N, 3, true)); geo.setAttribute("color", new THREE.BufferAttribute(C, 3, true));
   geo.setAttribute("skinIndex", new THREE.BufferAttribute(new Uint8Array(buf, B + M.si, n * 4), 4)); geo.setAttribute("skinWeight", new THREE.BufferAttribute(new Uint8Array(buf, B + M.sw, n * 4), 4, true));
+  if (QA_SMOOTH && (QA_KINDS[kind] || kind === "lion_m")) qaSmooth(geo);   // (4.45) rounder, less blocky, smooth shaded (same triangles)
   geo.computeBoundingSphere(); geo.boundingSphere.radius *= 1.5; geo.computeBoundingBox();
   if (kind === "bird") birdTipBones(js, geo, P);
   const clips = {};
@@ -18982,7 +19006,25 @@ function archHorse() {                                               // a horse:
   const tail = box(.1, .7, .12, dark, 0, 1.15, .95); tail.rotation.x = -.5;
   box(.5, .08, .6, M(0x3a2414), 0, 1.58, .05);
   const legs = []; for (const [x, z] of [[-.2, -.65], [.2, -.65], [-.2, .65], [.2, .65]]) { const p = new THREE.Group(); p.position.set(x, 1.0, z); const l = new THREE.Mesh(new THREE.BoxGeometry(.14, 1.0, .14), brown); l.position.y = -.5; p.add(l); const hf = new THREE.Mesh(new THREE.BoxGeometry(.16, .12, .18), dark); hf.position.y = -1.0; p.add(hf); g.add(p); legs.push(p); }
-  scene.add(g); ARCH.horse = { g, legs, head, tail, neck };
+  scene.add(g); ARCH.horse = { g, legs, head, tail, neck, boxes: g.children.slice(), seat: 1.62, model: null };
+  qdinoLoad("horse"); archHorseModel();
+}
+function archHorseModel() {                                           // (4.45) the real horse (the one the herds use): fitted to about 2.4 m nose to tail, the saddle on its back
+  const Hh = ARCH.horse, M = QDINO.models.horse; if (!Hh || Hh.model || !M) return;
+  const Q = qdinoMake(M), wrap = new THREE.Group(); wrap.add(Q.top); Hh.g.add(wrap); Hh.g.updateMatrixWorld(true);
+  const bb = M.geo.boundingBox.clone().applyMatrix4(Q.mesh.matrixWorld), g0 = Hh.g.matrixWorld.clone().invert(); bb.applyMatrix4(g0);
+  const len = Math.max(bb.max.z - bb.min.z, bb.max.x - bb.min.x), s = 2.45 / len; wrap.scale.setScalar(s); wrap.position.set(-(bb.max.x + bb.min.x) / 2 * s, -bb.min.y * s, -(bb.max.z + bb.min.z) / 2 * s);
+  Hh.g.updateMatrixWorld(true);
+  const P = M.geo.attributes.position, m = new THREE.Matrix4().multiplyMatrices(g0, Q.mesh.matrixWorld), v = new THREE.Vector3(); let zs = [], top = 0;   // the back: the highest point near the middle
+  const bb2 = M.geo.boundingBox.clone().applyMatrix4(m), zc = (bb2.max.z + bb2.min.z) / 2, half = (bb2.max.z - bb2.min.z) / 2;
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m); if (Math.abs(v.z - zc) < half * .14 && Math.abs(v.x) < .15) top = Math.max(top, v.y); }
+  const nose = (() => { let zmin = 1e9, zmax = -1e9; for (let i = 0; i < P.count; i += 7) { v.fromBufferAttribute(P, i).applyMatrix4(m); if (v.y > top + .15) { zmin = Math.min(zmin, v.z); zmax = Math.max(zmax, v.z); } } return zmax > -1e8 ? (Math.abs(zmin) > Math.abs(zmax) ? -1 : 1) : -1; })();
+  if (nose > 0) { wrap.rotation.y = Math.PI; wrap.position.x *= -1; wrap.position.z *= -1; }   // (its head the way the box horse's was: -z)
+  { const k = 1.45 / Math.max(.5, top); wrap.scale.multiplyScalar(k); wrap.position.multiplyScalar(k); top *= k; }   // (a riding horse: its back about 1.45 m up)
+  for (const o of Hh.boxes) o.visible = false;
+  const sad = new THREE.Mesh(new THREE.BoxGeometry(.5, .07, .62), new THREE.MeshLambertMaterial({ color: 0x3a2414 })); sad.position.set(0, top + .02, .05); Hh.g.add(sad);
+  const blanket = new THREE.Mesh(new THREE.BoxGeometry(.62, .02, .78), new THREE.MeshLambertMaterial({ color: 0x7a2420 })); blanket.position.set(0, top - .005, .05); Hh.g.add(blanket);
+  Hh.seat = top + .055; Hh.model = Q; Q.act("Run").play();
 }
 /* the road (4.11): one loop round the island, laid out when the map is made (so the trees, bushes and rocks on it never grow). Its line is smooth: a
    wandering circle, kept on dry land and off the steepest ground, then evened out many times so it never kinks. The horse gallops round it forever. */
@@ -19041,12 +19083,15 @@ function archRide(dt) {                                              // (from up
   const gy = groundAt(P.x, P.z), bob = (ARCH.sp > 10 ? .12 : .06) * (.5 - .5 * Math.cos(ARCH.gait)), lurch = Math.sin(ARCH.gait + .9) * .05;   // up on each stride, a little rock forward
   Hh.g.position.set(P.x, gy + bob * .6, P.z); Hh.g.rotation.y = ARCH.h; Hh.g.rotation.x = lurch * .6;
   const gal = ARCH.sp > 10;
-  Hh.legs.forEach((Lg, k) => { Lg.rotation.x = Math.sin(ARCH.gait + (gal ? [0, .4, 2.6, 3.0][k] : (k === 0 || k === 3 ? 0 : Math.PI))) * (gal ? .85 : .55); });
+  if (!Hh.model) archHorseModel();
+  if (Hh.model) { const Q = Hh.model, run = Q.act("Run"), walk = Q.act("Walk"), w = gal ? 1 : 0; run.enabled = walk.enabled = true; if (!walk.isRunning()) walk.play(); run.setEffectiveWeight(w); walk.setEffectiveWeight(1 - w);
+    run.timeScale = ARCH.sp / 9; walk.timeScale = Math.max(.6, ARCH.sp / 2.2); Q.mixer.update(dt); }   // (4.45) its own gallop
+  else Hh.legs.forEach((Lg, k) => { Lg.rotation.x = Math.sin(ARCH.gait + (gal ? [0, .4, 2.6, 3.0][k] : (k === 0 || k === 3 ? 0 : Math.PI))) * (gal ? .85 : .55); });
   Hh.tail.rotation.x = -.7 + Math.sin(ARCH.gait * .5) * .2; if (Hh.neck) Hh.neck.rotation.x = .55 + Math.sin(ARCH.gait) * .08;
-  ARCH.saddleY = gy + bob * .6 + 1.62;                                // (4.44) the top of the saddle
-  P.y = gy + 1.62 + bob + (vr.on ? (ARCH.eyeOff ?? 0) : 0); P.vy = 0; P.onGround = true;   // (4.44) a headset: sitting in the saddle, not standing on it
+  ARCH.saddleY = gy + bob * .6 + (Hh.seat || 1.62);                                // (4.44) the top of the saddle
+  P.y = gy + (Hh.seat || 1.62) + bob + (vr.on ? (ARCH.eyeOff ?? 0) : 0); P.vy = 0; P.onGround = true;   // (4.44) a headset: sitting in the saddle, not standing on it
   if (vr.on) { if (ARCH.hPrev !== undefined) vr.pendTurn = (vr.pendTurn || 0) + angDiff(ARCH.h, ARCH.hPrev); ARCH.hPrev = ARCH.h; }   // (4.44) the horse turns: you turn with it (still free to twist on it)
-  ARCH.eye.set(P.x + fx * (.05 + lurch), gy + 2.45 + bob, P.z + fz * (.05 + lurch));
+  ARCH.eye.set(P.x + fx * (.05 + lurch), gy + (Hh.seat || 1.62) + .83 + bob, P.z + fz * (.05 + lurch));
   for (let k = ARCH.rings.length - 1; k >= 0; k--) { const Q = ARCH.rings[k]; if ((Q.c.x - P.x) * fx + (Q.c.z - P.z) * fz < -50 || Q.c.distanceTo(new THREE.Vector3(P.x, Q.c.y, P.z)) > 200) { scene.remove(Q.g); ARCH.rings.splice(k, 1); } }
   for (const T of ARCH.tg.slice()) { const p = T.g.position; if ((p.x - P.x) * fx + (p.z - P.z) * fz < -60 || Math.hypot(p.x - P.x, p.z - P.z) > 200) archDropTarget(T); }
 }
