@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.40";              // Just Trees
+const VERSION = "4.41";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -4006,7 +4006,7 @@ function enAnimFill(i, j, ps, init) {                         // a square's grou
   if ((DINO.on && !DINO.isle) || dIs) {                      // (3.45: the dinosaur island too)
     if (R() < .18) for (let t = 0; t < 14; t++) { const x = x0 + R() * EA_C, z = z0 + R() * EA_C; if (enAnimOk(x, z) && far(x, z)) { E.aQ.unshift({ k: "trex", x, z, hx: x, hz: z, gid: ++HAB.gid, key, reg: enDom(x, z).key }); break; } }   // a T. rex in every region (one alive in each)
     if (R() < .45) { const x = x0 + R() * EA_C, z = z0 + R() * EA_C; if (far(x, z)) E.aQ.unshift({ k: "ptero", x, z, hx: x, hz: z, gid: -1, key }); }
-  } else if (!dIs && R() < .05) {                             // Bigfoot (the Yeti in the cold) in about 1 square in 20
+  } else if (!dIs && !GEO.on && R() < .05) {                  // Bigfoot (the Yeti in the cold) in about 1 square in 20 (4.41: Treeocashing has its own chance meetings, geoBigfootTick)
     for (let t = 0; t < 14; t++) { const x = x0 + R() * EA_C, z = z0 + R() * EA_C, L = (NATIVE[enDom(x, z).b] || []).find(e => LEGEND[e[0]]);
       if (L && enAnimOk(x, z) && far(x, z)) { E.aQ.unshift({ k: L[0], x, z, hx: x, hz: z, gid: ++HAB.gid, key }); break; } }
   }
@@ -5107,6 +5107,7 @@ function geoCacheClear(x, z) {                                   // a spot you c
 }
 function geoTick(dt) {
   if (!GEO.on || !GLOBE || state !== "play") return;
+  geoBigfootTick(dt);                                            // (4.41) a chance meeting with Bigfoot
   if (JTFX.always && !JTFX.warm && (GEO.warmT = (GEO.warmT || 0) + dt) > 2) { GEO.warmT = 0; jtFxWarm(); }   // (a Dev session with the glasses: everything built a couple of seconds in)
   const G = GLOBE, R = G.R, out = [0, 0];
   // food and water run down as you travel (faster sprinting or flying, food faster in the cold); out of either and your health drops
@@ -12042,7 +12043,7 @@ function bannerTick(I, dt) {
   // fixed in your view, low and out of the way (it used to trail behind your head and catch up)
   VBAN.m.position.copy(_v1.set(0, -.2, -.85).applyQuaternion(I.headQ).add(I.head)); VBAN.m.quaternion.copy(I.headQ); VBAN.m.material.opacity = Math.min(1, VBAN.t / .6);
 }
-const legendSeen = () => lootMode() ? (vr.own.hunt || 0) >= 5 : !!(PORCH && PORCH.found);   // Bigfoot / Yeti only show themselves once you hold the red sniper
+const legendSeen = () => GEO.on ? true : lootMode() ? (vr.own.hunt || 0) >= 5 : !!(PORCH && PORCH.found);   // Bigfoot / Yeti only show themselves once you hold the red sniper
 const HERD = { bighorn: 1, pronghorn: 1, capybara: 1, oryx: 1, camel: 1, baboon: 1, wolf: 1, zebra: 1, horse: 1, elephant: 1, giraffe: 1, caribou: 1, muskox: 1, coyote: 1, triceratops: 1, parasaur: 1, bronto: 1 };
 const DINO_GROW = { trex: () => 1 + Math.random() * .5, raptor: () => 1.2, triceratops: () => .5 + Math.random(), stego: () => .5 + Math.random(), parasaur: () => .5 + Math.random(), bronto: () => .5 + Math.random() };   // every one a different size (the raptor always the same)
 const BEAST_SCALE = { roadrunner: .8, polar: 1.15, coyote: .82, fox: .58, arcticfox: .55, yeti: 1.25, bigfoot: 1.15 };   // (Bigfoot and the Yeti a little bigger)
@@ -12419,7 +12420,32 @@ function bigfootBabble(A) {
   A.swerve.babbleT = b.duration + .5;
 }
 function legendAway(A) {                                   // gone: back in 10 minutes somewhere else, and you hear about it
+  if (A.enc) { enAnimDrop(A); if (BFE.A === A) BFE.A = null; return; }   // (4.41) a Treeocashing meeting: gone for good
   A.swerve = null; A.bolting = false; A.gone = true; A.root.visible = false; A.awayT = BIGFOOT.away; A.mode = "idle"; A.want = 0; A.speed = 0;
+}
+/* ---- (4.41) Bigfoot in Treeocashing: a chance meeting, like the UFOs. Each day and each night there's a 1 in 4 chance (Dev: every time)
+   that somewhere in it, Bigfoot (the Yeti in the cold) steps out 100-170 m off, roughly where you're looking. No warning. Shoot and miss:
+   he swerves off and comes running right past you, babbling, and he's gone. Leave him be and he wanders off after a few minutes. ---- */
+const BFE = { ph: "", plan: null, A: null, age: 0 };
+function geoBigfootTick(dt) {
+  if (!GEO.on || state !== "play") { BFE.ph = ""; BFE.plan = null; BFE.A = null; return; }
+  const ph = NIGHT_K > .5 ? "n" : "d";
+  if (BFE.ph !== ph) { const first = !BFE.ph; BFE.ph = ph; BFE.plan = DEV.ok || Math.random() < .25 ? { at: (first ? 60 : 30) + Math.random() * (DEV.ok ? 90 : 420) } : null; }
+  if (BFE.plan && !BFE.A && !(MP.dead > 0) && (BFE.plan.at -= dt) <= 0) { BFE.plan = null; bfeStart(); }
+  const A = BFE.A; if (!A) return;
+  if (A.dead || A.gone || beasts.indexOf(A) < 0) { BFE.A = null; return; }
+  BFE.age += dt;
+  if (!A.bolting && !A.swerve && !(A.boltIn > 0) && (Math.hypot(A.x - P.x, A.z - P.z) > 450 || BFE.age > 300)) { enAnimDrop(A); BFE.A = null; }
+}
+function bfeStart() {
+  if (!ENDLESS || !animalGroup) return null;
+  const L = (NATIVE[enDom(P.x, P.z).b] || []).find(e => LEGEND[e[0]] && e[0] !== "trex"), kind = L ? L[0] : "bigfoot";
+  camera.getWorldDirection(_lf); const fa = Math.atan2(_lf.x, _lf.z);
+  for (let k = 0; k < 60; k++) { const a = fa + (Math.random() - .5) * (k < 40 ? 2.4 : 6.2), r = 100 + Math.random() * 70, x = P.x + Math.sin(a) * r, z = P.z + Math.cos(a) * r;
+    if (!enAnimOk(x, z) || GEO.on && typeof geoSalty === "function" && H(x, z) < water + 1) continue;
+    const A = addGround(kind, x, z, [x, z]); if (!A) return null;
+    A.enc = true; A.wary = Math.max(A.wary || 0, 1); A.timer = 1 + Math.random() * 2; BFE.A = A; BFE.age = 0; return A; }
+  return null;
 }
 function legendAwayTick(dt) {
   for (const A of beasts) if (A.awayT > 0 && (A.awayT -= dt) <= 0) {
