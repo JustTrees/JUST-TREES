@@ -52,7 +52,7 @@ async def main():
           D.MP.roomsT = 99; ['7', '7', '0'].forEach(k => W('rooms', k).on()); D.uiDraw(D.VRUI.panels.rooms); return { stage: D.VRUI.stage, entry: D.MP.entry, joinOff: W('rooms', 'Join').disabled() }; }""")
         imgs["rooms"] = await pg.evaluate("() => panel('rooms')")
         # in a room (as the host, with three friends): the lobby beside the map settings
-        out["lobby"] = await pg.evaluate("""() => { W('rooms', 'Back').on(); const MP = D.MP; MP.host = true; MP.code = '4821'; MP.on = true; MP.tag = 'HOSTY'; D.setMode('pvp'); D.set.teams = 'teams';
+        out["lobby"] = await pg.evaluate("""() => { W('rooms', 'Main menu').on(); W('mode', 'Online').on(); const MP = D.MP; MP.host = true; MP.code = '4821'; MP.on = true; MP.tag = 'HOSTY'; D.setMode('pvp'); D.set.teams = 'teams';
           const looks = ['0.0.1.0.0.1', '1.1.2.1.2.0', '0.2.3.2.1.0'], tags = ['TREEFROG', 'MOSSYBACK', 'SAPLING'];
           looks.forEach((lk, i) => MP.links.set('p' + i, { id: 'p' + i, open: true, bad: false, tag: tags[i], idx: i + 1, col: i, rx: [], look: D.lookParse(lk) }));
           MP.board = [{ id: 'p0', k: 4, d: 2, team: 1 }, { id: D.mpMyId(), k: 6, d: 1, team: 0 }]; MP.boardMode = 'pvp'; MP.boardTeams = true;

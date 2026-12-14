@@ -135,7 +135,7 @@ async def main():
         await A.evaluate("() => { W('lab', 'Dev menu').on(); return 1; }")
         out["left"] = await A.evaluate("() => D.VRUI.stage + ' ' + D.LAB.on + ' ' + D.set.size + ' ' + D.set.lat + ' ' + D.set.rough")
         # ---- online: the host picks the arena, a friend joins, both get the same map as Map Lab built
-        await A.evaluate("() => { D.MP.tag = 'HOSTY'; D.vruiOpen('mode'); W('mode', 'Online').on(); W('mp', 'Host a room').on(); return 1; }")
+        await A.evaluate("() => { D.MP.tag = 'HOSTY'; D.vruiOpen('mode'); W('mode', 'Online').on(); W('mp', 'Host a room').on(); W('hostpick', 'Closed lobby').on(); W('hostpick', 'Host').on(); return 1; }")
         await until(A, "() => /Waiting/.test(D.MP.status)", 15); code = await A.evaluate("() => D.MP.code")
         await A.evaluate("() => { W('setup', 'Deathmatch').on(); W('setup', '2 Teams').on(); W('setup', 'Arenas').on(); return 1; }")
         await until(A, "() => D.ARN.list && D.ARN.list.length > 0", 10)

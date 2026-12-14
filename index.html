@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.41";              // Just Trees
+const VERSION = "4.42";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -3974,7 +3974,7 @@ function enAnimInit() {
   }
   sense.calm = 0; sense.v = 0; sense.px = P.x; sense.pz = P.z;
 }
-function enAnimPlayers(all) { const ps = [[P.x, P.z]]; if (all && MP.on && MP.host) for (const L of mpOpen()) if (L.R && L.R.cur) ps.push([L.R.head.x, L.R.head.z]); return ps; }
+function enAnimPlayers(all) { const ps = [[P.x, P.z]]; if (all && MP.on && MP.host && !planetNet()) for (const L of mpOpen()) if (L.R && L.R.cur) ps.push([L.R.head.x, L.R.head.z]); return ps; }
 const enAnimNear = (ps, x, z) => { let d = 1e9; for (const p of ps) d = Math.min(d, Math.hypot(x - p[0], z - p[1])); return d; };
 function enAnimOk(x, z) { return H(x, z) > water + .4 && !inLava(x, z, 4) && slopeNy(x, z) > .72; }
 function enAnimSpot(kind, x, z) {                             // somewhere this kind would be
@@ -7525,9 +7525,11 @@ function glabPanel() {
    themselves, so positions travel as points on the planet (each message carries the sender's layout, the receiver turns them into its
    own). The host can hand the planet to someone else; if the host leaves, the next player takes over and the room carries on. ---- */
 const geoNet = () => GEO.on && !!MP.code && !!set.geoNet;
+const bwNet = () => BIRDWORLD && !!MP.code && !!set.bwNet;      // (4.42) a public bird planet (each where they like, like Treeocashing)
+const planetNet = () => geoNet() || bwNet();
 const GEO_DIRS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
 function geoNetNear() {                                         // no markers anywhere: just a heads-up at 1.5 km (which way), and their voice from 1 km
-  if (!geoNet() || !GLOBE || !GLOBE.p) return;
+  if (!planetNet() || !GLOBE || !GLOBE.p) return;
   for (const L of mpOpen()) { if (!L.R || !L.R.cur || !L.R.alive || L.ugAway) continue; const h = L.R.head, d = Math.hypot(h.x - P.x, h.z - P.z);
     if (d < 1500 && !L.n1k) { L.n1k = true; const q = glToSphere(h.x, h.z, [0, 0, 0]), p = GLOBE.p, f = glFrame(p), t = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
       const b = Math.atan2(glDot(t, f.E), glDot(t, f.N)), k = Math.round(((b / (2 * Math.PI)) * 8 + 8)) % 8;
@@ -7565,6 +7567,7 @@ function geoNetIn(o) {                                          // their positio
   else if (o.t === "fj" && Array.isArray(o.o)) pose(o.o);
   else if ((o.t === "f" || o.t === "g") && Array.isArray(o.o)) { const x = o.o[0], z = o.o[2]; vec(o.v, x, z); pose(o.o); }
   else if (o.t === "mk") { const q = conv(o.x, o.z); o.x = q[0]; o.z = q[1]; }
+  else if (o.t === "bw" && Array.isArray(o.a)) for (let i = 0; i + 6 < o.a.length; i += 7) { const x = o.a[i + 2], z = o.a[i + 4], t = turn(x, z), q = conv(x, z); o.a[i + 2] = q[0]; o.a[i + 4] = q[1]; o.a[i + 5] += t; }   // (4.42) their birds
   else if (o.t === "spawn" && isFinite(o.x)) { const q = conv(o.x, o.z); o.x = q[0]; o.z = q[1]; }
   else if (o.t === "an" && Array.isArray(o.a)) for (let i = 0; i + 10 < o.a.length; i += 11) { const x = o.a[i + 2], z = o.a[i + 4], t = turn(x, z), q = conv(x, z); o.a[i + 2] = q[0]; o.a[i + 4] = q[1]; o.a[i + 5] += t; }   // the host's animals, on the planet
 }
@@ -7582,14 +7585,14 @@ function geoNetSetHost(id, pub) {                               // who runs the 
   if (state !== "play" && pub !== undefined) {                   // 3.39: handed over in the menus (a party's host swap)
     if (me) { MP.pub = !!pub; MP.pubKey = ""; MP.pubT = 0; MP.lastSet = ""; MP.lastLob = ""; geoDoorOpen(); mpLobSync(true); } else geoDoorClose();
     if (VRUI.on && !VRUI.inWorld) vruiShow(); return; }
-  if (me) { MP.pub = set.geoNet ? true : pub !== undefined ? !!pub : !!MP.pubSeen; MP.pubKey = ""; MP.pubT = 0; geoDoorOpen(); mpHostAdopt(); if (!was) vrBanner(set.geoNet ? "You're the host of this planet now" : "You're the host now", 3, 1); }   // (4.40: every mode)
+  if (me) { MP.pub = set.geoNet || set.bwNet ? true : pub !== undefined ? !!pub : !!MP.pubSeen; MP.pubKey = ""; MP.pubT = 0; geoDoorOpen(); mpHostAdopt(); if (!was) vrBanner(set.geoNet || set.bwNet ? "You're the host of this planet now" : "You're the host now", 3, 1); }   // (4.40: every mode)
   else { geoDoorClose(); const L = MP.links.get(id); vrBanner(((L && L.tag) || "Someone") + " is the host now", 2.5, 0); }
 }
 function geoNetGive(id) { if (!MP.host || !MP.links.get(id)) return; mpSend({ t: "host", id, pub: MP.pub ? 1 : 0 }); geoNetSetHost(id); }
 function mpHostAdopt() {                                        // (4.40) taking over: the animals the old host ran are mine to run now (same ids, so everyone keeps theirs)
   let top = MP.nidN || 0; for (const A of beasts) if (A.net && A.nid) { MP.byNid.set(A.nid, A); top = Math.max(top, A.nid); } MP.nidN = top + 1000; mpNetLocal();
 }
-function geoNetElect() { const ids = [mpMyId(), ...mpOpen().map(L => L.id)].filter(Boolean).sort(); if (ids.length) geoNetSetHost(ids[0], set.geoNet ? undefined : !!MP.pubSeen); }   // (everyone picks the same one)
+function geoNetElect() { const ids = [mpMyId(), ...mpOpen().map(L => L.id)].filter(Boolean).sort(); if (ids.length) geoNetSetHost(ids[0], set.geoNet || set.bwNet ? undefined : !!MP.pubSeen); }   // (everyone picks the same one)
 function geoDoorOpen() {                                        // the room's code answers newcomers: "the host is over there"
   const doorId = MP_PREFIX + MP.code; if (!MP.host || !MP.code || mpMyId() === doorId || MP.door) return;
   const p = mpNewPeer(doorId); if (!p) return; MP.door = p; const code = MP.code;
@@ -8738,9 +8741,9 @@ function geoHurtTick(dt) {                                    // the red flash w
   const hm = mpHurtMesh(); hm.material.color.set(0x9a0d0d); hm.material.opacity = GEO.hurt * .5; hm.visible = GEO.hurt > .01 && state === "play"; if (vr.I) hm.position.copy(vr.I.head);
 }
 // dying (or drowning): you wake somewhere random on the planet
-function geoRandomSpot() {
+function geoRandomSpot(minD = 4000) {
   const G = GLOBE, R = G.R;
-  for (let t = 0; t < 4000; t++) { const p = glNorm([Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1]); if (Math.abs(p[1]) > .97) continue; if (t < 3000 && G.p && glArc(p, G.p) * R < 4000) continue; if (G.isle && G.isleArc(p) < G.isle.r + 600 / R) continue;   /* (not onto the dinosaur island) */ if (G.contS(p, p[0] * R, p[1] * R, p[2] * R) > .12 && G.landAt(p) > 1.5) return p; }   // (at least 4 km away)
+  for (let t = 0; t < 4000; t++) { const p = glNorm([Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1]); if (Math.abs(p[1]) > .97) continue; if (t < 3000 && G.p && glArc(p, G.p) * R < minD) continue; if (G.isle && G.isleArc(p) < G.isle.r + 600 / R) continue;   /* (not onto the dinosaur island) */ if (G.contS(p, p[0] * R, p[1] * R, p[2] * R) > .12 && G.landAt(p) > 1.5) return p; }   // (at least 4 km away)
   return G.p.slice();
 }
 function geoTeleport(p, Fr) {                                     // the land round you, built fresh at another spot on the planet (behind the dark)
@@ -15031,22 +15034,22 @@ function vruiParts() {
     if (VRUI.newVer) { g.font = "bold 30px sans-serif"; g.fillStyle = UIC.sun; g.fillText("Version " + VRUI.newVer + " is out: exit VR and refresh the page to update.", 700, 740); }
   };
   uiBtn(MPP, 90, 150, 1220, 200, "Treeocashing", () => { MP.status = ""; geoNetGo(); }, { sub: "One shared planet: you're dropped into a room with space (up to 8)", fs: 60, hide: () => !!MP.code, paintCol: "#6a5a2a" });   // live
-  uiBtn(MPP, 90, 370, 590, 220, "Host a room", () => { MP.status = ""; set.geoNet = false; set.comp = false; mpHost(); mapRules(); vruiOpen("lobby"); }, { sub: "Deathmatch, hunting or hiking, with a code to share", fs: 54, hide: () => !!MP.code });
+  uiBtn(MPP, 90, 370, 590, 220, "Host a room", () => { MP.status = ""; vruiOpen("hostpick"); }, { sub: "Deathmatch or Team deathmatch, open or closed", fs: 54, hide: () => !!MP.code });
   uiBtn(MPP, 720, 370, 590, 220, "Join a room", () => { MP.status = ""; MP.rooms = null; MP.roomPg = 0; MP.roomsT = 0; MP.entry = ""; vruiOpen("rooms"); }, { sub: "The open rooms, or type a friend's code.", fs: 60, hide: () => !!MP.code });
   uiBtn(MPP, 405, 250, 590, 150, "Back to your room", () => vruiOpen("lobby"), { primary: true, fs: 44, hide: () => !MP.code });
   uiBtn(MPP, 90, 780, 380, 90, "Main menu", () => vruiOpen("mode"), { fs: 36, personal: true });
   // ---- Join a room: the open rooms (one line each: who's hosting, the mode, how many), and a code pad ----
   const RP = uiPanel("rooms", 1700, 1000, 2.0, 88, 1.45);
-  const roomMode = r => r.map === "Treeocashing" ? "Treeocashing" : r.mode === "pvp" ? (r.teams ? "Team deathmatch" : "Deathmatch") : r.mode === "hunt" ? (r.dino ? "Prehistoric hunt" : "Hunting") : "Hiking";
+  const roomMode = r => r.map === "Treeocashing" ? "Treeocashing" : r.map === "Bird watching" ? "Bird watching" : r.mode === "pvp" ? (r.teams ? "Team deathmatch" : "Deathmatch") : r.mode === "hunt" ? (r.dino ? "Prehistoric hunt" : "Hunting") : "Hiking";
   RP.paint = (g, P) => {
-    uiBg(g, P, "JOIN A ROOM"); const L = MP.rooms, np = L ? Math.max(1, Math.ceil(L.length / 6)) : 1;
-    g.textAlign = "left"; g.textBaseline = "alphabetic"; uiLabel(g, 70, 168, "Open rooms"); g.font = "28px sans-serif"; g.fillStyle = UIC.dim;
-    g.fillText(!L ? "Looking for rooms…" : MP.roomsErr ? "Can't reach the list right now" : !L.length ? "None open right now: host one and it shows up here" : L.length + (L.length === 1 ? " room" : " rooms") + (np > 1 ? " · page " + (MP.roomPg + 1) + " of " + np : ""), 330, 168);
+    uiBg(g, P, "HOST / JOIN A ROOM"); const L = MP.rooms, np = L ? Math.max(1, Math.ceil(L.length / 6)) : 1;
+    g.textAlign = "left"; g.textBaseline = "alphabetic"; uiLabel(g, 70, 168, "Open lobbies"); g.font = "28px sans-serif"; g.fillStyle = UIC.dim;
+    g.fillText(!L ? "Looking for rooms…" : MP.roomsErr ? "Can't reach the list right now" : !L.length ? "No open lobbies right now: host one and it shows up here" : L.length + (L.length === 1 ? " room" : " rooms") + (np > 1 ? " · page " + (MP.roomPg + 1) + " of " + np : ""), 330, 168);
     g.textAlign = "center"; g.font = "bold 36px sans-serif"; g.fillStyle = UIC.text; g.fillText("Room code", 1440, 168);
     g.fillStyle = "rgba(0,0,0,.3)"; uiRound(g, 1250, 194, 380, 112, 16); g.fill();
     g.font = "bold 84px sans-serif"; g.fillStyle = UIC.sun; g.textBaseline = "middle"; g.fillText(((MP.entry || "") + "____").slice(0, 4).split("").join(" "), 1440, 252); g.textBaseline = "alphabetic";
-    if (MP.status && !MP.code) { g.font = "28px sans-serif"; g.fillStyle = "#ffd8cc"; uiWrap(g, MP.status, 1440, 806, 400, 34); }
-    else if (VRUI.newVer) { g.font = "bold 28px sans-serif"; g.fillStyle = UIC.sun; uiWrap(g, "Version " + VRUI.newVer + " is out: exit VR and refresh the page.", 1440, 806, 400, 34); }
+    if (MP.status && !MP.code) { g.font = "28px sans-serif"; g.fillStyle = "#ffd8cc"; uiWrap(g, MP.status, 880, 950, 700, 34); }
+    else if (VRUI.newVer) { g.font = "bold 28px sans-serif"; g.fillStyle = UIC.sun; uiWrap(g, "Version " + VRUI.newVer + " is out: exit VR and refresh the page.", 880, 950, 700, 34); }
   };
   for (let i = 0; i < 6; i++) uiBtn(RP, 70, 200 + i * 112, 1040, 100, "", () => { const r = roomAt(i); if (r) { MP.status = ""; roomJoin(r.code); } }, { hide: () => !roomAt(i), after: (g, w) => {
     const r = roomAt(i); if (!r) return; const cy = w.y + w.h / 2;
@@ -15064,7 +15067,17 @@ function vruiParts() {
     if (k === "Del") MP.entry = e.slice(0, -1); else if (k === "Join") { if (e.length === 4) roomJoin(e); } else if (e.length < 4) MP.entry = e + k;
   }, { fs: 42, primary: k === "Join", disabled: () => k === "Join" && (MP.entry || "").length < 4 }));
   uiBtn(RP, 70, 892, 320, 80, "Main menu", () => vruiOpen("mode"), { fs: 34 });
-  uiBtn(RP, 410, 892, 240, 80, "Back", () => vruiOpen("mp"), { fs: 34 });
+  uiBtn(RP, 1250, 776, 380, 100, "Host a room", () => { MP.status = ""; vruiOpen("hostpick"); }, { primary: true, fs: 44 });   // (4.42)
+  // ---- (4.42) Host a room: the game, and who can find it (an open lobby is in everyone's list; a closed one only by invite or its code) ----
+  const HP = uiPanel("hostpick", 1300, 900, 2.0, 70, 1.45); if (!HOME.hostMode) { HOME.hostMode = "dm"; HOME.hostOpen = true; }
+  HP.paint = (g, P) => { uiBg(g, P, "HOST A ROOM"); g.textAlign = "left"; g.textBaseline = "alphabetic"; uiLabel(g, 90, 175, "Game"); uiLabel(g, 90, 455, "Lobby");
+    g.font = "28px sans-serif"; g.fillStyle = UIC.dim; g.fillText("You can change the map and the rules in the lobby.", 90, 700); };
+  uiBtn(HP, 90, 200, 540, 160, "Deathmatch", () => { HOME.hostMode = "dm"; }, { sub: "Everyone for themselves", fs: 50, active: () => HOME.hostMode === "dm" });
+  uiBtn(HP, 670, 200, 540, 160, "Team deathmatch", () => { HOME.hostMode = "team"; }, { sub: "Two teams", fs: 50, active: () => HOME.hostMode === "team" });
+  uiBtn(HP, 90, 480, 540, 160, "Open lobby", () => { HOME.hostOpen = true; }, { sub: "Anyone can find it and join", fs: 50, active: () => !!HOME.hostOpen });
+  uiBtn(HP, 670, 480, 540, 160, "Closed lobby", () => { HOME.hostOpen = false; }, { sub: "Friends you invite, or with the code", fs: 50, active: () => !HOME.hostOpen });
+  uiBtn(HP, 90, 760, 300, 100, "Back", () => vruiOpen("rooms"), { fs: 38 });
+  uiBtn(HP, 670, 740, 540, 130, "Host", () => roomHostGo(), { primary: true, fs: 60 });
   // ---- the map settings: every choice with the same little explanation the flat menu gives (on the right, with your character or the lobby on the left) ----
   const S2 = uiPanel("setup", 2048, 1170, 2.1, MAP_ARC, 1.4, MAP_YAW);
   const lx = 70, rx = 1078, cw = 900, onl = () => !!MP.code;
@@ -15101,7 +15114,7 @@ function vruiParts() {
       g.font = "30px sans-serif"; g.fillStyle = UIC.dim; g.fillText("The host starts the game · change your look on the left", P.W - 70, 1112); }
   };
   [["hike", "Hike"], ["hunt", "Hunt"], ["pvp", "Bot battle"]].forEach(([m, l], i) => uiBtn(S2, 1380 + i * 200, 40, 190, 66, l, () => { if (gameMode !== m) { setMode(m); mapRules(); renderSetup(); vbFit(); mpHostSetSync(); mpLobSync(true); } }, { active: () => gameMode === m, hide: () => !!MP.code, fs: 30 }));   // Solo picks here (PvP against bots)
-  [["hike", "Hiking"], ["hunt", "Hunting"], ["pvp", "Deathmatch"]].forEach(([m, l], i) => uiBtn(S2, 1320 + i * 178, 40, 172, 66, l, () => { if (set.geoNet) { set.geoNet = false; if (set.huntMap === "globe") set.huntMap = "endless"; roomsSetPublic(!!MP.pubWas); } setMode(m); mapRules(); renderSetup(); mpHostSetSync(); mpLobSync(true); }, { active: () => gameMode === m && !geoMode(), hide: () => !MP.code || mpGuest() || !!set.comp, fs: 28 }));   // (leaving Treeocashing: back to how the room was listed)
+  [["hike", "Hiking"], ["pvp", "Deathmatch"]].forEach(([m, l], i) => uiBtn(S2, 1320 + (i + 1) * 178, 40, 172, 66, l, () => { if (set.geoNet) { set.geoNet = false; if (set.huntMap === "globe") set.huntMap = "endless"; roomsSetPublic(!!MP.pubWas); } setMode(m); mapRules(); renderSetup(); mpHostSetSync(); mpLobSync(true); }, { active: () => gameMode === m && !geoMode(), hide: () => !MP.code || mpGuest() || !!set.comp, fs: 28 }));   // (leaving Treeocashing: back to how the room was listed)
   uiBtn(S2, 1320 + 3 * 178, 40, 172, 66, "Treeocashing", () => { if (set.geoNet) return; MP.pubWas = !!MP.pub; setMode("hunt"); set.huntMap = "globe"; set.geoNet = true; roomsSetPublic(true); mapRules(); renderSetup(); mpHostSetSync(); mpLobSync(true); }, { active: () => geoMode(), hide: () => !MP.code || mpGuest() || !DEV.ok || !!set.comp, fs: 24 });
   COMP_SIZES.forEach(([k, l], i) => uiBtn(S2, rx + i * 150, 196, 140, 62, l, () => { set.size = k; set.huntMap = "island"; mapRules(); mpHostSetSync(); mpLobSync(true); }, { active: () => set.size === k && !compPlanet(), hide: () => !compMode() || mpGuest(), fs: 30 }));   // Competitive: the map size (and so the top level)
   uiBtn(S2, rx + 5 * 150, 196, 150, 62, "Planet", () => { set.huntMap = "globe"; mapRules(); renderSetup(); mpHostSetSync(); mpLobSync(true); }, { active: () => compPlanet(), hide: () => !compMode() || mpGuest(), fs: 28 });   // Dev only for now: a public planet, and your lobby starts next to you   // online: the host picks
@@ -19216,7 +19229,8 @@ const BW = { on: false, want: false, inited: false, birds: [], book: {}, t: 0, n
 try { BW.book = JSON.parse(localStorage.getItem("jt-birdbook") || "{}"); BW.call = localStorage.getItem("jt-birdcall") || ""; } catch (_) {}
 const bwMat = c => { let m = BW.mats.get(c); if (!m) BW.mats.set(c, m = amat(c)); return m; };
 const bwBiome = () => { if (ENDLESS) { try { return enDom(P.x, P.z).b; } catch (_) {} } return biomeOf(set.lat * set.hemi); };   // (4.11: on the bird world, the land you're in)
-function bwGo() { BW.want = true; set.geoNet = false; set.comp = false; set.arena = null; setMode("hike"); set.hikeMap = "endless"; set.rough = .6; set.density = .55; set.land = "dramatic"; mapRules(); renderSetup(); startNew(); }   // (4.11: always the bird world)
+BW.rb = new Map(); BW.nidN = 0;
+function bwGo(net) { BW.want = true; set.geoNet = false; set.bwNet = !!net; set.comp = false; set.arena = null; setMode("hike"); set.hikeMap = "endless"; set.rough = .6; set.density = .55; set.land = "dramatic"; mapRules(); renderSetup(); startNew(); }   // (4.11: always the bird world)
 const birdGo = bwGo;
 function bwSave() { try { localStorage.setItem("jt-birdbook", JSON.stringify(BW.book)); } catch (_) { vrBanner("Your bird book is full (the browser ran out of room)", 2, 1); } }
 // (4.34) body plans: every bird is built from one of these, so a heron, a duck, an owl and a finch are different shapes, not one shape in different colours.
@@ -19443,8 +19457,64 @@ function bwCall() {                                                  // A (PC: F
 }
 function bwFly(B, to) { if (B.M.nofly) { const y = Math.max(H(to[0], to[2]), B.M.swim ? water : -1e9); B.st = "run"; B.f0 = [B.x, B.y, B.z]; B.f1 = [to[0], y, to[2]]; B.ft = 0; B.fd = Math.max(.5, Math.hypot(to[0] - B.x, to[2] - B.z) / (B.sp.s > 3 ? 9 : B.M.Q.flip ? 1.6 : 5)); B.yaw = Math.atan2(to[0] - B.x, to[2] - B.z); return; }
   B.st = "fly"; B.f0 = [B.x, B.y, B.z]; B.f1 = to; B.ft = 0; B.fd = Math.max(1, Math.hypot(to[0] - B.x, to[2] - B.z) / 9); B.yaw = Math.atan2(to[0] - B.x, to[2] - B.z); }
-function bwDrop(B) { scene.remove(B.M.g); BW.birds.splice(BW.birds.indexOf(B), 1); }
-function bwClear() { for (const B of BW.birds.slice()) bwDrop(B); BW.birds = []; }
+function bwDrop(B) { scene.remove(B.M.g); const i = BW.birds.indexOf(B); if (i >= 0) BW.birds.splice(i, 1); if (B.nkey) BW.rb.delete(B.nkey); }
+function bwClear() { for (const B of BW.birds.slice()) bwDrop(B); BW.birds = []; BW.rb = new Map(); }
+/* ---- (4.42) online bird watching. Bird watching drops you on a public bird planet with room (up to 8), or opens a new one; each of you
+   goes where you like (like Treeocashing). Everyone sees the same birds: each player's game makes the birds round them as before and sends
+   the ones near the others (5 times a second: kind, where, which way, what it's doing); theirs show in your game as birds like any other
+   (spot them, photograph them, they go in your book). When you're together the birds round you all count, so there aren't twice as many.
+   Anyone walking up flushes a bird; when a bird sings, everyone near it hears it (each at their own distance). ---- */
+const BW_ST = ["sit", "fly", "run", "soar", "hover"];
+async function bwNetGo() {
+  if (!MP.tag) { VRUI.tagNext = "bwnet"; vruiOpen("tag"); return; }
+  MP.status = "Finding a bird planet…"; vruiOpen("mp");
+  let rooms = []; try { const o = await (await fetch((MP.roomsUrl || ROOMS_URL) + "?v=" + encodeURIComponent(MP.netV), { cache: "no-store" })).json(); rooms = o && Array.isArray(o.rooms) ? o.rooms : []; } catch (_) {}
+  const r = rooms.filter(q => q.v === MP.netV && q.map === "Bird watching" && (q.n || 1) < MP_MAX && !(MP.kicked && MP.kicked.has(q.code))).sort((a, b) => (b.n || 0) - (a.n || 0))[0];
+  if (r) { BW.want = true; await mpJoin(r.code); vruiOpen("lobby"); return; }
+  await mpHost(); const dn = set.dino; $("randomBtn").click(); set.dino = dn; MP.pub = true; MP.pubKey = ""; MP.pubT = 0; MP.status = ""; bwGo(true);
+}
+function bwNetNear(B, d) {                                            // the nearest player to this bird (me or someone else): [distance, x, z]
+  let bd = d, bx = P.x, bz = P.z; if (!bwNet() || !MP.on) return [bd, bx, bz];
+  for (const L of mpOpen()) { if (!L.R || !L.R.cur) continue; const h = L.R.head, dd = Math.hypot(B.x - h.x, B.z - h.z); if (dd < bd) { bd = dd; bx = h.x; bz = h.z; } }
+  return [bd, bx, bz];
+}
+function bwNetSendTick(dt) {                                          // my birds, to whoever is near them
+  if (!bwNet() || !MP.on || (BW.sendT = (BW.sendT || 0) - dt) > 0) return; BW.sendT = .2;
+  for (const L of mpOpen()) { if (!L.R || !L.R.cur) continue; const h = L.R.head, a = [];
+    for (const B of BW.birds) { if (B.net || Math.hypot(B.x - h.x, B.z - h.z) > 260) continue; if (!B.nid) B.nid = BW.nidN = (BW.nidN || 0) + 1;
+      a.push(B.nid, BW_SP.indexOf(B.sp), +B.x.toFixed(2), +B.y.toFixed(2), +B.z.toFixed(2), +B.yaw.toFixed(2), Math.max(0, BW_ST.indexOf(B.st))); }
+    if (a.length || L.bwHad) { mpSendTo(L, { t: "bw", a }); L.bwHad = a.length > 0; } }
+}
+function bwNetRecv(o, L) {                                            // their birds near me
+  if (!BW.on || !Array.isArray(o.a)) return; const now = performance.now();
+  for (let i = 0; i + 6 < o.a.length; i += 7) { const sp = BW_SP[o.a[i + 1]]; if (!sp) continue; const key = L.id + "|" + o.a[i]; let B = BW.rb.get(key);
+    if (!B) { const M = bwBuild(sp); B = { sp, M, net: true, nkey: key, by: L.id, nid: o.a[i], x: o.a[i + 2], y: o.a[i + 3], z: o.a[i + 4], yaw: o.a[i + 5], st: "sit", t: Math.random() * 3, nrx: [], song: 1e9, stay: 1e9, cx: 0, cz: 0, cr: 20, ca: 0, hop: 0 };
+      M.g.position.set(B.x, B.y, B.z); scene.add(M.g); BW.birds.push(B); BW.rb.set(key, B); }
+    B.nrx.push({ at: now, x: o.a[i + 2], y: o.a[i + 3], z: o.a[i + 4], yaw: o.a[i + 5] }); if (B.nrx.length > 8) B.nrx.shift(); B.st = BW_ST[o.a[i + 6]] || "sit"; B.netT = now; }
+}
+function bwNetSing(B, alarm) {                                        // one of my birds sings: the others near it hear it too
+  if (!bwNet() || !MP.on || !B.nid) return;
+  for (const L of mpOpen()) if (L.R && L.R.cur && Math.hypot(B.x - L.R.head.x, B.z - L.R.head.z) < 90) mpSendTo(L, { t: "bwsg", n: B.nid, al: alarm ? 1 : 0 });
+}
+function bwNetSong(o, L) {
+  const B = BW.rb.get(L.id + "|" + o.n); if (!B || !BW.on) return; const d = Math.hypot(B.x - P.x, B.z - P.z), sp = B.sp;
+  if (o.al) { if (d < 80) bwSong(B, d, 1); return; }
+  const scare = sp.at === "soar" ? 0 : sp.s > 2 ? 14 : sp.at === "ground" ? 9 : 6;
+  if (d < 75 && d > scare * 1.4 && (d < 45 || Math.random() < .25)) bwSong(B, d);
+}
+function bwNetMove(B, dt) {                                           // someone else's bird: where they had it a moment ago, smoothed, moving the way it's doing
+  const b = B.nrx, M = B.M, sp = B.sp; if (b.length) { const t = performance.now() - 250; let p = b[0], q = b[0];
+    for (let i = 0; i < b.length; i++) { if (b[i].at <= t) p = b[i]; if (b[i].at >= t) { q = b[i]; break; } q = b[i]; }
+    const k = q.at > p.at ? Math.max(0, Math.min(1, (t - p.at) / (q.at - p.at))) : 1;
+    B.x = p.x + (q.x - p.x) * k; B.y = p.y + (q.y - p.y) * k; B.z = p.z + (q.z - p.z) * k; B.yaw = p.yaw + angDiff(q.yaw, p.yaw) * k; }
+  if (B.st === "sit") { bwFold(M); bwPose(M, M.up, dt * 5); for (const Lg of M.legs) Lg.rotation.x = 0; if (Math.random() < dt * .8) M.head.rotation.y = (Math.random() - .5) * 1.6; }
+  else if (B.st === "hover") { bwPose(M, .9, dt * 6); for (let i = 0; i < 2; i++) bwWing(M, i, (i ? 1 : -1) * Math.sin(B.t * 90) * .9, dt, 400); }
+  else if (B.st === "fly") { const fr = sp.s > 3 ? 6 : sp.s > 2 ? 9 : sp.s > 1.2 ? 15 : 22, flap = Math.sin(B.t * fr), glide = sp.s > 2.5 && Math.sin(B.t * .9) > .3;
+    for (let i = 0; i < 2; i++) bwWing(M, i, (i ? 1 : -1) * (glide ? .08 : flap * .85 + .1), dt, fr * 1.1); bwPose(M, 0, dt * 6); for (const Lg of M.legs) Lg.rotation.x = 1.1; if (M.fan) M.fan.visible = false; }
+  else if (B.st === "run") { const ph = B.t * (sp.s > 3 ? 9 : 14); M.legs.forEach((Lg, i) => Lg.rotation.x = Math.sin(ph + i * Math.PI) * .7); bwPose(M, M.up * .6, dt * 5); bwFold(M); }
+  else if (B.st === "soar") { for (let i = 0; i < 2; i++) bwWing(M, i, (i ? 1 : -1) * (.12 + Math.sin(B.t * .7) * .05), dt, 3); bwPose(M, 0, dt * 6); for (const Lg of M.legs) Lg.rotation.x = 1.3; M.body.rotation.z = -.25; }
+  M.g.position.set(B.x, B.y, B.z); M.g.rotation.y = B.yaw;
+}
 function bwOff() { BW.on = false; BW.inited = false; bwClear(); }
 function bwStart() {
   bwClear(); BW.inited = true; BW.on = true; BW.want = false; BW.t = 0; BW.nextS = 0; BW.amb = 4;
@@ -19470,16 +19540,18 @@ function bwTick(I, dt) {                                             // (from pv
   if (BW.want && state === "play" && !BW.inited) bwStart();
   if (!BW.on || state !== "play") return;
   BW.t += dt; lifeGlowTick(dt); const SB = sndBiome(), want = Math.max(2, Math.round((bwDawn() ? 7 * SB.dawn : bwDark() ? 3 : 5) * SB.birds));   // (4.35: far fewer birds, so each is something you listen for)
-  if ((BW.nextS -= dt) <= 0) { BW.nextS = 1.2; if (BW.birds.length < want) bwSpawn(); }
-  const ex = P.x, ez = P.z;
+  if ((BW.nextS -= dt) <= 0) { BW.nextS = 1.2; if (BW.birds.filter(b => Math.hypot(b.x - P.x, b.z - P.z) < 170).length < want) bwSpawn(); }   // (4.42: theirs count too)
+  const ex = P.x, ez = P.z, nowMs = performance.now();
   for (const B of BW.birds.slice()) {
     const sp = B.sp, M = B.M, d = Math.hypot(B.x - ex, B.z - ez); B.t += dt;
+    if (B.net) { if (nowMs - (B.netT || 0) > 1600) bwDrop(B); else bwNetMove(B, dt); continue; }   // (4.42) someone else's bird
     if (d > (B.pass ? 400 : 170)) { bwDrop(B); continue; }
     const scare = (sp.at === "soar" ? 0 : sp.s > 2 ? 14 : sp.at === "ground" ? 9 : 6) * (bwGift("wet") ? .5 : 1) * (B.called > 0 ? .5 : 1);
     if (B.st === "sit" || B.st === "hover") {
-      if (d < scare || (B.stay -= dt) <= 0) { const to = bwSpot(sp.at === "ground" || sp.at === "water" || sp.at === "hover" ? sp : { at: "perch" }, [B.x, B.z]) || [B.x + (Math.random() - .5) * 60, B.y + 10, B.z + (Math.random() - .5) * 60];
-        if (d < scare) { const ax = B.x - ex, az = B.z - ez, L = Math.max(.1, Math.hypot(ax, az)), aw = bwSpot(sp.at === "perch" ? { at: "perch" } : sp, [B.x + ax / L * 30, B.z + az / L * 30]); if (aw) to.splice(0, 3, ...aw); }
-        bwFly(B, to); B.stay = sp.r === 4 ? 8 + Math.random() * 14 : 15 + Math.random() * 50; if (d < scare) bwSong(B, d, 1); }
+      const [dn, nx0, nz0] = bwNetNear(B, d);                      // (4.42) anyone walking up flushes it
+      if (dn < scare || (B.stay -= dt) <= 0) { const to = bwSpot(sp.at === "ground" || sp.at === "water" || sp.at === "hover" ? sp : { at: "perch" }, [B.x, B.z]) || [B.x + (Math.random() - .5) * 60, B.y + 10, B.z + (Math.random() - .5) * 60];
+        if (dn < scare) { const ax = B.x - nx0, az = B.z - nz0, L = Math.max(.1, Math.hypot(ax, az)), aw = bwSpot(sp.at === "perch" ? { at: "perch" } : sp, [B.x + ax / L * 30, B.z + az / L * 30]); if (aw) to.splice(0, 3, ...aw); }
+        bwFly(B, to); B.stay = sp.r === 4 ? 8 + Math.random() * 14 : 15 + Math.random() * 50; if (dn < scare) { if (d < 80) bwSong(B, d, 1); bwNetSing(B, 1); } }
       else {                                                         // sitting: looks about, hops on the ground, pecks
         if (Math.random() < dt * .8) B.M.head.rotation.y = (Math.random() - .5) * 1.6;
         if (M.fan) { if (Math.random() < dt * .08) M.fan.visible = !M.fan.visible; } 
@@ -19508,7 +19580,7 @@ function bwTick(I, dt) {                                             // (from pv
     M.g.position.set(B.x, B.y, B.z); M.g.rotation.y = B.yaw;
     if (!B.met && d < 50) { B.met = true; B.song = Math.min(B.song, .5 + Math.random() * 2); }   // (4.34) you've walked into its patch: it sings
     if ((B.song -= dt) <= 0) { B.song = ((sp.song === "drum" || sp.song === "hoot" || sp.song === "scream" ? 12 : 6) + Math.random() * 10) * (bwDawn() ? .6 : 1) * (bwDark() && !sp.night ? 5 : 1);
-      if (d < 75 && d > scare * 1.4 && (d < 45 || Math.random() < .25)) bwSong(B, d); }   // (mostly the birds round you; right up close they go quiet and watch you)
+      if (d < 75 && d > scare * 1.4 && (d < 45 || Math.random() < .25)) bwSong(B, d); bwNetSing(B, 0); }   // (mostly the birds round you; right up close they go quiet and watch you) (4.42: the others near it hear it too)
   }
   if ((BW.amb -= dt) <= 0) { BW.amb = ((bwDawn() ? 10 : 18) + Math.random() * 20) / SB.amb; bwAmbient(); }   // (fewer far-off calls; 4.35: fewer still, by the land)
   if (BW.callT > 0) BW.callT -= dt; for (const B of BW.birds) if (B.called > 0) B.called -= dt;
@@ -19516,7 +19588,7 @@ function bwTick(I, dt) {                                             // (from pv
     let best = null, bd = 130; for (const B of BW.birds) { const d = Math.hypot(B.x - P.x, B.z - P.z); if (!BW.book[B.sp.id] && d < bd) { bd = d; best = B; } }
     if (best) { const f = new THREE.Vector3(); camera.getWorldDirection(f); const a = angDiff(Math.atan2(-(best.x - P.x), -(best.z - P.z)), Math.atan2(-f.x, -f.z));
       vrBanner("Bird sense: a new bird " + (Math.abs(a) < .6 ? "ahead" : Math.abs(a) > 2.4 ? "behind you" : a > 0 ? "to your left" : "to your right") + ", about " + Math.round(bd / 10) * 10 + " m", 3, 1); } }
-  bwAimTick(dt);
+  bwAimTick(dt); bwNetSendTick(dt);
 }
 /* ---- the birds' songs, made up from tones and noise ---- */
 const BW_DUR = { coo: 2.9, hoot: 2.4, mimic: 5, whippoor: 2.2, peacock: 2, clatter: 1.8, scream: 1.3, screech: .8, feebee: .9 };
@@ -19995,7 +20067,7 @@ Object.defineProperties(MP, {                               // the first other p
   conn: { get() { const h = MP.links.get(mpHostId()); if (h && h.conn) return h.conn; for (const L of MP.links.values()) if (L.conn) return L.conn; return null; } },
   call: { get() { for (const L of MP.links.values()) if (L.call) return L.call; return null; } } });
 const MP_PREFIX = "justtrees-v1-", MP_ICE = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun.cloudflare.com:3478" }];
-const MP_SET = ["lat", "hemi", "rough", "hour", "month", "weather", "size", "density", "edges", "hikeMap", "huntMap", "spawnD", "land", "roundMin", "zone", "zoneHold", "zoneSpeed", "capture", "teams", "comms", "dino", "arena", "botFill", "botSkill", "bigHead", "geoNet", "comp", "dmgK", "headK", "lvlAb"];   // (the arena travels with the settings)
+const MP_SET = ["lat", "hemi", "rough", "hour", "month", "weather", "size", "density", "edges", "hikeMap", "huntMap", "spawnD", "land", "roundMin", "zone", "zoneHold", "zoneSpeed", "capture", "teams", "comms", "dino", "arena", "botFill", "botSkill", "bigHead", "geoNet", "bwNet", "comp", "dmgK", "headK", "lvlAb"];   // (the arena travels with the settings)
 const mpHostId = () => MP.hostId || (MP_PREFIX + MP.code), mpMyId = () => (MP.peer && MP.peer.id) || "";
 const mpOpen = () => [...MP.links.values()].filter(L => L.open && !L.bad), mpCount = () => 1 + mpOpen().length;
 const mpGuest = () => !!MP.code && !MP.host;                 // (online in every mode)
@@ -20020,7 +20092,7 @@ function mpLeave() {
   mpSend({ t: "bye" });
   for (const L of [...MP.links.values()]) mpDropLink(L);
   try { if (MP.peer) MP.peer.destroy(); } catch (e) {}
-  geoDoorClose(); MP.hostId = ""; set.geoNet = false; set.comp = false; compStop();
+  geoDoorClose(); MP.hostId = ""; set.geoNet = false; set.bwNet = false; set.comp = false; compStop();
   MP.peer = null; MP.links.clear(); MP.on = false; MP.code = ""; MP.entry = ""; MP.idx = 0; MP.revealT = 0; MP.reveal = MP.pendingReveal = null; MP.lastSet = "";
 }
 const MP_TURN_URL = "https://just-trees-online.ron-bb2.workers.dev/turn";   // our own Cloudflare relay : the Worker keeps the key, hands out 6-hour passes
@@ -20133,12 +20205,13 @@ function mpVoice(L, stream) {                               // each player's voi
     src.connect(g); g.connect(SND.master); L.vsrc = src; L.vg = g;
   } catch (e) {}
 }
-function mpSendTo(L, o) { if (GLOBE && (o.t === "s" || o.t === "fj" || o.t === "f" || o.t === "g" || o.t === "mk" || o.t === "an" || o.t === "spawn" || o.t === "start") && !o.gf) { o.gf = geoFrameArr(); o.gs = seed; if (UNDER.on) o.ug = UNDER.idx; } if (L && L.open && !L.bad && L.conn) try { L.conn.send(o); } catch (e) {} }
+function mpSendTo(L, o) { if (GLOBE && (o.t === "s" || o.t === "fj" || o.t === "f" || o.t === "g" || o.t === "mk" || o.t === "an" || o.t === "bw" || o.t === "spawn" || o.t === "start") && !o.gf) { o.gf = geoFrameArr(); o.gs = seed; if (UNDER.on) o.ug = UNDER.idx; } if (L && L.open && !L.bad && L.conn) try { L.conn.send(o); } catch (e) {} }
 function mpSend(o) { for (const L of MP.links.values()) mpSendTo(L, o); }
 function mpSendHost(o) { mpSendTo(MP.links.get(mpHostId()), o); }
 function mpSet() { const s = { mode: gameMode }; for (const k of MP_SET) s[k] = set[k]; return s; }
 function mpApplySet(s) {
   for (const k of MP_SET) if (s && k in s) set[k] = s[k];
+  if (s && s.bwNet) BW.want = true;                             // (4.42) a bird planet: the bird world
   if (s && s.mode && gameMode !== s.mode) setMode(s.mode);
   renderSetup(); if (VRUI.panels && VRUI.panels.setup && VRUI.panels.setup.mesh.visible) uiDraw(VRUI.panels.setup); mpLobbyDraw();
 }
@@ -20164,8 +20237,8 @@ const mpColOf = L => L ? Math.max(0, L.idx) : MP.idx;           // your player c
 const mpUni = L => { const c = L ? L.col : MP.col; return c >= 0 && c < 5 ? c : (L ? Math.max(0, L.idx) : MP.idx) % 5; };   // your uniform
 const mpTagOf = id => { if (vbIsId(id)) return vbName(id); if (!id || id === mpMyId()) return MP.tag; const L = MP.links.get(id); return (L && L.tag) || "Player"; };
 const rexSeen = () => legendSeen() || (MP.on && MP.anyRed && gameMode === "hunt");
-const mpNetGuest = () => { if (!MP.code || MP.host || (GLOBE && GEO.on) || (gameMode !== "hunt" && !ENDLESS)) return false; const L = MP.links.get(mpHostId()); return !!(L && L.open && !L.bad); };
-MP.netV = "3.21";                                            // the online "language" and the map recipe; only changes when they change, not every update
+const mpNetGuest = () => { if (!MP.code || MP.host || (GLOBE && (GEO.on || bwNet())) || (gameMode !== "hunt" && !ENDLESS)) return false; const L = MP.links.get(mpHostId()); return !!(L && L.open && !L.bad); };
+MP.netV = "4.42";                                            // the online "language" and the map recipe; only changes when they change, not every update
 const verNum = v => String(v || "0").split(".").map(Number).reduce((a, n, i) => a + n / Math.pow(1000, i), 0);
 function mpWarn(text) { MP.warn = { text, t: performance.now() }; mpLobbyDraw(); if (state === "play" && vr.on) vrBanner(text, 6, 1); }
 function verCheck() {                                         // a newer version on the site: say so on the menus (only on the real game sites)
@@ -20192,7 +20265,7 @@ function mpRoster() {
   return rows.sort((a, b) => (b.host - a.host) || (a.idx - b.idx)).concat(gameMode === "pvp" ? vbRows() : []);   // (then the bots)
 }
 function mpHear(L) {                                         // [volume 0..1, heard from anywhere?]
-  if (geoNet()) { const d = L.R && L.R.cur ? L.R.head.distanceTo(vr.head) : 1e9; return [d > 1000 ? 0 : d < 40 ? 1 : Math.pow((1000 - d) / 960, 1.5), true]; }   // (their voice reaches 1 km)   // online Treeocashing: you start to hear someone 500 m out, louder as you close in
+  if (planetNet()) { const d = L.R && L.R.cur ? L.R.head.distanceTo(vr.head) : 1e9; return [d > 1000 ? 0 : d < 40 ? 1 : Math.pow((1000 - d) / 960, 1.5), true]; }   // (their voice reaches 1 km)   // online Treeocashing: you start to hear someone 500 m out, louder as you close in
   const c = set.comms === undefined ? 1 : set.comms | 0;
   if (c === 0) return [1, true]; if (c === 1) return [1, false]; if (!mpMate(L)) return [0, true]; if (c === 2) return [1, true]; return [L.bumped ? 1 : 0, true];
 }
@@ -20273,6 +20346,8 @@ function mpNetLocal() { for (const A of beasts) if (A.net) { A.net = false; A.mo
 function mpRecv2(o, L) {                                     // more messages
   switch (o.t) {
     case "me": if (typeof o.lv === "number") L.lv = Math.max(0, Math.min(999, o.lv | 0)); if (o.tag) L.tag = String(o.tag).slice(0, 14); if (typeof o.col === "number") L.col = o.col; if (o.lk) L.look = lookParse(o.lk) || L.look; if (o.fc) frSeen(o.fc, L.tag); mpLobbyDraw(); return true;
+    case "bw": bwNetRecv(o, L); return true;                   // (4.42) the birds round another player
+    case "bwsg": bwNetSong(o, L); return true;
     case "lob": if (!MP.host) { MP.pubSeen = !!o.pub; MP.teams = o.teams || {}; mpApplySet(o.set); mpLobbyDraw(); } return true;
     case "bump": if (!L.bumped) { L.bumped = true; mpBumpFx(L); } return true;
     case "an": mpBeastRecv(o.a); return true;
@@ -20303,7 +20378,7 @@ function mpOnlineTick(dt, playing) {
   if (MP.host && (VB.fitT -= dt) <= 0) { VB.fitT = .5; vbFit(); }   // the bots keep up with who's in the room
   for (const L of MP.links.values()) if (L.mark && L.mark.visible && ((L.markT -= dt) <= 0 || !playing || !L.open)) { L.mark.visible = false; drawMap($("miniMap")); }
   if (playing && (set.comms | 0) === 3 && vr.I && MP.on) mpBumpTick();
-  if (MP.host && MP.on && (gameMode === "hunt" || ENDLESS) && playing && !(GLOBE && GEO.on)) mpBeastSend(dt);
+  if (MP.host && MP.on && (gameMode === "hunt" || ENDLESS) && playing && !(GLOBE && (GEO.on || bwNet()))) mpBeastSend(dt);
   roomsBeat(dt);                                             // a Public room stays on the list
   if (mpNetGuest() && (MP.pruneT = (MP.pruneT || 0) - dt) <= 0) {   // animals the host stopped sending (too far now, or gone)
     MP.pruneT = 1;
@@ -20314,7 +20389,7 @@ function mpOnlineTick(dt, playing) {
 /* ---- open games. A Public room checks in with our Cloudflare Worker every 30 s (and when it changes); "Find a game" reads the list every 5 s. ---- */
 const ROOMS_URL = "https://just-trees-online.ron-bb2.workers.dev/rooms";
 const roomAt = i => MP.rooms && MP.rooms[(MP.roomPg || 0) * 6 + i] || null;
-function roomMapName() { if (set.comp && gameMode === "hunt") return "Competitive · " + compSizeName(); if (set.geoNet && gameMode === "hunt" && set.huntMap === "globe") return "Treeocashing"; const e = gameMode === "hike" ? set.hikeMap === "endless" : huntEndless(); if (e) return "Planet"; if (gameMode === "hike") return "Island · 3 km"; return { xs: "XS", small: "S", medium: "M", large: "L", xl: "XL", xxl: "XXL", xxxl: "XXXL" }[set.size] || "M"; }
+function roomMapName() { if (set.comp && gameMode === "hunt") return "Competitive · " + compSizeName(); if (set.geoNet && gameMode === "hunt" && set.huntMap === "globe") return "Treeocashing"; if (set.bwNet && gameMode === "hike") return "Bird watching"; const e = gameMode === "hike" ? set.hikeMap === "endless" : huntEndless(); if (e) return "Planet"; if (gameMode === "hike") return "Island · 3 km"; return { xs: "XS", small: "S", medium: "M", large: "L", xl: "XL", xxl: "XXL", xxxl: "XXXL" }[set.size] || "M"; }
 function roomsPost(o) { try { fetch(MP.roomsUrl || ROOMS_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(o), keepalive: true }).catch(() => {}); } catch (e) {} }
 function roomsSetPublic(on) { if (!MP.host) return; MP.pub = !!on; MP.pubKey = ""; MP.pubT = 0; if (!on && MP.code) roomsPost({ op: "gone", code: MP.code }); mpLobSync(true); mpLobbyDraw(); }
 function roomsBeat(dt) {                                      // host: keep a Public room on the list
@@ -20352,6 +20427,7 @@ function mpTagDone() {                                       // the keyboard's O
   else if (nx === "comp") compGo();
   else if (nx && nx.startsWith("join:")) { mpJoin(nx.slice(5)); vruiOpen("lobby"); }
   else if (nx === "geonet") geoNetGo();
+  else if (nx === "bwnet") bwNetGo();
   else if (nx === "home") { mpSendMe(); vruiOpen("home"); }
   else { mpSendMe(); vruiOpen(MP.code ? "lobby" : "mp"); }
 }
@@ -20395,8 +20471,8 @@ function mpLobbyPanels() {
   }
   for (let i = 0; i < 8; i++) { const [x, y] = cardXY(i);
     uiBtn(Lb, x, y, CW, CH, "", () => { const r = rowAt(i); if (r && r.me) { VRUI.edit = true; vruiShow(); } }, { personal: true, paintCol: "rgba(0,0,0,0)", hide: () => !rowAt(i) || !rowAt(i).me }); }
-  uiBtn(Lb, 330, 112, 180, 56, "Private", () => { roomsSetPublic(false); }, { active: () => !MP.pub, hide: hostOnly, fs: 28 });   // listed for everyone, or code only
-  uiBtn(Lb, 520, 112, 180, 56, "Public", () => { roomsSetPublic(true); }, { active: () => !!MP.pub, hide: hostOnly, fs: 28 });
+  uiBtn(Lb, 330, 112, 180, 56, "Closed lobby", () => { roomsSetPublic(false); }, { active: () => !MP.pub, hide: hostOnly, fs: 24 });   // listed for everyone, or code only
+  uiBtn(Lb, 520, 112, 180, 56, "Open lobby", () => { roomsSetPublic(true); }, { active: () => !!MP.pub, hide: hostOnly, fs: 24 });
   uiBtn(Lb, 50, 112, 180, 56, "Friends", () => vruiOpen("home"), { fs: 28, personal: true, paintCol: "#3a4a6a" });   // the home screen, still in your room
   uiBtn(Lb, lx, 1048, 380, 80, "Change tag", () => { VRUI.tagNext = null; vruiOpen("tag"); }, { personal: true, fs: 30, labelFn: () => "Tag · " + MP.tag });
   uiBtn(Lb, lx + 400, 1048, 300, 80, "Leave room", () => vruiOpen("mode"), { personal: true, fs: 34 });
@@ -20561,14 +20637,17 @@ function frRows() {                                             // what the Frie
 const HOME_ARC = 62, HSIDE_ARC = 42, HSIDE_YAW = 53.5;
 const HOME = { sel: "geo", comp: "medium", pvp: "small", ask: "", arch: "field" };
 const PVP_SIZES = [["xs", "XS"], ["small", "S"], ["medium", "M"], ["large", "L"], ["xl", "XL"], ["xxl", "XXL"], ["xxxl", "XXXL"]];   // Deathmatch: every size again (3.66)
-const HOME_MODES = [
-  ["geo", "Treeocashing", "Find caches on a whole planet", "A public planet for up to 8. You land on one that's already running if there's room, or start a new one. Find caches, level up, earn gear."],
-  ["pvp", "Deathmatch", "Fight bots, or your friends", "On your own it's a battle against bots. With friends in your party it's all of you against each other."],
-  ["join", "Join a game", "Public rooms, or a room code", "See the rooms that are open right now, or type the 4-number code a friend gave you."],
-  ["hunt", "Hunting", "Track animals with a rifle", "Deer, elk, bears and more. Quiet feet and a steady hand. A new place every time you press Play."],
-  ["arch", "Archery", "Targets, balloons, horseback", "Bow only. Targets: walk anywhere among targets, balloons rising round you. Horseback: gallop down a road through the woods, shoot through rings, hit targets, hunt the game."],
-  ["birds", "Bird watching", "Photograph birds for your bird book", "Raise your binoculars, zoom in and take a bird's picture. 100 kinds, common to legendary, some only in their own lands or at night. Binoculars to spot, the camera to shoot: photo points raise your bird level and your kit. Learn their calls (B) and fill each page of the book for a reward."]];
+const HOME_MODES = [   // (4.42) Hunting is gone (Treeocashing has the hunting now, Bigfoot too); rooms live behind Host/Join a room
+  ["geo", "Treeocashing", "Find caches on a whole planet", "Drops you on a public planet with room (up to 8), or starts a new one. Find caches, level up, earn gear. Watch for Bigfoot."],
+  ["pvp", "Solo Deathmatch", "You against bots", "Straight into a battle against bots. To fight your friends, host a room."],
+  ["join", "Host/Join a room", "Open lobbies, a code, or host", "See the open lobbies and join one, type a friend's room code, or host your own room: Deathmatch or Team deathmatch, open to everyone or closed to friends."],
+  ["arch", "Solo Archery", "Targets, balloons, horseback", "Bow only. Targets: walk anywhere among targets, balloons rising round you. Horseback: gallop down a road through the woods, shoot through rings, hit targets, hunt the game."],
+  ["birds", "Bird watching", "Photograph birds for your bird book", "Drops you on a public bird planet with room (up to 8), or starts a new one: everyone sees the same birds. Raise your binoculars, zoom in and take a bird's picture. 100 kinds, common to legendary. Photo points raise your bird level and your camera."]];
 const homeParty = () => !!MP.code && mpOpen().length > 0;
+function roomHostGo() {                                       // (4.42) the Host button: your room, its game, open or closed, then the lobby
+  MP.status = ""; set.geoNet = false; set.comp = false; compStop(); BW.want = false; mpHost(); setMode("pvp"); set.teams = HOME.hostMode === "team" ? "teams" : "solo";
+  set.arena = null; if (set.pvpMap === "endless") set.pvpMap = "island"; mapRules(); renderSetup(); roomsSetPublic(!!HOME.hostOpen); vruiOpen("lobby");
+}
 const vruiMain = () => vruiOpen(!VRUI.classic ? "home" : "mode");   // back to the first menu without leaving your party
 async function homePlay(custom) {
   const k = HOME.sel, party = homeParty(), sync = () => { mapRules(); renderSetup(); mpHostSetSync(); mpLobSync(true); };
@@ -20577,7 +20656,7 @@ async function homePlay(custom) {
   if (k === "arch" || k === "birds") {                         // (4.08) on your own: a new place each time, then the mode
     if (set.geoNet || set.comp) { const was = !!set.geoNet; set.geoNet = false; set.comp = false; compStop(); if (MP.host) roomsSetPublic(was ? !!MP.pubWas : false); }
     const dn = set.dino; $("randomBtn").click(); set.dino = dn;
-    if (k === "arch") archGo(HOME.arch); else bwGo(); return;
+    if (k === "arch") archGo(HOME.arch); else bwNetGo(); return;   // (4.42) bird watching: a public bird planet
   }
   if (k === "geo") {
     if (!party) { geoNetGo(); return; }
@@ -20637,7 +20716,7 @@ function homePanels() {
   // ---- middle: the ways to play ----
   const Pl = uiPanel("hplay", 1400, 1000, 2.0, HOME_ARC, 1.45), px = 640, sel = () => HOME_MODES.find(m => m[0] === HOME.sel) || HOME_MODES[0], guest = () => mpGuest();
   Pl.paint = (g, P) => {
-    if (HOME.sel === "comp") HOME.sel = "geo";   // (4.20: Competitive removed)
+    if (HOME.sel === "comp" || HOME.sel === "hunt" || HOME.sel === "hike") HOME.sel = "geo";   // (4.20: Competitive removed) (4.42: Hunting too)
     { const vis = rowsB.filter(w => !w.hide()), step = Math.min(161, 812 / vis.length); vis.forEach((w, k) => { w.y = 136 + k * step; w.h = step - 12; }); }   // the rows that show, evenly down the panel
     uiBg(g, P, "WAYS TO PLAY"); const m = sel();
     g.fillStyle = "rgba(0,0,0,.18)"; uiRound(g, px - 20, 130, 740, 810, 22); g.fill();
@@ -20717,7 +20796,7 @@ function mpHostStage(stage) { if (MP.host && MP.on && (stage === "setup" || stag
 function mpHostGen() { if (MP.host && MP.on) { for (const L of MP.links.values()) L.spawn = null; mpSend({ t: "gen", seed, set: mpSet() }); } }
 function mpSyncTo(L) {                                      // someone joins late: show them where the host is
   vbFit(); vbRosterSend(L);                                  // (a bot makes room; they get the bots)
-  if (state === "play") { if (gameMode === "pvp" && MP.host && !(MP.roundLeft > 0)) { MP.roundLeft = (set.roundMin || 10) * 60; MP.kills = MP.deaths = MP.pts = 0; MP.dmg = 0; MP.lastDmg = 0; }   // someone joined your practice: the round starts now
+  if (state === "play" || state === "fly") { if (gameMode === "pvp" && MP.host && !(MP.roundLeft > 0)) { MP.roundLeft = (set.roundMin || 10) * 60; MP.kills = MP.deaths = MP.pts = 0; MP.dmg = 0; MP.lastDmg = 0; }   // someone joined your practice: the round starts now
     return mpSendStartTo(L); }
   const st = VRUI.stage; mpTeamFix();
   if (st === "setup") mpSendTo(L, { t: "ui", st: "setup", set: mpSet(), teams: MP.teams });
@@ -20967,7 +21046,7 @@ function mpRevealEnd() {                                    // into the real map
   MP.revealT = 0; MP.reveal = null; pvpRoundStart();
   VRUI.fadeGo = () => { enEnsureHere(); vruiClose(); vr.placeAt = true; state = "play"; showHud(true); };
 }
-function mpSendStart() { MP.roundLeft = set.geoNet ? 0 : MP.roundLeft || (set.roundMin || 10) * 60; for (const L of mpOpen()) mpSendStartTo(L); MP.hp = 100; MP.sh = 0; MP.dead = 0; }
+function mpSendStart() { MP.roundLeft = set.geoNet || set.bwNet ? 0 : MP.roundLeft || (set.roundMin || 10) * 60; for (const L of mpOpen()) mpSendStartTo(L); MP.hp = 100; MP.sh = 0; MP.dead = 0; }
 function mpSendStartTo(L) {                                 // straight into a game that's already going
   const others = [[P.x, P.z]]; for (const q of MP.links.values()) if (q !== L && q.R && q.R.cur) others.push([q.R.head.x, q.R.head.z]);
   mpSendTo(L, { t: "start", seed, set: mpSet(), pub: MP.pub ? 1 : 0, hx: P.x, hz: P.z, others, left: MP.roundLeft, hr: hourNow, u: GLOBE ? GLOBE.utc : undefined });
@@ -20976,8 +21055,8 @@ let GLB_JOIN = null;                                          // a guest's start
 function mpGuestStart(o) {
   if (o.pub !== undefined) MP.pubSeen = !!o.pub;
   if (GLOBE) GLOBE.folT = 1e15;
-  GLB_JOIN = !(o.set && o.set.geoNet) && Array.isArray(o.gf) && o.gf.length === 11 && isFinite(o.hx) ? { seed: o.seed, key: o.gf.join(), F: { c: o.gf.slice(0, 3), e: o.gf.slice(3, 6), n: o.gf.slice(6, 9), ox: o.gf[9], oz: o.gf[10] }, x: o.hx, z: o.hz, u: o.u } : null;                                // (not following the old world's layout while the new one is made)
-  mpApplySet(o.set); seed = o.seed; MP.hp = 100; MP.sh = 0; MP.dead = 0; MP.revealT = 0; for (const L of MP.links.values()) L.bumped = false; MP.pendingReveal = null; MP.kills = MP.deaths = MP.pts = 0; MP.dmg = 0; MP.lastDmg = 0; MP.roundLeft = set.geoNet ? 0 : o.left || (set.roundMin || 10) * 60;
+  GLB_JOIN = !(o.set && (o.set.geoNet || o.set.bwNet)) && Array.isArray(o.gf) && o.gf.length === 11 && isFinite(o.hx) ? { seed: o.seed, key: o.gf.join(), F: { c: o.gf.slice(0, 3), e: o.gf.slice(3, 6), n: o.gf.slice(6, 9), ox: o.gf[9], oz: o.gf[10] }, x: o.hx, z: o.hz, u: o.u } : null;                                // (not following the old world's layout while the new one is made)
+  mpApplySet(o.set); seed = o.seed; MP.hp = 100; MP.sh = 0; MP.dead = 0; MP.revealT = 0; for (const L of MP.links.values()) L.bumped = false; MP.pendingReveal = null; MP.kills = MP.deaths = MP.pts = 0; MP.dmg = 0; MP.lastDmg = 0; MP.roundLeft = set.geoNet || set.bwNet ? 0 : o.left || (set.roundMin || 10) * 60;
   if (vr.on && VRUI.root) vruiOpen("loading");
   setTimeout(() => {
     generate(); if (ENDLESS && typeof o.hr === "number") { hourNow = o.hr; enLight(); } reveal(); drawMap($("miniMap"));
@@ -20988,7 +21067,8 @@ function mpGuestStart(o) {
     { const as = arenaSpawnFar(far); if (as) { P.x = as[0]; P.z = as[1]; P.y = groundAt(P.x, P.z); } }   // an arena: your side's start point
     if (GLOBE && GLOBE.folKey && GLOBE.folKey === (o.gf || []).join()) {   // a hike or hunt on the planet: made in the host's layout (GLB_JOIN): start next to them, wherever they've got to
       const s2 = enSpawnNear(o.hx, o.hz, set.spawnD || 0, MP.idx); P.x = s2[0]; P.z = s2[1]; P.y = groundAt(P.x, P.z); }
-    else if (GLOBE && geoNet()) { geoTeleport(geoRandomSpot()); }   // online Treeocashing: you join somewhere random on the planet
+    else if (GLOBE && geoNet()) { geoTeleport(geoRandomSpot()); }
+    else if (GLOBE && bwNet()) { geoTeleport(geoRandomSpot(0)); }   // (4.42) a bird planet: anywhere on it   // online Treeocashing: you join somewhere random on the planet
     else if (GLOBE) { const a = Math.random() * 6.283, r = 20 + Math.random() * 60; for (let k = 0; k < 30; k++) { const x = Math.cos(a + k) * r, z = Math.sin(a + k) * r; if (H(x, z) > water + .5) { P.x = x; P.z = z; P.y = groundAt(x, z); break; } } }   // the planet's start, a little apart
     else if (ENDLESS) { const s2 = enSpawnNear(o.hx, o.hz, set.spawnD || 0, MP.idx); P.x = s2[0]; P.z = s2[1]; P.y = H(P.x, P.z); }   // joining endless land: near the host (as far as chosen)
     if (zone && zone.vr) { zoneSeek(zone, (set.roundMin || 10) * 60 - MP.roundLeft); zoneSpawnInside(); }   // joining late: start inside the zone
@@ -21000,7 +21080,7 @@ function mpRecv(o, L) {
   if (!o || !o.t) return;
   if (o.gf) { const me = UNDER.on ? UNDER.idx : 0, th = o.ug | 0; L.ugAway = me !== th;   // the Underworld: the same level, where it really is; another level, out of sight
     if (L.ugAway) { if (o.t !== "s") return; for (const A of [o.h, o.l, o.r, o.g && o.g.p]) if (Array.isArray(A)) A[1] -= 1e5; o.gh = undefined; delete o.gf; } else if (th) delete o.gf; }
-  if (o.gf && o.t === "s" && !MP.host && GLOBE && !geoNet() && L && L.id === mpHostId() && o.gs === seed && !MP.pendingReveal) globeFollow(o.gf);
+  if (o.gf && o.t === "s" && !MP.host && GLOBE && !planetNet() && L && L.id === mpHostId() && o.gs === seed && !MP.pendingReveal) globeFollow(o.gf);
   if (o.gf && o.t !== "start") geoNetIn(o);                    // (a start is read after the planet is made: mpGuestStart) from their layout of the planet into mine
   L.lastRx = performance.now();
   if (o.t === "ping") return;

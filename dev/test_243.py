@@ -35,7 +35,7 @@ async def main():
             await pg.evaluate(SETUP, nm); on = await pg.evaluate(MORE); return pg, on
         (A, onA), (B, onB) = await page("host"), await page("guest"); out = {"peopleOn": [onA, onB]}
         # the host: Online > Host a room
-        await A.evaluate("() => { D.MP.tag = 'HOSTY'; D.vruiOpen('mode'); W('mode', 'Online').on(); W('mp', 'Host a room').on(); return 1; }")
+        await A.evaluate("() => { D.MP.tag = 'HOSTY'; D.vruiOpen('mode'); W('mode', 'Online').on(); W('mp', 'Host a room').on(); W('hostpick', 'Closed lobby').on(); W('hostpick', 'Host').on(); return 1; }")
         out["hostStage"] = await A.evaluate("() => D.VRUI.stage + ' / ' + vis()")
         await wait(A, "() => /Waiting/.test(D.MP.status)", 15); code = await A.evaluate("() => D.MP.code")
         # the friend: Online > Join a room > type the code > Join

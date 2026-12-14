@@ -1,7 +1,7 @@
 """3.39 (live for everyone since 3.40): the home screen and friends. The first menu is three panels (you, the ways to play, your friends);
 without Dev there is no Competitive row. Friend codes: A asks B by code, B accepts, both see each other online with what they're
 doing. A invites B: a private room opens, B joins from the invite, A stays on the home screen with the party listed. A hands the host to B;
-B picks Hunting (the party goes to the lobby) and starts: both play. C joins by code: A finds C under Recent, asks, C says no. A removes B:
+B picks Deathmatch (the party goes to the lobby) and starts: both play. C joins by code: A finds C under Recent, asks, C says no. A removes B:
 gone on both sides. Alone, Play on Hiking goes straight into a map. Needs the PeerJS server.
 Usage: python3 dev/test_339.py dbg.html"""
 import os, sys, asyncio, json, re, subprocess, time, shutil, tempfile
@@ -28,7 +28,7 @@ async def main():
         for i, pg in enumerate(pgs): await pg.goto(T); await pg.wait_for_timeout(500); await pg.evaluate(SETUP, [12, 30, 3][i])
         out = {}
         # without Dev (3.40: live for everyone): the same home screen, but no Competitive row, no Dev or Old menu button
-        out["plain"] = await C.evaluate("() => { D.DEV.ok = false; D.vruiOpen('mode'); const P = D.VRUI.panels.hplay; D.uiDraw(P); const r = [D.VRUI.stage, W('hplay', 'Competitive').hide(), W('hme', 'Dev').hide(), W('hme', 'Old menu').hide(), W('hplay', 'Join a game').y, W('hplay', 'Hunting').hide()]; D.DEV.ok = true; D.uiDraw(P); r.push(W('hplay', 'Join a game').y); return r; }")
+        out["plain"] = await C.evaluate("() => { D.DEV.ok = false; D.vruiOpen('mode'); const P = D.VRUI.panels.hplay; D.uiDraw(P); const r = [D.VRUI.stage, (!W('hplay', 'Competitive') || W('hplay', 'Competitive').hide()), W('hme', 'Dev').hide(), W('hme', 'Old menu').hide(), W('hplay', 'Host/Join a room').y, W('hplay', 'Solo Archery').hide()]; D.DEV.ok = true; D.uiDraw(P); r.push(W('hplay', 'Host/Join a room').y); return r; }")
         # Dev: the home screen; the old menu and back
         out["home"] = await A.evaluate("() => { D.vruiOpen('mode'); const v = k => D.VRUI.panels[k].mesh.visible; const r = [D.VRUI.stage, v('hme'), v('hplay'), v('hfr'), v('mode')]; W('hme', 'Old menu').on(); r.push(D.VRUI.stage); W('mode', 'New menu').on(); r.push(D.VRUI.stage); return r; }")
         await B.evaluate("() => { D.vruiOpen('mode'); return 1; }"); await C.evaluate("() => { D.vruiOpen('mode'); return 1; }")
@@ -52,17 +52,17 @@ async def main():
         await run([A, B], 40)
         out["party"] = await A.evaluate("() => [D.VRUI.stage, D.mpRoster().map(r => r.tag).join(','), D.FRD.list[0].st.room === D.MP.code, D.FRD.recent.length]")
         out["bStage"] = await B.evaluate("() => [D.VRUI.stage, D.mpGuest(), D.FRD.invs.length]")
-        # host swap from the party list (tap, tap again); then B picks Hunting and starts
+        # host swap from the party list (tap, tap again); then B picks Deathmatch and starts
         out["swap"] = await A.evaluate("() => { const w = D.VRUI.panels.hme.widgets.filter(q => q.labelFn && q.w === 495)[1]; const l0 = w.labelFn(); w.on(); const l1 = w.labelFn(); w.on(); return [l0, l1, D.MP.host, D.mpGuest()]; }")
         out["bHost"] = await until([B], "() => D.MP.host && !D.mpGuest()")
-        await B.evaluate("() => { D.vruiOpen('home'); D.HOME.sel = 'hunt'; D.set.dino = false; W('hplay', 'Play').on(); return 1; }")
+        await B.evaluate("() => { D.vruiOpen('home'); D.HOME.sel = 'pvp'; D.set.dino = false; W('hplay', 'Play').on(); return 1; }")
         await run([A, B], 24)
         out["lobby"] = [await B.evaluate("() => [D.VRUI.stage, D.gameMode, W('hplay', 'Play').labelFn(), D.MP.code.length]"), await A.evaluate("() => [D.gameMode, D.mpGuest(), D.mpRoster().find(r => r.host).tag]")]
         await B.evaluate("() => { W('setup', 'Start').on(); return 1; }")
         out["preview"] = await until([A, B], "() => D.VRUI.stage === 'preview' && !D.MP.genBusy", 400)
         await B.evaluate("() => { W('preview', 'Play this map').on(); return 1; }")
         out["play"] = await until([A, B], "() => D.state === 'play'", 300)
-        await run([A, B], 20); out["st"] = await until([A], "() => D.FRD.list[0].st && D.FRD.list[0].st.w === 'Hunting'")
+        await run([A, B], 20); out["st"] = await until([A], "() => D.FRD.list[0].st && D.FRD.list[0].st.w === 'Deathmatch'")
         # C joins by code: A has C under Recent, asks; C says no
         code = await A.evaluate("() => D.MP.code"); await C.evaluate(f"() => {{ D.mpJoin('{code}'); return 1; }}")
         out["recent"] = await until([A, B, C], f"() => D.FRD.code === '{cc}' || D.FRD.code === '{cb}' || D.FRD.recent.some(r => r.c === '{cc}')", 400)
@@ -75,18 +75,18 @@ async def main():
         out["saved"] = await B.evaluate("() => JSON.parse(localStorage.getItem('jt-friends')).length")
         await A.evaluate(f"() => {{ D.frRemove('{cb}'); return 1; }}")
         out["removed"] = await until([A, B], "() => D.FRD.list.length === 0", 300)
-        # alone: Play on Hiking goes straight in
-        await C.evaluate("() => { D.mpLeave(); D.state = 'menu'; D.vruiOpen('mode'); D.HOME.sel = 'hike'; W('hplay', 'Play').on(); return 1; }")
-        out["soloPv"] = await until([C], "() => D.VRUI.stage === 'preview'", 400)
+        # alone: Play on Solo Deathmatch goes straight in
+        await C.evaluate("() => { D.mpLeave(); D.state = 'menu'; D.vruiOpen('mode'); D.HOME.sel = 'pvp'; W('hplay', 'Play').on(); return 1; }")
+        out["soloPv"] = await until([C], "() => D.VRUI.stage === 'preview' || D.state === 'play'", 400)
         await C.evaluate("() => { W('preview', 'Play this map').on(); return 1; }")
-        out["solo"] = await until([C], "() => D.state === 'play' && D.gameMode === 'hike' && !D.MP.code", 300)
+        out["solo"] = await until([C], "() => D.state === 'play' && D.gameMode === 'pvp' && !D.MP.code", 300)
         print(json.dumps(out))
-        ok = out["plain"] == ["home", True, True, True, 136 + 4 * 161, False, 136 + 5 * 134] and out["home"] == ["home", True, True, True, False, "mode", "home"] and out["up"] and out["codes"] \
+        ok = out["plain"] == ["home", True, True, True, 136 + 2 * 161, False, 136 + 2 * 161] and out["home"] == ["home", True, True, True, False, "mode", "home"] and out["up"] and out["codes"] \
              and out["bad"][2] == 0 and out["asked"] == [["friend", "home"], [[True, False]]] and out["req"] and out["pendingStill"] and out["friends"] \
              and out["see"] == [["P30", "In the menus", "fr"], ["P12", "In the menus"]] and out["inv"] and out["aRoom"] == [True, False, 4, "home"] and out["joined"] \
              and out["party"][0] == "home" and out["party"][1] == "P12,P30" and out["party"][2] and out["party"][3] == 0 and out["bStage"] == ["lobby", True, 0] \
              and out["swap"][0] == "P30" and "host? Tap again" in out["swap"][1] and out["swap"][2:] == [False, True] and out["bHost"] \
-             and out["lobby"][0][:3] == ["lobby", "hunt", "To the lobby"] and out["lobby"][1] == ["hunt", True, "P30"] and out["play"] and out["st"] \
+             and out["lobby"][0][:3] == ["lobby", "pvp", "To the lobby"] and out["lobby"][1] == ["pvp", True, "P30"] and out["play"] and out["st"] \
              and out["recent"] and out["cReq"] and out["denied"] and out["saved"] == 1 and out["removed"] and out["preview"] and out["soloPv"] and out["solo"]
         print("PASS" if ok and not errs else "FAIL", errs[:5]); print("errors: none" if not errs else "errors: " + str(errs[:5])); await b.close()
     if not ok or errs: sys.exit(1)
