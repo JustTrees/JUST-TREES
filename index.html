@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.51";              // Just Trees
+const VERSION = "4.52";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -10601,10 +10601,10 @@ function flowersTick(b, season) {
   if (!FLOWERS.pts) { const N = 900, g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(N * 3), 3)); g.setAttribute("aSz", new THREE.BufferAttribute(new Float32Array(N), 1));
     const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: true, fog: true, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uH: { value: 800 }, uLight: { value: 1 } }]), vertexColors: true,
       vertexShader: `attribute float aSz; uniform float uH; varying vec3 vC; #include <fog_pars_vertex>
-        void main() { vC = color; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_PointSize = aSz * uH * projectionMatrix[1][1] * 0.5 / max(-mvPosition.z, 0.2); gl_Position = projectionMatrix * mvPosition; #include <fog_vertex> }`.replace(/#include/g, "\n#include"),
+        void main() { vC = color; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_PointSize = aSz * uH * projectionMatrix[1][1] * 0.5 / max(-mvPosition.z, 0.2); gl_Position = projectionMatrix * mvPosition; #include <fog_vertex> }`.replace(/#include <([^>]+)>/g, "\n#include <$1>\n"),
       fragmentShader: `uniform float uLight; varying vec3 vC; #include <fog_pars_fragment>
         void main() { vec2 q = gl_PointCoord - 0.5; float r = length(q), ang = atan(q.y, q.x), pet = 0.32 + 0.12 * cos(ang * 5.0);   // five petals, a yellow middle
-          if (r > pet) discard; vec3 c = r < 0.1 ? vec3(1.0, 0.85, 0.25) : vC; gl_FragColor = vec4(c * uLight, 1.0); #include <fog_fragment> }`.replace(/#include/g, "\n#include") });
+          if (r > pet) discard; vec3 c = r < 0.1 ? vec3(1.0, 0.85, 0.25) : vC; gl_FragColor = vec4(c * uLight, 1.0); #include <fog_fragment> }`.replace(/#include <([^>]+)>/g, "\n#include <$1>\n") });
     FLOWERS.pts = new THREE.Points(g, m); FLOWERS.pts.frustumCulled = false; scene.add(FLOWERS.pts); }
   FLOWERS.pts.visible = ok && !UNDER.on && !(VRUI.on && !VRUI.inWorld); if (!FLOWERS.pts.visible) { FLOWERS.cx = 1e9; return; }
   FLOWERS.pts.material.uniforms.uLight.value = .3 + .7 * (1 - (typeof NIGHT_K === "number" ? NIGHT_K : 0)); FLOWERS.pts.material.uniforms.uH.value = renderer.getDrawingBufferSize(_v2).y;
@@ -14966,9 +14966,16 @@ function uiLabel(g, x, y, label, value) {
 const MENU_PHOTO = { im: null, tried: false };
 function menuPhotoLoad() {
   if (MENU_PHOTO.tried) return; MENU_PHOTO.tried = true;
-  const use = blob => { if (!blob) return; const u = URL.createObjectURL(blob), im = new Image(); im.onload = () => { MENU_PHOTO.im = im; try { for (const k in VRUI.panels) if (VRUI.panels[k].mesh.visible) uiDraw(VRUI.panels[k]); } catch (_) {} }; im.src = u; };
-  try { photoReq("readonly", st => st.getAll()).then(a => { const L = (a || []).filter(r => r && r.blob instanceof Blob); if (L.length) use(L[Math.floor(Math.random() * L.length)].blob); else birds(); }).catch(birds); } catch (_) { birds(); }
-  function birds() { try { bwReq("roll", "readonly", s => s.getAll()).then(L => { L = (L || []).filter(r => r.blob && (r.st || 0) >= 2); if (L.length) use(L.sort((a, b) => (b.pts || 0) - (a.pts || 0))[Math.floor(Math.random() * Math.min(5, L.length))].blob); }).catch(() => {}); } catch (_) {} }
+  // (4.52) one photo, shrunk once: it used to read every saved photo at once and draw the full-size one into each big panel, which froze a PC right after opening
+  const use = blob => { if (!blob) return; const u = URL.createObjectURL(blob), im = new Image();
+    im.onload = () => { const k = Math.min(1, 720 / Math.max(im.width, im.height)), cv = document.createElement("canvas"); cv.width = Math.max(1, Math.round(im.width * k)); cv.height = Math.max(1, Math.round(im.height * k));
+      cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); MENU_PHOTO.im = cv;
+      const L = Object.values(VRUI.panels || {}).filter(P => P.mesh.visible && P.W >= 900); let i = 0; const one = () => { if (i < L.length) { try { uiDraw(L[i++]); } catch (_) {} setTimeout(one, 60); } }; setTimeout(one, 60); };
+    im.src = u; };
+  try { photoReq("readonly", st => st.getAllKeys()).then(keys => { keys = keys || []; if (!keys.length) { birds(); return; }
+      photoReq("readonly", st => st.get(keys[Math.floor(Math.random() * keys.length)])).then(r => { if (r && r.blob instanceof Blob) use(r.blob); else birds(); }).catch(birds); }).catch(birds); } catch (_) { birds(); }
+  function birds() { try { bwReq("roll", "readonly", s => s.getAllKeys()).then(keys => { keys = keys || []; if (!keys.length) return;
+      bwReq("roll", "readonly", s => s.get(keys[Math.floor(Math.random() * keys.length)])).then(r => { if (r && r.blob) use(r.blob); }).catch(() => {}); }).catch(() => {}); } catch (_) {} }
 }
 function uiBg(g, P, title) {
   g.fillStyle = UIC.bg; uiRound(g, 4, 4, P.W - 8, P.H - 8, 34); g.fill();
@@ -23284,7 +23291,15 @@ $("menuMainBtn").addEventListener("click", () => {
 /* (4.47) the freeze at the start of a round: the first frames built every shader they met (the land, water, sky, each animal's model, the
    flowers, the little life) one after another, a pause each. Now they're all built behind the loading panel (`warmRound`, after the map is made),
    and the animal models are fetched during the menus (`qdPreload`) so they don't arrive, and stall, a few seconds into the round. */
-function qdPreload() { if (QDINO.pre) return; QDINO.pre = true; for (const k of [...Object.keys(QA_KINDS), "lion_m", ...Object.keys(QR_KINDS).filter(k => !FLY[k] || k === "bird")]) qdinoLoad(k); }
+function qdPreload() {                                           // (4.52) one model at a time, a few seconds after the menus open, a gap between each (all at once froze a headset right after opening)
+  if (QDINO.pre) return; QDINO.pre = true; const q = [...Object.keys(QA_KINDS), "lion_m", ...Object.keys(QR_KINDS).filter(k => !FLY[k] || k === "bird")];
+  let since = 0;
+  const next = () => { while (q.length && (QDINO.models[q[0]] || (QDINO.loading[q[0]] && performance.now() - since > 8000))) { q.shift(); since = performance.now(); }   // (loaded, or given up on after 8 s)
+    if (!q.length || location.protocol === "file:") return; const k = q[0];
+    if (!QDINO.loading[k]) { qdinoLoad(k); since = performance.now(); }
+    setTimeout(next, QDINO.models[k] ? 450 : 200); };
+  setTimeout(next, 4000);
+}
 function warmRound() {
   const tmp = [];
   try {
