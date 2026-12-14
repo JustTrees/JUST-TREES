@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.33";              // Just Trees
+const VERSION = "4.34";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -2613,10 +2613,11 @@ function updateRunner(dt, now) {
 function spawnBirds(rand, biome) {
   const flocks = { swamp: 4, badlands: 1, rainforest: 4, desert: 1, tropical: 4, temperate: 3, boreal: 3, tundra: 2, polar: 1 }[TB(biome)], per = 6, n = flocks * per;
   const bodyG = new THREE.ConeGeometry(.12, .7, 4).rotateZ(-Math.PI / 2);
-  const wing = sd => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(sd > 0 ? [.15, 0, 0, -.22, 0, 0, -.08, 0, .95] : [-.22, 0, 0, .15, 0, 0, -.08, 0, -.95]), 3)); g.computeVertexNormals(); return g; };
+  const tri = (a, sd) => { const g = new THREE.BufferGeometry(), v = a.slice(); for (let i = 2; i < v.length; i += 3) v[i] *= sd; g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(v), 3)); g.computeVertexNormals(); return g; };
+  const wing = sd => tri([.15, 0, 0, -.22, 0, 0, -.15, 0, .48, .15, 0, 0, -.15, 0, .48, .06, 0, .48], sd), wtip = sd => tri([.06, 0, 0, -.15, 0, 0, -.1, 0, .47], sd);   // (4.34) inner half, outer half: the tips bend behind
   const mat = phong(0xffffff, { side: THREE.DoubleSide });
   const mk = g => { const m = new THREE.InstancedMesh(g, mat, n); m.frustumCulled = false; world.add(m); return m; };
-  const body = mk(bodyG), wl = mk(wing(1)), wr = mk(wing(-1));
+  const body = mk(bodyG), wl = mk(wing(1)), wr = mk(wing(-1)), tl = mk(wtip(1)), tr = mk(wtip(-1));
   const cols = TROPIC(biome) ? ["#e03a2a", "#2a7ae0", "#2ab04a", "#f0c02a"] : ["#2a2a2e", "#3a342e", "#26282c"];
   const list = [];
   for (let f = 0; f < flocks; f++) {
@@ -2624,12 +2625,12 @@ function spawnBirds(rand, biome) {
     const fl = { cx, cz, cy: Math.max(H(cx, cz), water) + 26 + rand() * 22, R: 18 + rand() * 30, w: (.22 + rand() * .2) * (rand() < .5 ? 1 : -1) };
     for (let b = 0; b < per; b++) {
       const i = list.length, c = C(cols[Math.floor(rand() * cols.length)]);
-      [body, wl, wr].forEach(m => m.setColorAt(i, c));
+      [body, wl, wr, tl, tr].forEach(m => m.setColorAt(i, c));
       list.push({ f: fl, off: b * .3 + rand() * .2, dy: (rand() - .5) * 4, dr: (rand() - .5) * 6, ph: rand() * 6 });
     }
   }
-  [body, wl, wr].forEach(m => m.instanceColor.needsUpdate = true);
-  birds = { body, wl, wr, list, dummy: new THREE.Object3D() };
+  [body, wl, wr, tl, tr].forEach(m => m.instanceColor.needsUpdate = true);
+  birds = { body, wl, wr, tl, tr, list, dummy: new THREE.Object3D(), m1: new THREE.Matrix4(), m2: new THREE.Matrix4() };
   birds.dummy.rotation.order = "YXZ";
 }
 function updateBirds(now) {
@@ -2639,13 +2640,14 @@ function updateBirds(now) {
     const f = b.f, th = f.w * t + b.off, R = f.R + b.dr;
     const x = f.cx + Math.cos(th) * R, z = f.cz + Math.sin(th) * R, y = f.cy + b.dy + Math.sin(t * .7 + b.ph);
     const yaw = Math.atan2(-Math.cos(th) * f.w, -Math.sin(th) * f.w);
-    const flap = Math.sin(t * 9 + b.ph) * .6 * (.35 + .65 * Math.max(0, Math.sin(t * .5 + b.ph)));
+    const amp = .6 * (.35 + .65 * Math.max(0, Math.sin(t * .5 + b.ph))), flap = Math.sin(t * 9 + b.ph) * amp, rel = (Math.sin(t * 9 + b.ph - .9) * amp - flap) * 1.3;   // (the tips trail the beat)
     D.position.set(x, y, z); D.scale.setScalar(1.5);
     D.rotation.set(0, yaw, 0); D.updateMatrix(); birds.body.setMatrixAt(i, D.matrix);
-    D.rotation.set(-flap, yaw, 0); D.updateMatrix(); birds.wl.setMatrixAt(i, D.matrix);
-    D.rotation.set(flap, yaw, 0); D.updateMatrix(); birds.wr.setMatrixAt(i, D.matrix);
+    for (const [W, T, sd] of [[birds.wl, birds.tl, 1], [birds.wr, birds.tr, -1]]) {
+      D.rotation.set(-flap * sd, yaw, 0); D.updateMatrix(); W.setMatrixAt(i, D.matrix);
+      birds.m1.makeRotationX(-rel * sd).setPosition(0, 0, .48 * sd); birds.m2.multiplyMatrices(D.matrix, birds.m1); T.setMatrixAt(i, birds.m2); }
   });
-  birds.body.instanceMatrix.needsUpdate = birds.wl.instanceMatrix.needsUpdate = birds.wr.instanceMatrix.needsUpdate = true;
+  for (const m of [birds.body, birds.wl, birds.wr, birds.tl, birds.tr]) m.instanceMatrix.needsUpdate = true;
 }
 
 /* Rain erosion: thousands of droplets run downhill, carving gullies and depositing silt,
@@ -10855,12 +10857,14 @@ function buildBird(r, cols) {
   aPart(body, new THREE.SphereGeometry(.09, 10, 8), skin, 0, .05, .55);
   aPart(body, new THREE.ConeGeometry(.03, .1, 6), beak, 0, .04, .66, Math.PI / 2);
   aPart(body, roundBox(.4, .04, .32, .02), black, 0, 0, -.6);
-  const wings = [-1, 1].map(s => {
+  const wings = [-1, 1].map(s => {                         // (4.34) two halves: the outer one bends behind the inner as it beats
     const w = new THREE.Group(); w.position.set(s * .14, .04, 0); body.add(w);
-    aPart(w, roundBox(1.3, .04, .5, .02), black, s * .65, 0, 0);
-    aPart(w, roundBox(.5, .045, .3, .02), white, s * .55, -.01, -.06);
-    for (let f = 0; f < 4; f++) aPart(w, roundBox(.26, .02, .07, .01), black, s * (1.38 + f * .02), 0, .14 - f * .1, 0, s * (.15 - f * .12));   // finger feathers
-    return w;
+    aPart(w, roundBox(.72, .045, .5, .02), black, s * .36, 0, 0);
+    const o = new THREE.Group(); o.position.set(s * .7, 0, 0); w.add(o);
+    aPart(o, roundBox(.62, .04, .44, .02), black, s * .3, 0, -.02);
+    aPart(o, roundBox(.4, .045, .28, .02), white, s * .12, -.01, -.06);
+    for (let f = 0; f < 4; f++) aPart(o, roundBox(.26, .02, .07, .01), black, s * (.68 + f * .02), 0, .14 - f * .1, 0, s * (.15 - f * .12));   // finger feathers
+    w.userData.tip = o; w.userData.k = s; return w;
   });
   return { root, body, wings, cols, w: .15, hit: [[0, 0, 0, .45], [.8, 0, 0, .38], [-.8, 0, 0, .38], [1.35, 0, 0, .3], [-1.35, 0, 0, .3]] };
 }
@@ -12544,7 +12548,11 @@ function updateBird(A, dt, T) {
   A.root.position.set(A.x, A.y, A.z); A.root.rotation.set(0, Math.atan2(hx, hz), Math.sign(A.w) * .28);   // banked into the turn
   A.flapT -= dt; if (A.flapT < -1.6) A.flapT = 6 + Math.random() * 6;
   const flap = A.flappy ? Math.sin(T * 16 + A.rOff) * .5 : A.flapT < 0 ? Math.sin(T * 7) * .45 : .12 + Math.sin(T * .9) * .03;                          // mostly gliding, a few slow flaps
-  A.wings[0].rotation.z = -flap; A.wings[1].rotation.z = flap;
+  wingBend(A.wings[0], -flap, dt, A.flappy ? 18 : 8); wingBend(A.wings[1], flap, dt, A.flappy ? 18 : 8);
+}
+function wingBend(w, a, dt, rate) {                        // (4.34) a wing at angle a; its outer half (if it has one) lags behind, so the wing bends through each beat
+  w.rotation.z = a; const u = w.userData, o = u && u.tip; if (!o) return;
+  u.ta = u.ta === undefined ? a : u.ta + (a - u.ta) * Math.min(1, dt * rate); o.rotation.z = (u.ta - a) * 1.4 - (u.k || 1) * .04;
 }
 const _ao = new THREE.Vector3();
 function beastRadius(A) {                                  // a sphere round the whole animal (its hit boxes, wherever the head moves), for quick misses
@@ -12805,6 +12813,7 @@ function qdinoParse(buf, kind) {
   geo.setAttribute("position", new THREE.BufferAttribute(P, 3)); geo.setAttribute("normal", new THREE.BufferAttribute(N, 3, true)); geo.setAttribute("color", new THREE.BufferAttribute(C, 3, true));
   geo.setAttribute("skinIndex", new THREE.BufferAttribute(new Uint8Array(buf, B + M.si, n * 4), 4)); geo.setAttribute("skinWeight", new THREE.BufferAttribute(new Uint8Array(buf, B + M.sw, n * 4), 4, true));
   geo.computeBoundingSphere(); geo.boundingSphere.radius *= 1.5; geo.computeBoundingBox();
+  if (kind === "bird") birdTipBones(js, geo, P);
   const clips = {};
   for (const c of js.clips) clips[c.n] = new THREE.AnimationClip(c.n, c.d, c.tr.map(e => {
     const nm = js.nodes[e.nd].n, times = new Float32Array(buf, B + e.t, e.nk);
@@ -12827,13 +12836,21 @@ function qdGeo(M, v, cols) {                                 // the shape with a
   g.setAttribute("color", new THREE.BufferAttribute(C, 3, true)); g.boundingSphere = M.geo.boundingSphere; g.boundingBox = M.geo.boundingBox;
   return M.vg[key] = g;
 }
+function birdTipBones(js, geo, P) {                           // (4.34) the flying birds' model had one bone per wing (a flat board): give each wing an outer half that can bend
+  const nd = js.nodes, bi = n => js.mesh.bones.indexOf(nd.findIndex(q => q.n === n)), w0 = bi("wing0"), w1 = bi("wing1"); if (w0 < 0 || w1 < 0) return;
+  nd.push({ n: "wing0t", p: -1, b: 1 }, { n: "wing1t", p: -1, b: 1 }); js.mesh.bones.push(nd.length - 2, nd.length - 1); const t0 = js.mesh.bones.length - 2, t1 = t0 + 1;
+  const SI = new Uint8Array(geo.attributes.skinIndex.array), SW = new Uint8Array(geo.attributes.skinWeight.array);
+  for (let v = 0; v < SI.length / 4; v++) { const x = P[v * 3], ax = Math.abs(x), b = SI[v * 4]; if (ax < .55 || (b !== w0 && b !== w1)) continue;
+    let t = Math.min(1, (ax - .55) / .4); t = t * t * (3 - 2 * t); SI[v * 4 + 1] = b === w0 ? t0 : t1; SW[v * 4] = Math.round(255 * (1 - t)); SW[v * 4 + 1] = 255 - SW[v * 4]; SW[v * 4 + 2] = SW[v * 4 + 3] = 0; }
+  geo.setAttribute("skinIndex", new THREE.BufferAttribute(SI, 4)); geo.setAttribute("skinWeight", new THREE.BufferAttribute(SW, 4, true));
+}
 function qrAttach(A) {                                       // a from-scratch model skinned onto the old animal's moving parts (the old animation drives it)
   const M = QDINO.models[A.qf || A.kind]; if (!M) { qdinoLoad(A.qf || A.kind); return; }
   A.qr = true; const slot = { body: A.body, head: A.head || A.body }, saved = [];
   const keep = o => saved.push([o, o.position.clone(), o.quaternion.clone()]);
   (A.legs || []).forEach((l, i) => { slot["leg" + i] = l; keep(l); l.rotation.set(l.userData.rest || 0, 0, 0); const k = l.userData.knee; if (k) { slot["leg" + i + "k"] = k; keep(k); k.rotation.set(l.userData.kneeRest || 0, 0, 0); } });
   (A.arms || []).forEach((l, i) => { slot["arm" + i] = l; keep(l); l.rotation.set(l.userData.rest || 0, 0, 0); const k = l.userData.knee; if (k) { slot["arm" + i + "k"] = k; keep(k); k.rotation.set(l.userData.kneeRest || 0, 0, 0); } });
-  (A.wings || []).forEach((w, i) => { slot["wing" + i] = w; keep(w); w.rotation.set(0, 0, 0); });
+  (A.wings || []).forEach((w, i) => { slot["wing" + i] = w; keep(w); w.rotation.set(0, 0, 0); const o = w.userData.tip; if (o) { slot["wing" + i + "t"] = o; keep(o); o.rotation.set(0, 0, 0); } });
   keep(A.body); A.body.position.set(0, 0, 0); A.body.rotation.set(0, 0, 0); if (A.head && A.head !== A.body) { keep(A.head); A.head.rotation.set(0, 0, 0); }
   A.root.traverse(o => { if (o.isMesh) o.visible = false; });
   const mesh = new THREE.SkinnedMesh(qdGeo(M, -1, A.cols), M.mat); A.root.add(mesh); A.root.updateMatrixWorld(true);
@@ -13189,9 +13206,9 @@ function vrTick(dt) {
   if (vr.gpsMode && (GEO.on || COMP.on) && main && state === "play" && !(vr.cl && vr.cl.hold === mainSide)) geoGpsHand(main, dt); else if (GEO.gps) GEO.gps.visible = false;   // the GPS
   if (huntV && gameMode === "hunt" && vr.bowMode && main && off && state === "play" && !P.gliding && !(vr.cl && vr.cl.hold) && !LPK.open) bowTick(dt, I, main, off, mainSide, offSide); else bowHide();   // (4.12: not while the little pack is open)   // the bow
   // binoculars (Hiking): both hands up at your face, both grips held
-  vr.binos = (gameMode === "hike" || !vr.gunOut) && !!main && !!off && main.grip > .5 && off.grip > .5 && main.pos.distanceTo(I.head) < .3 && off.pos.distanceTo(I.head) < .3;
+  vr.binos = (gameMode === "hike" || !vr.gunOut) && !(BW.on && BW.camOut) && !!main && !!off && main.grip > .5 && off.grip > .5 && main.pos.distanceTo(I.head) < .3 && off.pos.distanceTo(I.head) < .3;
   if (BW.on && main && state === "play" && !vr.binos && edge("bwcall", main.b)) bwCall(); else if (!BW.on) edge("bwcall", 0);   // bird watching: B whistles your call (4.11: A is the camera)
-  bwCamTick(main, dt);                                                  // (4.11) the camera
+  bwCamTick(main, dt, off);                                             // (4.11) the camera
   if (BW.on && !DEV.ok) edge("photo", 0);   // (4.31: in Dev the binoculars take a full photo in bird watching too)
   else if (vr.binos && DEV.ok && state === "play" && edge("photo", main ? main.trig : 0)) PHOTO.want = true; else if (!vr.binos) edge("photo", 0);   // the Dev camera
   if (vr.binos) { const B = vrBinos(); B.visible = true; B.position.copy(main.pos).add(off.pos).multiplyScalar(.5); B.quaternion.copy(main.rayQ).slerp(off.rayQ, .5); vr.zoom = Math.max(0, Math.min(binoFovs().length - 1, vr.zoom)); }
@@ -13201,14 +13218,15 @@ function vrTick(dt) {
   if (GEO.on) geoGearTick(I, main, off, dt);                           // the backpack and what's in your hand
   // full-view zoom: steadied view direction, magnification to match the PC zoom steps, a quick iris opening
   const zoomOn = vr.scoped || vr.binos;
-  if (zoomOn) {
+  if (vr.camVF) vr.zoomK = .5 / Math.tan(bwCamView().fov * Math.PI / 360);   // (4.34) the camera's viewfinder: the photo's frame fills the middle of your view
+  else if (zoomOn) {
     const f = vr.scoped ? scopeFovs()[vr.zoom] : binoFovs()[vr.zoom] || 11; vr.zoomK = Math.tan(36 * Math.PI / 180) / Math.tan(f * Math.PI / 360);
     if (!vr.zoomWas) { vr.zoomOpen = .2; vr.binoQ.copy(I.headQ); }
     vr.zoomOpen = Math.min(1, vr.zoomOpen + dt * 6);
     const ba = DEV.ok ? 2 * Math.acos(Math.min(1, Math.abs(vr.binoQ.dot(I.headQ)))) : 0;   // (Dev: steadier the further you zoom; a real look round is still followed)
     vr.binoQ.slerp(I.headQ, 1 - Math.exp(-dt * (DEV.ok ? 3 * zoomDamp(vr.zoomK, 10, .6, 1.3) + ba * 10 : 3)));   // binoculars: your head, smoothed
   } else vr.zoomK = 1;
-  vr.zoomWas = zoomOn;
+  vr.zoomWas = zoomOn || vr.camVF;
   pvpHud(I, dt); bannerTick(I, dt); captTick(I);
   // arms spread wide while falling: glide (PvP), leaning your arms to steer
   input.glide = !!main && !!off && main.pos.distanceTo(off.pos) > 1.05 && main.pos.y > I.head.y - .65 && off.pos.y > I.head.y - .65;
@@ -13753,7 +13771,7 @@ function vrHands() {
   const HO = vrHandsParts(), C = vr.cl || { was: {}, hold: null };
   for (const [side, hand] of [["R", "right"], ["L", "left"]]) {
     const h = I.hands[hand], H = HO[side]; if (!h || PCX.on) { H.g.visible = false; continue; }   // (a PC: no hands drawn, just what you hold)
-    const p = handPose(hand, h), isMain = hand === set.hand, onGun = vr.gun && vr.gun.visible && (isMain || vr.two);
+    const p = handPose(hand, h), isMain = hand === set.hand, onGun = (vr.gun && vr.gun.visible && (isMain || vr.two)) || (isMain && BW.camM && BW.camM.visible);   // (4.34: the bird camera's grip too)
     H.g.visible = true; H.g.position.copy(p.pos); H.g.quaternion.copy(p.q);
     const g = onGun ? 1 : h.grip, t = h.trig || 0;
     const glow = !!(C.was[side + "in"] || C.hold === side);          // inside something you can hold: the hand shows through it in x-ray blue
@@ -13991,9 +14009,16 @@ function zoomOverlay() {
         vec2 sU = t;                                      // (before the turn, for the thermal picture)
         float cr = cos(uRoll), sr = sin(uRoll); t = vec2(cr * t.x - sr * t.y, sr * t.x + cr * t.y);   // turned level with the real horizon
         float a;
-        if (uMode > 1.5) { vec3 gc = uGl > 2.5 ? glassLook(sU) : thermal(sU);   /* 3.81: the other looks */
+        if (uMode > 1.5 && uMode < 2.5) { vec3 gc = uGl > 2.5 ? glassLook(sU) : thermal(sU);   /* 3.81: the other looks */
           if (uTxtOn > 0.5 && uGl > 3.5 && uGl < 4.5) { vec2 q2 = (sU - uTB.xy) / uTB.zw; if (q2.x > 0.0 && q2.x < 1.0 && q2.y > 0.0 && q2.y < 1.0) { vec4 tq = texture2D(uTxt, q2); gc = mix(gc, tq.rgb, tq.a); } }   /* the blueprint's title block */
           gl_FragColor = vec4(gc, 1.0); return; }   /* 3.69: thermal glasses: the whole view, no lens, no zoom */
+        if (uMode > 2.5) {                                /* 4.34: the camera's viewfinder: the photo's frame (16:9, half-height .5), dark outside, thirds lines, the screen readout */
+          vec2 fr = vec2(0.8889, 0.5); bool inF = abs(t.x) < fr.x && abs(t.y) < fr.y;
+          if (!inF) { float e = max(abs(t.x) - fr.x, abs(t.y) - fr.y); gl_FragColor = vec4(0.0, 0.0, 0.0, e < 0.006 ? 0.55 : 0.82); return; }
+          float th3 = (abs(abs(t.x) - fr.x / 3.0) < 0.0016 || abs(abs(t.y) - fr.y / 3.0) < 0.0016) ? 0.32 : 0.0;
+          vec2 uv = (t + fr) / (2.0 * fr); vec4 tc = uTxtOn > 0.5 ? texture2D(uTxt, vec2(uv.x, uv.y)) : vec4(0.0);
+          float oa = max(th3, tc.a); gl_FragColor = vec4(mix(vec3(1.0), tc.rgb, tc.a / max(oa, 0.0001)), oa); return;
+        }
         if (uMode < 0.5) {
           float r = length(t), R = 0.5 * uOpen;
           a = max(smoothstep(R - 0.025, R + 0.004, r), smoothstep(R * 0.72, R, r) * 0.5);
@@ -14227,18 +14252,26 @@ function pcxThermRender() {                                    // a PC: the ther
   thermPrep(q, k, vr.scoped ? .51 : .66, .5, gz); U.uK.value = k; U.uExpK.value = 1; if (gz === 10) blShow(false);   // (thermPrep sets the headset's 1) (4.05: with glasses on, their look)
   camera.updateMatrixWorld(); ov.visible = true; THERM.ovScene.add(ov); renderer.render(THERM.ovScene, camera); scene.add(ov); ov.visible = false;
 }
+function vfUniforms(U) {                                       // (4.34) the camera's viewfinder: no lens ring, the photo's frame with thirds lines, the camera's screen readout over it
+  U.uMode.value = 3; U.uOpen.value = 1; U.uTxtOn.value = BW.hudTex ? 1 : 0; if (BW.hudTex) U.uTxt.value = BW.hudTex; U.uTherm.value = 0;
+}
+function pcxVfRender() {                                        // a PC: the viewfinder fills the screen (the photo's frame top to bottom)
+  const ov = zoomOverlay(), U = ov.material.uniforms; U.uK.value = .5 / Math.tan(camera.fov * Math.PI / 360); U.uRoll.value = 0; vfUniforms(U);
+  ov.visible = true; renderer.render(scene, camera); ov.visible = false;
+}
 function vrZoomRender() {
-  const xr = renderer.xr, k = vr.zoomK, q = zoomViewQ(vr.scoped && vr.gun ? vr.gun.quaternion : vr.binoQ);
+  const xr = renderer.xr, k = vr.zoomK, q = zoomViewQ(vr.camVF ? (BW.lockQ && BW.lock ? BW.lockQ : BW.camQ) : vr.scoped && vr.gun ? vr.gun.quaternion : vr.binoQ);
   const ov = zoomOverlay(), U = ov.material.uniforms; U.uK.value = k; U.uMode.value = vr.scoped ? 0 : 1; U.uOpen.value = vr.zoomOpen;
-  const ro = vr.scoped && vr.gun && vr.gunKind === "hunt", bro = !vr.scoped && vr.binos && geoHas("tbinos"); U.uTxtOn.value = ro || bro ? 1 : 0; if (ro) U.uTxt.value = scopeReadout(); else if (bro) U.uTxt.value = binoReadout(q);   // (the binoculars too, upgraded)
+  if (vr.camVF) vfUniforms(U);
+  const ro = vr.scoped && vr.gun && vr.gunKind === "hunt", bro = !vr.scoped && vr.binos && geoHas("tbinos"); if (!vr.camVF) { U.uTxtOn.value = ro || bro ? 1 : 0; if (ro) U.uTxt.value = scopeReadout(); else if (bro) U.uTxt.value = binoReadout(q); }   // (the binoculars too, upgraded)
   { const f = _v1.set(0, 0, -1).applyQuaternion(q), vu = _v2.set(0, 1, 0).applyQuaternion(q), vrt = new THREE.Vector3(1, 0, 0).applyQuaternion(q);   // how far the view is tilted from level
     const lu = new THREE.Vector3(0, 1, 0).addScaledVector(f, -f.y); U.uRoll.value = lu.lengthSq() > 1e-6 ? Math.atan2(lu.dot(vrt), lu.dot(vu)) : 0; }
   const hide = [vr.gun, binos, vr.avatar && vr.avatar.group, vr.meC && vr.meC.top, vrHandsObj && vrHandsObj.L.g, vrHandsObj && vrHandsObj.R.g, wrist, vrMap, vignette, vr.cross, UW.mesh];
   const was = hide.map(o => o && o.visible); hide.forEach(o => { if (o) o.visible = false; }); ov.visible = true;
   camera.quaternion.copy(q); camera.updateMatrixWorld(); cullTiles();           // keep the trees you're looking at through the lens
   U.uTherm.value = 0;
-  const gz = thermalOk() ? 0 : lensGlass();
-  if (thermalOk() || gz) {                                    // the thermal scope (or, 4.05, the look of the glasses you have on): the overlay alone, drawn from the one picture
+  const gz = vr.camVF ? 0 : thermalOk() ? 0 : lensGlass();
+  if (!vr.camVF && (thermalOk() || gz)) {                    // the thermal scope (or, 4.05, the look of the glasses you have on): the overlay alone, drawn from the one picture
     if (gz === 10) blShow(true); thermPrep(q, k, vr.scoped ? .51 : .66, .5, gz); if (gz === 10) blShow(false); U.uExpK.value = 1;
     THERM.ovScene.add(ov); renderer.render(THERM.ovScene, camera); scene.add(ov);
     hide.forEach((o, i) => { if (o) o.visible = was[i]; }); ov.visible = false; return;
@@ -16439,10 +16472,10 @@ function pcxTick(dt) {                                             // (each fram
   const I0 = !se && state === "play" && vr.I && vr.I.head && vr.I.headQ ? vr.I : I;   // (3.79) on foot: the same head the gun was put in your hand from this frame, so the gun sits dead still in your view while you walk
   camera.position.copy(I0.head); camera.quaternion.copy(I.headQ);              // (3.76) on a vehicle: the view locked to the seat, the ups and downs smoothed
   if (se) { PCX.rideY = PCX.rideY === undefined ? se.y : PCX.rideY + (se.y - PCX.rideY) * Math.min(1, dt * 16); camera.position.set(se.x, PCX.rideY, se.z); } else PCX.rideY = undefined; PCX.wheel = 0; if (PCX.menu > 0) PCX.menu--;
-  const zf = vr.scoped ? scopeFovs()[vr.zoom] : vr.binos ? (binoFovs()[vr.zoom] || 11) : vr.ads && vr.gun && vr.gun.visible ? 50 : PCX.fov, a = innerWidth / Math.max(1, innerHeight);   // (no scope: down the sights, a little closer)
+  const zf = vr.camVF && state === "play" ? bwCamView().fov : vr.scoped ? scopeFovs()[vr.zoom] : vr.binos ? (binoFovs()[vr.zoom] || 11) : vr.ads && vr.gun && vr.gun.visible ? 50 : PCX.fov, a = innerWidth / Math.max(1, innerHeight);   // (no scope: down the sights, a little closer)
   if (Math.abs(camera.fov - zf) > .01 || Math.abs(camera.aspect - a) > .001) { camera.fov = zf; camera.aspect = a; camera.updateProjectionMatrix(); }
   const scp = !!(vr.scoped || vr.binos) && state === "play", play = state === "play" && !VRUI.on;
-  const th = scp && thermalOk(); document.body.classList.toggle("pcxScope", scp && !th); document.body.classList.toggle("pcxRet", scp && !th && !!vr.scoped); document.body.classList.toggle("pcxMenu", !play); document.body.classList.toggle("pcxPlay", play && !scp && !vr.ads);
+  const th = scp && thermalOk(); document.body.classList.toggle("pcxScope", scp && !th); document.body.classList.toggle("pcxRet", scp && !th && !!vr.scoped); document.body.classList.toggle("pcxMenu", !play); document.body.classList.toggle("pcxPlay", play && !scp && !vr.ads && !vr.camVF);
   if (vr.cross) vr.cross.visible = false;                         // (the headset's floating aim mark: the crosshair does that here)
   if (wrist) wrist.visible = false; if (watchM) watchM.visible = false;
   if (vr.scoped && state === "play") { if (vr.gun) vr.gun.visible = false; if (zoomOv) zoomOv.visible = false; }   // (looking through the scope: the whole screen is the scope, no rifle in the way)   // (no watch floating where your wrist would be)
@@ -18857,11 +18890,68 @@ const BW_SP = [
   { id: "harpy", n: "Harpy Eagle", c: [0x5a5a62, 0x2a2a30, 0xa8a8b0, 0x222222, 0xf0f0ec], crestFan: [0x2a2a30], billK: ["cone", 0x222222, .3], s: 3.4, at: "perch", song: "scream", f: 2000, r: 4, b: ["rainforest"] },
   { id: "painted", n: "Painted Bunting", c: [0xe0302a, 0x3aa840, 0x2a40d8, 0x888888, 0xe0302a], s: .7, at: "perch", song: "warble", f: 4200, r: 3, b: ["temperate", "swamp", "badlands"] },
   { id: "lyrebird", n: "Superb Lyrebird", c: [0x6a4a34, 0x5a3e2a, 0x6a4a34, 0x333333, 0x7a5a40], lyre: [0xc07a40, 0xece4d4], s: 1.8, at: "ground", song: "mimic", f: 2000, r: 4, b: ["redwood", "temperate", "rainforest"] },
+  // (4.34) 53 more, of every shape and size
+  { id: "swallow", n: "Barn Swallow", c: [0x1e3a8a, 0x1a2e6a, 0x1e3a8a, 0x222222, 0xe8a070], face: 0xb04a2a, fork: 1, tlK: 1.3, wsK: 1.25, s: .8, at: "perch", song: "zip", f: 4200, r: 1 },
+  { id: "nuthatch", n: "White-breasted Nuthatch", c: [0x6a7a92, 0x5a6a82, 0xf2f2ee, 0x333333, 0xf2f2ee], cap: 1, pl: "wood", s: .7, at: "perch", song: "chip", f: 2800, r: 1 },
+  { id: "waxwing", n: "Cedar Waxwing", c: [0xb8946a, 0x8a7a6a, 0xc8a070, 0x222222, 0xe8d8a0], crest: 1, mask: 1, tip: 0x5a5a62, tail: 0x6a6a6a, s: .85, at: "perch", song: "trill", f: 7000, r: 2 },
+  { id: "mockingbird", n: "Northern Mockingbird", c: [0x8a8a8a, 0x5a5a5e, 0x8e8e8e, 0x222222, 0xe8e8e4], bar: 0xf2f2f2, tlK: 1.3, s: 1.1, at: "perch", song: "warble", f: 2600, r: 1 },
+  { id: "starling", n: "European Starling", c: [0x2a2a3a, 0x24242e, 0x2a3a2e, 0xe8c030, 0x2a2a3a], tlK: .6, s: .95, at: "ground", song: "warble", f: 3200, r: 1 },
+  { id: "magpie", n: "Black-billed Magpie", c: [0x111114, 0x1a2a6a, 0x111114, 0x111111, 0xf4f4f2], tail: 0x1a3a4a, tlK: 2.4, pl: "corvid", s: 1.5, at: "ground", song: "jay", f: 1600, r: 1, b: ["temperate", "birchmaple", "boreal", "badlands"] },
+  { id: "raven", n: "Common Raven", c: [0x0e0e12, 0x0a0a0e, 0x0e0e12, 0x0a0a0a, 0x0e0e12], pl: "corvid", blK: 1.3, s: 2.6, at: "ground", song: "croak", f: 380, r: 2, b: ["boreal", "tundra", "desert", "redwood", "badlands"] },
+  { id: "pileated", n: "Pileated Woodpecker", c: [0x161616, 0x161616, 0x161616, 0x555555, 0x161616], crest: 1, crestC: 0xe0201a, cheek: 1, pl: "wood", s: 1.8, at: "perch", song: "drum", f: 600, r: 3 },
+  { id: "flicker", n: "Northern Flicker", c: [0xb8946a, 0x8a6a4a, 0x9a9aa2, 0x333333, 0xf0e4cc], tail: 0x222222, pl: "wood", s: 1.3, at: "ground", song: "kek", f: 2400, r: 1 },
+  { id: "turkey", n: "Wild Turkey", c: [0x3a2e22, 0x4a3a2a, 0x7a98c8, 0x8a8a7a, 0x3a2e22], wattle: 0xd8282a, fanT: 1, tail: 0x5a4430, pl: "game", s: 3.8, at: "ground", song: "gobble", f: 900, r: 2, nofly: 1, b: ["temperate", "birchmaple", "redwood", "swamp"] },
+  { id: "grouse", n: "Ruffed Grouse", c: [0x7a5a3e, 0x6a4a32, 0x7a5a3e, 0x333333, 0xc8aa84], crest: 1, pl: "game", s: 1.4, at: "ground", song: "drum", f: 180, r: 2, b: ["boreal", "birchmaple", "temperate"] },
+  { id: "kestrel", n: "American Kestrel", c: [0xc0623a, 0x5a7ab0, 0x8a9ac0, 0x333333, 0xf0d8b8], face: 0xf2f2ee, pl: "falcon", s: 1.2, at: "perch", song: "kek", f: 3000, r: 2 },
+  { id: "peregrine", n: "Peregrine Falcon", c: [0x4a5262, 0x3a4252, 0x1c1c22, 0xe8c030, 0xe8e4dc], pl: "falcon", s: 2.2, at: "soar", song: "kek", f: 2200, r: 3 },
+  { id: "osprey", n: "Osprey", c: [0x3e3226, 0x3e3226, 0xf2f2ee, 0x222222, 0xf4f4f2], mask: 1, pl: "raptor", s: 3.3, at: "soar", song: "whistle", f: 2800, r: 2, wet: 1 },
+  { id: "hornedowl", night: 1, n: "Great Horned Owl", c: [0x7a6248, 0x5e4a36, 0x8a6e50, 0x333333, 0xc8b496], ears: 1, pl: "owl", face: 0xc89a60, eye: 0xf0b020, s: 2.5, at: "perch", song: "hoot", f: 260, r: 3 },
+  { id: "screechowl", night: 1, n: "Eastern Screech-Owl", c: [0x8a8a86, 0x6a6a66, 0x9a9a96, 0x555555, 0xc8c8c2], ears: 1, eye: 0xf0c020, pl: "owl", s: 1.1, at: "perch", song: "whinny", f: 900, r: 2 },
+  { id: "cuckoo", n: "Yellow-billed Cuckoo", c: [0x8a7a62, 0x9a6a3a, 0x8a7a62, 0xe8c030, 0xf2f0e8], tlK: 1.5, s: 1.1, at: "perch", song: "knock", f: 700, r: 3 },
+  { id: "bullfinch", n: "Eurasian Bullfinch", c: [0x6a6a72, 0x1a1a1a, 0x111111, 0x222222, 0xe0706a], bar: 0xf2f2f2, s: .8, at: "perch", song: "whistle", f: 1800, r: 2, b: ["birchmaple", "boreal", "temperate"] },
+  { id: "greattit", n: "Great Tit", c: [0x6a8a4a, 0x5a6a7a, 0x111111, 0x222222, 0xf0d830], cheek: 1, s: .75, at: "perch", song: "feebee", f: 3800, r: 1, b: ["birchmaple", "temperate", "boreal"] },
+  { id: "mallard", n: "Mallard", c: [0x8a8070, 0x6a6458, 0x1a6a3a, 0xe8c030, 0xb0a898], bar: 0x3a3ad0, pl: "duck", s: 1.7, at: "water", song: "quack", f: 650, r: 1 },
+  { id: "woodduck", n: "Wood Duck", c: [0x6a4a3a, 0x3a3a4a, 0x1a5a4a, 0xe0302a, 0xc8b8a0], crest: 1, crestC: 0x1a5a4a, eye: 0xe02020, pl: "duck", s: 1.5, at: "water", song: "whistle", f: 1600, r: 2, b: ["swamp", "temperate", "birchmaple"] },
+  { id: "goose", n: "Canada Goose", c: [0x6a5e50, 0x5a5044, 0x161616, 0x161616, 0xd8d0c4], face: 0xf2f2ee, pl: "goose", s: 3, at: "water", song: "honk", f: 380, r: 1 },
+  { id: "swan", n: "Mute Swan", c: [0xf6f6f2, 0xf0f0ec, 0xf6f6f2, 0xe8702a, 0xf6f6f2], pl: "swan", s: 4, at: "water", song: "honk", f: 300, r: 3, b: ["temperate", "birchmaple", "boreal", "swamp"] },
+  { id: "loon", n: "Common Loon", c: [0x161616, 0x1a1a1a, 0x0e2a1a, 0x161616, 0xf2f2ee], bar: 0xe8e8e4, eye: 0xd02020, pl: "duck", blK: 1.3, s: 2.4, at: "water", song: "wail", f: 700, r: 3, b: ["boreal", "birchmaple", "tundra"] },
+  { id: "crane", n: "Sandhill Crane", c: [0x9a9aa2, 0x8a8a92, 0xa8a8b0, 0x333333, 0xb0b0b6], face: 0xd02a2a, pl: "crane", s: 3.2, at: "water", song: "bugle", f: 700, r: 2 },
+  { id: "egret", n: "Great Egret", c: [0xf8f8f6, 0xf4f4f2, 0xf8f8f6, 0xf0c030, 0xf8f8f6], legC: 0x1a1a1a, pl: "wader", s: 2.8, at: "water", song: "croak", f: 280, r: 1, b: ["swamp", "tropical", "temperate"] },
+  { id: "stork", n: "White Stork", c: [0xf4f4f2, 0x161616, 0xf4f4f2, 0xe8402a, 0xf4f4f2], legC: 0xe8402a, pl: "crane", s: 3.2, at: "ground", song: "clatter", f: 600, r: 2, b: ["temperate", "badlands", "birchmaple"] },
+  { id: "pelican", n: "Brown Pelican", c: [0x6a6260, 0x5a524e, 0xf2eedc, 0x8a7a6a, 0x6a6260], pouchC: 0x4a3a30, pl: "pelican", s: 3.6, at: "water", song: "croak", f: 220, r: 2, b: ["tropical", "swamp", "desert"] },
+  { id: "whitepelican", n: "American White Pelican", c: [0xf6f6f2, 0x1a1a1a, 0xf6f6f2, 0xf0a030, 0xf6f6f2], tip: 0x1a1a1a, pouchC: 0xf0a030, pl: "pelican", s: 4, at: "water", song: "croak", f: 180, r: 3, b: ["temperate", "badlands", "swamp"] },
+  { id: "avocet", n: "American Avocet", c: [0xf2f2ee, 0x1a1a1a, 0xe0a070, 0x1a1a1a, 0xf2f2ee], billK: ["up", 0x1a1a1a, .55], legC: 0x7a9ac8, pl: "short", lgK: 1.6, s: 1.5, at: "water", song: "pipe", f: 2600, r: 2, b: ["swamp", "badlands", "desert"] },
+  { id: "oystercatcher", n: "American Oystercatcher", c: [0x3e3226, 0x3e3226, 0x111111, 0xf06a1a, 0xf4f4f2], eye: 0xf0c020, legC: 0xe8c0a0, pl: "short", blK: 1.4, s: 1.5, at: "water", song: "pipe", f: 3000, r: 2 },
+  { id: "gull", n: "Herring Gull", c: [0xf6f6f2, 0xa8b0b8, 0xf6f6f2, 0xf0c030, 0xf6f6f2], tip: 0x1a1a1a, legC: 0xe8b0a0, pl: "gull", s: 2.2, at: "water", song: "mew", f: 1300, r: 1 },
+  { id: "tern", n: "Arctic Tern", c: [0xd8dce0, 0xc8ccd2, 0xf4f4f2, 0xd8282a, 0xf4f4f2], cap: 1, fork: 1, tlK: 1.6, legC: 0xd8282a, pl: "gull", s: 1.4, at: "water", song: "kek", f: 3200, r: 2, b: ["tundra", "polar", "boreal"] },
+  { id: "bittern", n: "American Bittern", c: [0x9a7a52, 0x7a5e3e, 0xa88a62, 0xe8c030, 0xe0c8a0], pl: "wader", lgK: .55, s: 2, at: "water", song: "boom", f: 70, r: 3, b: ["swamp", "boreal", "temperate"] },
+  { id: "redwing", n: "Red-winged Blackbird", c: [0x111114, 0x111114, 0x111114, 0x222222, 0x111114], bar: 0xe0302a, s: .95, at: "perch", song: "konk", f: 2400, r: 1, wet: 1 },
+  { id: "grebe", n: "Great Crested Grebe", c: [0x7a6a5a, 0x5a4a3e, 0xf2eee4, 0xd8605a, 0xf2eee4], crestFan: [0x2a1e16], face: 0xd8702a, pl: "duck", s: 1.8, at: "water", song: "croak", f: 900, r: 2, b: ["temperate", "birchmaple", "swamp"] },
+  { id: "budgie", n: "Budgerigar", c: [0x6ad040, 0x3a7a2a, 0xf4e040, 0x7a6a9a, 0x6ad040], pl: "parrot", s: .7, at: "perch", song: "chatter", f: 3400, r: 1, b: ["badlands", "desert", "tropical"] },
+  { id: "lorikeet", n: "Rainbow Lorikeet", c: [0x2aa848, 0x2a8a3a, 0x3a4ad8, 0xe8401a, 0xf08a1a], pl: "parrot", s: 1.1, at: "perch", song: "chatter", f: 2800, r: 2, b: ["tropical", "rainforest"] },
+  { id: "hyacinth", n: "Hyacinth Macaw", c: [0x2a3ab0, 0x22309a, 0x2a3ab0, 0x1a1a1a, 0x2a3ab0], face: 0xf4d020, pl: "parrot", s: 2.6, at: "perch", song: "squawk", f: 1100, r: 3, b: ["rainforest", "tropical"] },
+  { id: "greyparrot", n: "African Grey Parrot", c: [0x8a8e94, 0x7a7e84, 0x9a9ea4, 0x1a1a1a, 0x9a9ea4], tail: 0xd02a2a, face: 0xf2f2ee, pl: "parrot", s: 1.4, at: "perch", song: "whistle", f: 1900, r: 3, b: ["rainforest"] },
+  { id: "kookaburra", n: "Laughing Kookaburra", c: [0xe8dcc8, 0x6a5040, 0xf0e8dc, 0x3a3a3a, 0xf0e8dc], mask: 1, tail: 0xa06a3a, bar: 0x5a8ac8, blK: 1.8, s: 1.7, at: "perch", song: "cackle", f: 1300, r: 2, b: ["redwood", "temperate", "badlands", "tropical"] },
+  { id: "ibis", n: "Scarlet Ibis", c: [0xe8301e, 0xd82818, 0xe8301e, 0xc0302a, 0xe8301e], tip: 0x1a1a1a, billK: ["down", 0xa02a20, .65], legC: 0xd82818, pl: "wader", lgK: .75, s: 2.2, at: "water", song: "croak", f: 500, r: 3, b: ["tropical", "swamp", "rainforest"] },
+  { id: "turaco", n: "Knysna Turaco", c: [0x2a9a4a, 0x2a6a3a, 0x3aaa58, 0xd8402a, 0x2a9a4a], crest: 1, bar: 0xd82020, eye: 0xd82020, tlK: 1.5, s: 1.5, at: "perch", song: "croak", f: 500, r: 3, b: ["rainforest", "tropical"] },
+  { id: "ostrich", n: "Common Ostrich", c: [0x1a1a1a, 0xf2f2ee, 0xc8a898, 0xc8a080, 0x1a1a1a], tip: 0xf2f2ee, tail: 0xf2f2ee, legC: 0xd8b0a0, pl: "ratite", s: 4.6, at: "ground", song: "boom", f: 90, r: 3, b: ["badlands", "desert", "tropical"] },
+  { id: "emu", n: "Emu", c: [0x5a4a3a, 0x4a3a2e, 0x3a4a6a, 0x222222, 0x5a4a3a], legC: 0x6a6460, pl: "ratite", s: 4, at: "ground", song: "boom", f: 110, r: 2, b: ["badlands", "desert"] },
+  { id: "cassowary", n: "Southern Cassowary", c: [0x111111, 0x111111, 0x2a5ad8, 0x222222, 0x111111], wattle: 0xd8202a, crest: 1, crestC: 0x8a6a40, legC: 0x6a6460, pl: "ratite", s: 4, at: "ground", song: "boom", f: 60, r: 4, b: ["rainforest"] },
+  { id: "roadrunner", n: "Greater Roadrunner", c: [0x7a6248, 0x5e4a36, 0x7a6248, 0x333333, 0xe8dcc4], crest: 1, tlK: 2, legC: 0x6a7a9a, pl: "song", lgK: 1.6, s: 2.3, at: "ground", song: "coo", f: 500, r: 2, nofly: 1, b: ["desert", "badlands"] },
+  { id: "cactuswren", n: "Cactus Wren", c: [0x8a6a4a, 0x6a5038, 0x5a4030, 0x333333, 0xf0e4d0], mask: 1, s: .85, at: "perch", song: "rattle", f: 1800, r: 1, b: ["desert", "badlands"] },
+  { id: "turkeyvulture", n: "Turkey Vulture", c: [0x2a2420, 0x2a2420, 0xc83a2a, 0xf0ece0, 0x2a2420], tip: 0x8a8480, pl: "vulture", s: 3.6, at: "soar", song: "croak", f: 160, r: 1, b: ["desert", "badlands", "temperate", "redwood"] },
+  { id: "burrowingowl", n: "Burrowing Owl", c: [0x9a7a5a, 0x7a5e44, 0xa8886a, 0x888888, 0xf0e8d8], eye: 0xf0c020, pl: "owl", lgK: 1.8, s: 1.1, at: "ground", song: "coo", f: 700, r: 2, b: ["desert", "badlands"] },
+  { id: "penguin", n: "Emperor Penguin", c: [0x1a1e26, 0x1a1e26, 0x1a1e26, 0xe89030, 0xf4f4f0], face: 0xf0c040, pl: "penguin", s: 3.8, at: "ground", song: "bray", f: 500, r: 3, b: ["polar"] },
+  { id: "snowbunting", n: "Snow Bunting", c: [0xf4f4f0, 0x1a1a1a, 0xf4f4f0, 0x333333, 0xf4f4f0], s: .8, at: "ground", song: "trill", f: 3600, r: 1, b: ["tundra", "polar"] },
+  { id: "condor", n: "Andean Condor", c: [0x111114, 0x111114, 0x8a4a4a, 0xe8dcc8, 0x111114], face: 0x8a4a4a, bar: 0xf2f2ee, pl: "vulture", wsK: 1.25, s: 5, at: "soar", song: "croak", f: 120, r: 4, b: ["badlands", "tundra", "desert"] },
+  { id: "gyrfalcon", n: "Gyrfalcon", c: [0xf2f2ee, 0xd8d8d4, 0xf2f2ee, 0x444444, 0xf4f4f2], pl: "falcon", s: 2.6, at: "soar", song: "kek", f: 1900, r: 3, b: ["tundra", "polar"] },
   // night birds: only out after dark
   { id: "whippoorwill", night: 1, n: "Eastern Whip-poor-will", c: [0x7a6448, 0x5e4a34, 0x846c50, 0x333333, 0x9a8264], s: .9, at: "ground", song: "whippoor", f: 1800, r: 2 },
   { id: "barnowl", night: 1, n: "Barn Owl", c: [0xd8a868, 0xc89858, 0xf4ece0, 0xe8d8c0, 0xf8f2e8], owl: 1, face: 0xfaf6ee, s: 2, at: "perch", song: "screech", f: 1100, r: 3 },
   { id: "nighthawk", night: 1, n: "Common Nighthawk", c: [0x4a4038, 0x3a322c, 0x4a4038, 0x333333, 0x8a8070], s: 1.2, at: "soar", song: "chip", f: 3000, r: 2 }
 ];
+Object.assign(BW_SP.find(q => q.id === "kingfisher"), { blK: 2.2 }); Object.assign(BW_SP.find(q => q.id === "flamingo"), { billK: ["down", 0x222222, .45], legC: 0xf48a9a, lgK: 1.15 });
+Object.assign(BW_SP.find(q => q.id === "barnowl"), { eye: 0x1a1210 }); Object.assign(BW_SP.find(q => q.id === "puffin"), { legC: 0xf06a1a }); Object.assign(BW_SP.find(q => q.id === "secretary"), { legC: 0xf0a060 });
 const BW = { on: false, want: false, inited: false, birds: [], book: {}, t: 0, nextS: 0, amb: 0, aimT: 0, aim: null, snap: null, rt: null, buf: null, cam: null, mats: new Map(), img: new Map(), pg: 0 };
 try { BW.book = JSON.parse(localStorage.getItem("jt-birdbook") || "{}"); BW.call = localStorage.getItem("jt-birdcall") || ""; } catch (_) {}
 const bwMat = c => { let m = BW.mats.get(c); if (!m) BW.mats.set(c, m = amat(c)); return m; };
@@ -18869,54 +18959,128 @@ const bwBiome = () => { if (ENDLESS) { try { return enDom(P.x, P.z).b; } catch (
 function bwGo() { BW.want = true; set.geoNet = false; set.comp = false; set.arena = null; setMode("hike"); set.hikeMap = "endless"; set.rough = .6; set.density = .55; set.land = "dramatic"; mapRules(); renderSetup(); startNew(); }   // (4.11: always the bird world)
 const birdGo = bwGo;
 function bwSave() { try { localStorage.setItem("jt-birdbook", JSON.stringify(BW.book)); } catch (_) { vrBanner("Your bird book is full (the browser ran out of room)", 2, 1); } }
-function bwBuild(sp) {                                               // a small bird: round body, head, beak, tail, two wings that fold
-  const g = new THREE.Group(), s = .22 * sp.s * 1.4, c = sp.c, body = new THREE.Group(); g.add(body);
-  const ball = (r, col, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(BW.ball || (BW.ball = new THREE.SphereGeometry(1, 10, 8)), bwMat(col)); m.scale.set(r * sx, r * sy, r * sz); m.position.set(x, y, z); body.add(m); return m; };
-  const tall = sp.tall ? 1 : 0, ly = tall ? s * 2.2 : s * .18;                  // (herons and flamingos stand on long legs)
-  ball(s * .3, c[0], 0, ly + s * .3, 0, .9, .85, 1.6);
-  ball(s * .26, c[4], 0, ly + s * .24, s * .1, .85, .8, 1.3);
-  const head = new THREE.Group(); head.position.set(0, ly + s * (tall ? 1.3 : .55), s * (tall ? .25 : .38)); body.add(head);
-  const hb = (r, col, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(BW.ball, bwMat(col)); m.scale.set(r * sx, r * sy, r * sz); m.position.set(x, y, z); head.add(m); return m; };
-  hb(s * (sp.owl ? .3 : .2), c[2], 0, 0, 0);
-  if (sp.cap) hb(s * .16, 0x111111, 0, s * .1, s * .02, 1, .6, 1);
-  if (sp.cheek) for (const k of [-1, 1]) hb(s * .09, 0xf4f4f0, k * s * .14, -s * .02, s * .04, .5, 1, 1);
-  if (sp.mask) hb(s * .12, 0x111111, 0, -s * .02, s * .14, 1.2, .9, .6);
-  if (sp.crest) { const m = new THREE.Mesh(BW.cone || (BW.cone = new THREE.ConeGeometry(1, 1, 6)), bwMat(c[2])); m.scale.set(s * .1, s * .28, s * .1); m.position.set(0, s * .24, -s * .08); m.rotation.x = -.6; head.add(m); }
-  if (tall) { const nk = new THREE.Mesh(BW.cyl || (BW.cyl = new THREE.CylinderGeometry(1, 1, 1, 6)), bwMat(c[2])); nk.scale.set(s * .08, s * 1, s * .08); nk.position.set(0, ly + s * .85, s * .2); nk.rotation.x = .35; body.add(nk); }
-  for (const k of [-1, 1]) hb(s * .035, 0x0a0806, k * s * (sp.owl ? .12 : .14), s * .05, s * (sp.owl ? .25 : .12));
-  const bk = new THREE.Mesh(BW.cone || (BW.cone = new THREE.ConeGeometry(1, 1, 6)), bwMat(c[3])), bl = sp.bill ? .7 : tall ? .55 : sp.owl ? .12 : .2;
-  bk.scale.set(s * (sp.bill ? .12 : .06), s * bl, s * (sp.bill ? .14 : .06)); bk.rotation.x = Math.PI / 2; bk.position.set(0, -s * .03, s * (sp.owl ? .28 : .17 + bl / 2)); head.add(bk);
-  const tl = new THREE.Mesh(BW.box || (BW.box = new THREE.BoxGeometry(1, 1, 1)), bwMat(sp.tail || c[1])); tl.scale.set(s * .22, s * .04, s * (sp.tail && sp.s > 2 && sp.at !== "soar" ? 1 : .45));
-  tl.position.set(0, ly + s * .32, -s * .5 - tl.scale.z / 2 + s * .1); tl.rotation.x = .25; body.add(tl);
-  if (tall || sp.at === "ground") for (const k of [-1, 1]) { const lg = new THREE.Mesh(BW.cyl || (BW.cyl = new THREE.CylinderGeometry(1, 1, 1, 6)), bwMat(tall ? c[3] : 0x6a5040)); lg.scale.set(s * .025, ly + s * .05, s * .025); lg.position.set(k * s * .1, (ly + s * .05) / 2, 0); body.add(lg); }
-  const wings = [-1, 1].map(k => { const w = new THREE.Group(); w.position.set(k * s * .22, ly + s * .42, s * .1); body.add(w);
-    const m = new THREE.Mesh(BW.box, bwMat(c[1])); m.scale.set(s * (sp.at === "soar" ? 1.6 : 1.0), s * .03, s * .42); m.position.set(k * m.scale.x / 2, 0, -s * .05); w.add(m); return w; });
-  const geo = k => k === "box" ? BW.box : k === "cone" ? BW.cone : BW.cyl || (BW.cyl = new THREE.CylinderGeometry(1, 1, 1, 6));
+// (4.34) body plans: every bird is built from one of these, so a heron, a duck, an owl and a finch are different shapes, not one shape in different colours.
+// body half-sizes [x, y, z], neck length and lean (0 straight up, 1.57 straight forward), head size, leg length, tail length and width,
+// one wing's span and width, how its tip narrows, how upright it sits (0 level, 1.5 standing straight up), bill length and thickness (all × the bird's size)
+const BW_PL = {
+  song:    { b: [.27, .25, .42], nk: .06, na: .6, hr: .2, lg: .18, tl: .45, tw: .22, ws: 1, wc: .42, wt: .75, up: .35, bl: .2, bt: .06 },
+  corvid:  { b: [.28, .26, .5], nk: .08, na: .7, hr: .19, lg: .24, tl: .5, tw: .26, ws: 1.2, wc: .46, wt: .6, up: .2, bl: .3, bt: .08, fing: 1 },
+  wood:    { b: [.25, .26, .44], nk: .05, na: .4, hr: .19, lg: .14, tl: .5, tw: .2, ws: 1, wc: .42, wt: .7, up: 1.05, bl: .3, bt: .06 },
+  wader:   { b: [.27, .29, .55], nk: .95, na: .45, S: 1, hr: .15, lg: 1.45, tl: .22, tw: .22, ws: 1.6, wc: .5, wt: .65, up: .15, bl: .55, bt: .05, wade: 1 },
+  crane:   { b: [.31, .31, .62], nk: 1.05, na: .2, hr: .15, lg: 1.55, tl: .3, tw: .28, ws: 1.8, wc: .55, wt: .6, up: .1, bl: .45, bt: .06, wade: 1, fing: 1 },
+  short:   { b: [.24, .22, .4], nk: .12, na: .8, hr: .17, lg: .5, tl: .2, tw: .2, ws: 1.2, wc: .36, wt: .45, up: .1, bl: .4, bt: .05, wade: 1 },
+  duck:    { b: [.3, .22, .52], nk: .3, na: .25, hr: .18, lg: .08, tl: .18, tw: .26, ws: .95, wc: .36, wt: .5, up: 0, bl: .26, bt: .1, flat: 1, swim: 1 },
+  goose:   { b: [.34, .27, .62], nk: .85, na: .12, hr: .16, lg: .28, tl: .22, tw: .3, ws: 1.35, wc: .45, wt: .55, up: .05, bl: .3, bt: .1, flat: 1, swim: 1 },
+  swan:    { b: [.36, .28, .66], nk: 1.05, na: .15, S: 1, hr: .15, lg: .2, tl: .22, tw: .32, ws: 1.5, wc: .5, wt: .55, up: 0, bl: .3, bt: .1, flat: 1, swim: 1 },
+  raptor:  { b: [.3, .3, .48], nk: .1, na: .5, hr: .2, lg: .28, tl: .55, tw: .32, ws: 1.8, wc: .62, wt: .75, up: .6, bl: .18, bt: .09, hook: 1, fing: 1 },
+  falcon:  { b: [.26, .27, .46], nk: .08, na: .5, hr: .19, lg: .24, tl: .55, tw: .22, ws: 1.6, wc: .42, wt: .4, up: .7, bl: .14, bt: .08, hook: 1 },
+  owl:     { b: [.37, .41, .4], nk: 0, na: 0, hr: .26, lg: .2, tl: .3, tw: .26, ws: 1.3, wc: .55, wt: .8, up: 1.05, bl: .1, bt: .08, hook: 1 },
+  parrot:  { b: [.24, .28, .38], nk: .06, na: .5, hr: .2, lg: .16, tl: 1, tw: .14, ws: 1.1, wc: .42, wt: .6, up: .9, bl: .17, bt: .14, hook: 1 },
+  gull:    { b: [.26, .24, .48], nk: .08, na: .6, hr: .17, lg: .22, tl: .3, tw: .22, ws: 1.9, wc: .36, wt: .35, up: .1, bl: .26, bt: .07, swim: 1 },
+  game:    { b: [.36, .31, .44], nk: .12, na: .5, hr: .14, lg: .24, tl: .3, tw: .3, ws: .8, wc: .42, wt: .8, up: .1, bl: .12, bt: .08 },
+  hummer:  { b: [.16, .16, .3], nk: .02, na: .6, hr: .15, lg: .06, tl: .25, tw: .12, ws: .75, wc: .22, wt: .5, up: .4, bl: .45, bt: .025 },
+  penguin: { b: [.32, .3, .58], nk: .02, na: 0, hr: .2, lg: .07, tl: .12, tw: .2, ws: .5, wc: .22, wt: .6, up: 1.45, bl: .26, bt: .06, nofly: 1, flip: 1 },
+  ratite:  { b: [.48, .4, .58], nk: .9, na: .15, hr: .13, lg: .8, tl: .35, tw: .5, ws: .45, wc: .35, wt: .8, up: .15, bl: .18, bt: .1, flat: 1, nofly: 1, thick: 1 },
+  pelican: { b: [.36, .3, .66], nk: .55, na: .3, S: 1, hr: .16, lg: .28, tl: .25, tw: .3, ws: 2, wc: .55, wt: .6, up: .1, bl: 1, bt: .12, pouch: 1, swim: 1, fing: 1 },
+  vulture: { b: [.32, .3, .5], nk: .25, na: .9, hr: .14, lg: .28, tl: .4, tw: .34, ws: 2, wc: .66, wt: .8, up: .5, bl: .18, bt: .09, hook: 1, fing: 1, bald: 1 }
+};
+const BW_OLDPL = { crow: "corvid", woodpecker: "wood", dove: "game", hawk: "raptor", kingfisher: "song", macaw: "parrot", toucan: "parrot", ptarmigan: "game", flamingo: "wader", gamb: "game", bald: "raptor",
+  peacock: "game", shoebill: "wader", spoonbill: "wader", pheasant: "game", mandarin: "duck", puffin: "gull", cockatoo: "parrot", hornbill: "corvid", secretary: "wader", kingvulture: "vulture", harpy: "raptor", lyrebird: "game", whippoorwill: "song", nighthawk: "falcon", heron: "wader", owl: "owl", snowyowl: "owl", barnowl: "owl", hummingbird: "hummer" };
+const bwPl = sp => sp.pl || BW_OLDPL[sp.id] || (sp.owl ? "owl" : sp.tall ? "wader" : sp.at === "soar" ? "raptor" : sp.at === "hover" ? "hummer" : sp.song === "drum" ? "wood" : sp.song === "quack" ? "duck" : sp.s >= 2 ? "corvid" : "song");
+function bwBuild(sp) {
+  const g = new THREE.Group(), s = .22 * sp.s * 1.4, c = sp.c, Q = BW_PL[bwPl(sp)];
+  const [bx, by, bz] = Q.b.map(v => v * s), lg = Q.lg * s * (sp.lgK || 1), up = Q.up, swim = Q.swim && sp.at === "water" && Q.lg < .5;
+  const geo = k => k === "box" ? (BW.box || (BW.box = new THREE.BoxGeometry(1, 1, 1))) : k === "cone" ? (BW.cone || (BW.cone = new THREE.ConeGeometry(1, 1, 6))) : k === "ball" ? (BW.ball || (BW.ball = new THREE.SphereGeometry(1, 10, 8))) : BW.cyl || (BW.cyl = new THREE.CylinderGeometry(1, 1, 1, 6));
   const part = (par, k, col, sx, sy, sz, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo(k), bwMat(col)); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); par.add(m); return m; };
-  const ty = ly + s * .3, tz = -s * .45;                                 // where the tail starts
-  if (sp.streamers) for (const k of [-1, 1]) part(body, "box", sp.streamers[1], s * .06, s * .015, s * sp.streamers[0], k * s * .03, ty - s * .1 - Math.sin(.35) * s * sp.streamers[0] / 2, tz - Math.cos(.35) * s * sp.streamers[0] / 2, -.35);   // long tail ribbons
-  if (sp.lyre) for (const k of [-1, 0, 1]) part(body, "box", k ? sp.lyre[0] : sp.lyre[1], s * (k ? .08 : .14), s * 1.3, s * .02, k * s * .16, ty + s * .55, tz - s * .2, -.25, 0, k * -.28);   // the lyre: two curved outer feathers and fine ones between
-  if (sp.plumes) for (const k of [-1, 1]) for (let j = 0; j < 5; j++) part(body, "box", sp.plumes, s * .05, s * .02, s * (.9 + j * .1), k * s * (.15 + j * .03), ty - s * .05, tz - s * .35, .5 + j * .1, k * (.25 + j * .1));   // golden flank plumes
-  if (sp.sail) for (const k of [-1, 1]) part(body, "box", sp.sail, s * .02, s * .22, s * .18, k * s * .18, ly + s * .58, -s * .1, 0, 0, k * -.2);
-  let fan = null;
-  if (sp.train) {                                                          // the peacock: a long train, raised into a fan of eyes now and then
-    const tr = part(body, "box", sp.train[0], s * .4, s * .04, s * 2.2, 0, ty - s * .05, tz - s * 1.1, .06);
-    fan = new THREE.Group(); fan.position.set(0, ty, tz); body.add(fan); fan.visible = false;
-    for (let j = 0; j < 17; j++) { const a = -1.35 + j * 2.7 / 16, f = new THREE.Group(); f.rotation.z = a; fan.add(f);
+  const rod = (par, col, a, b, r0) => { const d = b.clone().sub(a), L = d.length(), m = part(par, "cyl", col, r0, L, r0, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); return m; };
+  const ext = Math.hypot(by * Math.cos(up), bz * Math.sin(up)), cy0 = swim ? ext * .35 : lg + ext * .85;   // the body's middle, above the feet (a swimmer sits low in the water)
+  const body = new THREE.Group(); body.position.y = cy0; g.add(body);
+  part(body, "ball", c[0], bx, by, bz, 0, 0, 0);                         // the body: an egg, its belly in the second colour
+  part(body, "ball", c[4], bx * .92, by * .82, bz * .86, 0, -by * .2, bz * .12);
+  if (Q.thick) part(body, "ball", c[0], bx * 1.05, by * .7, bz * .7, 0, by * .35, -bz * .2);   // (the big runners' fluffy back)
+  // the neck, from the front of the body up to the head (built for how the bird stands, so the head ends up on top whichever way it leans)
+  const ca = Math.cos(up), sa = Math.sin(up), toL = (y, z) => new THREE.Vector3(0, y * ca - z * sa, y * sa + z * ca);   // (the world's way into the body's, tipped back by how upright it sits)
+  const nb = new THREE.Vector3(0, by * .55, bz * .72), nL = Q.nk * s, nd = toL(Math.cos(Q.na), Math.sin(Q.na));
+  let hp = nb.clone().addScaledVector(nd, nL + (Q.hr * s) * .55);
+  if (nL > .05 * s) { const r0 = Math.max(.045, Q.hr * .42) * s;
+    if (Q.S) { const m1 = nb.clone().addScaledVector(toL(.75, -.35), nL * .5), m2 = m1.clone().addScaledVector(toL(.55, .55), nL * .45); rod(body, c[2], nb, m1, r0); rod(body, c[2], m1, m2, r0 * .9); hp = m2.clone().addScaledVector(toL(.35, .45), Q.hr * s * .7); }   // an S-bend (herons, swans)
+    else rod(body, c[2], nb, hp, r0); }
+  const headP = new THREE.Group(); headP.position.copy(hp); body.add(headP);   // (tipped forward against the body's lean, so the bill stays level)
+  const head = new THREE.Group(); headP.add(head);
+  const hs = Q.hr / .2;                                                    // (the decorations were made for a head of .2)
+  const hb = (r, col, x, y, z, sx = 1, sy = 1, sz = 1) => part(head, "ball", col, r * sx, r * sy, r * sz, x, y, z);
+  hb(Q.hr * s, c[2], 0, 0, 0, 1, 1, Q.flat && !Q.thick ? 1.15 : 1);
+  if (Q.bald) hb(Q.hr * s * .85, sp.face || 0xc83a2a, 0, -s * .01, s * .06);
+  if (sp.cap) hb(s * .16 * hs, 0x111111, 0, s * .1 * hs, s * .02, 1, .6, 1);
+  if (sp.cheek) for (const k of [-1, 1]) hb(s * .09 * hs, 0xf4f4f0, k * s * .14 * hs, -s * .02, s * .04, .5, 1, 1);
+  if (sp.mask) hb(s * .12 * hs, 0x111111, 0, -s * .02, s * .14 * hs, 1.2, .9, .6);
+  if (sp.ears) for (const k of [-1, 1]) part(head, "cone", c[2], s * .05, s * .16, s * .05, k * s * .13 * hs, s * .25 * hs, -s * .02, -.1, 0, k * -.35);   // ear tufts
+  if (sp.crest) part(head, "cone", sp.crestC || c[2], s * .1 * hs, s * .28 * hs, s * .1 * hs, 0, s * .24 * hs, -s * .08 * hs, -.6);
+  for (const k of [-1, 1]) hb(s * (Q.hr > .25 ? .05 : .035), sp.eye || 0x0a0806, k * s * (Q.hr > .25 ? .12 : .14 * hs), s * .05 * hs, Q.hr * s * (Q.hr > .25 ? .82 : .6));
+  if (sp.face) { const m = hb(s * .19 * hs, sp.face, 0, -s * .01, s * .1 * hs); m.scale.set(s * .19 * hs, s * .14 * hs, s * .1 * hs); }
+  // the bill
+  const bL = (sp.blK || 1) * Q.bl * s, bT = Q.bt * s, z0 = Q.hr * s * .75, bc = c[3];
+  if (sp.billK) { const [kind, col, L] = sp.billK, zz = s * .15 * hs;
+    if (kind === "spoon") { part(head, "box", col, s * .05, s * .04, s * L, 0, -s * .04, zz + s * L / 2); part(head, "ball", col, s * .1, s * .03, s * .12, 0, -s * .04, zz + s * L); }
+    else if (kind === "shoe") { part(head, "box", col, s * .26, s * .2, s * L, 0, -s * .06, zz + s * L / 2); part(head, "cone", col, s * .04, s * .1, s * .04, 0, -s * .08, zz + s * L + s * .03, Math.PI / 2); }
+    else if (kind === "casque") { part(head, "box", col, s * .1, s * .14, s * L, 0, -s * .05, zz + s * L / 2, .2); part(head, "box", sp.billK[3] || col, s * .1, s * .1, s * L * .7, 0, s * .07, zz + s * L * .35, .1); }
+    else if (kind === "puffin") { part(head, "box", col, s * .07, s * .22, s * L, 0, -s * .04, zz + s * L / 2); part(head, "box", sp.billK[3] || 0x3a4a6a, s * .075, s * .1, s * L * .35, 0, -s * .02, zz + s * L * .15); }
+    else if (kind === "up") { const a = part(head, "box", col, s * .025, s * .025, s * L * .6, 0, -s * .03, zz + s * L * .3); const b2 = part(head, "box", col, s * .02, s * .02, s * L * .45, 0, s * .02, zz + s * L * .78, -.35); }   // the avocet's: thin, turned up
+    else if (kind === "down") { part(head, "box", col, s * .035, s * .035, s * L * .55, 0, -s * .04, zz + s * L * .27, .15); part(head, "box", col, s * .03, s * .03, s * L * .5, 0, -s * .14, zz + s * L * .7, .55); }   // the ibis's: long, curved down
+    else part(head, "cone", col, s * .08, s * L, s * .08, 0, -s * .03, zz + s * L / 2, Math.PI / 2); }
+  else if (sp.bill) { part(head, "cone", bc, s * .12, s * .7, s * .14, 0, -s * .03, z0 + s * .35, Math.PI / 2); }   // the toucan's
+  else if (Q.pouch) { part(head, "box", bc, bT * 1.1, bT * .6, bL, 0, 0, z0 + bL / 2); part(head, "ball", sp.pouchC || 0xd8b878, bT * .9, bT * 1.3, bL * .4, 0, -bT * 1.1, z0 + bL * .45); }   // the pelican's bill and pouch
+  else if (Q.flat) { part(head, "box", bc, bT * 1.6, bT * .55, bL, 0, -Q.hr * s * .25, z0 + bL / 2 - bT * .2); }   // a duck's flat bill
+  else if (Q.hook) { part(head, "cone", bc, bT, bL, bT * 1.1, 0, -s * .02, z0 + bL * .45, Math.PI / 2); part(head, "cone", bc, bT * .6, bL * .5, bT * .6, 0, -s * .02 - bL * .3, z0 + bL * .85, Math.PI * .92); }   // a hooked bill
+  else part(head, "cone", bc, bT, bL, bT, 0, -s * .03, z0 + bL / 2, Math.PI / 2);
+  // the tail
+  const tailG = new THREE.Group(); tailG.position.set(0, by * .15, -bz * .85); tailG.rotation.x = .25 - up * .55; body.add(tailG);
+  const tL = (sp.tlK || 1) * Q.tl * s, tW = Q.tw * s, tc = sp.tail || c[1];
+  if (sp.fork) for (const k of [-1, 1]) part(tailG, "box", tc, tW * .35, s * .03, tL * 1.3, k * tW * .3, 0, -tL * .6, 0, k * .22);   // a forked tail (swallows, terns)
+  else if (sp.fanT) { for (let j = 0; j < 9; j++) { const a = -1.1 + j * 2.2 / 8; part(tailG, "box", tc, tW * .3, s * .03, tL * 1.6, Math.sin(a) * tL * .7, Math.cos(a) * tL * .35 + tL * .2, -tL * .3, -1.2, 0, -a); } }   // the turkey's fan, held up
+  else part(tailG, "box", tc, tW, s * .035, tL, 0, 0, -tL / 2 + s * .05);
+  // the wings: an inner half from the shoulder and an outer half from the wrist, which bends behind as it beats (no more flat boards)
+  const wS = (sp.wsK || 1) * Q.ws * s, wC = Q.wc * s;
+  const wings = [-1, 1].map(k => { const w = new THREE.Group(); w.position.set(k * bx * .8, by * .35, bz * .12); body.add(w);
+    part(w, "box", c[1], wS * .52, s * .035, wC, k * wS * .25, 0, -wC * .08);
+    const o = new THREE.Group(); o.position.set(k * wS * .5, 0, 0); w.add(o);
+    const oc = wC * Q.wt; part(o, "box", sp.tip || c[1], wS * .52, s * .028, oc, k * wS * .25, 0, -wC * .08 - (wC - oc) * .45);
+    if (Q.fing) for (let f = 0; f < 4; f++) part(o, "box", sp.tip || c[1], wS * .2, s * .02, oc * .2, k * (wS * .55 + f * wS * .015), 0, -wC * .02 - f * oc * .26, 0, k * (.12 - f * .1));   // the spread fingers of a big soaring bird
+    if (sp.bar) part(w, "box", sp.bar, wS * .4, s * .04, wC * .3, k * wS * .25, s * .005, -wC * .3);   // a wing bar
+    w.userData = { tip: o, k, ta: 0 }; return w; });
+  // the legs: from the hips to the ground (a swimmer's are under the water)
+  const legs = [];
+  if (!swim) for (const k of [-1, 1]) { const L = new THREE.Group(); L.position.set(k * bx * .4, cy0 - by * .45, -bz * .05); g.add(L);
+    const ll = Math.max(s * .04, cy0 - by * .45), lc = sp.legC || (Q.wade || Q.lg > .5 ? c[3] : 0x6a5040);
+    part(L, "cyl", lc, s * (Q.thick ? .07 : .028), ll, s * (Q.thick ? .07 : .028), 0, -ll / 2, 0);
+    part(L, "box", lc, s * .09, s * .02, s * .16, 0, -ll + s * .01, s * .05); legs.push(L); }
+  const fan = sp.train ? (() => { const tr = part(tailG, "box", sp.train[0], s * .4, s * .04, s * 2.2, 0, -s * .05, -s * 1.1, .06);   // the peacock: a long train, raised into a fan of eyes now and then
+    const f0 = new THREE.Group(); body.add(f0); f0.position.copy(tailG.position); f0.visible = false;
+    for (let j = 0; j < 17; j++) { const a = -1.35 + j * 2.7 / 16, f = new THREE.Group(); f.rotation.z = a; f0.add(f);
       part(f, "box", sp.train[0], s * .1, s * 2, s * .02, 0, s * 1, 0); part(f, "box", sp.train[2] || 0xc8a020, s * .2, s * .2, s * .03, 0, s * 1.85, .002); part(f, "box", sp.train[1], s * .12, s * .12, s * .04, 0, s * 1.85, .004); }
-    fan.rotation.x = -.15; }
-  if (sp.crestFan) for (let j = 0; j < 6; j++) { const a = -.7 + j * .28, m = part(head, "cone", sp.crestFan[0], s * .05, s * .4, s * .05, 0, s * .2, -s * .02, -.4 + a * .2, 0, 0); m.position.set(0, s * .15 + Math.cos(a) * s * .15, -s * .05 + Math.sin(a) * s * .18); m.rotation.x = a - .3;
-    if (sp.crestFan[1]) part(head, "box", sp.crestFan[1], s * .06, s * .06, s * .06, 0, s * .15 + Math.cos(a) * s * .34, -s * .05 + Math.sin(a) * s * .36); }
-  if (sp.face) { const m = new THREE.Mesh(BW.ball, bwMat(sp.face)); m.scale.set(s * .19, s * .14, s * .1); m.position.set(0, -s * .01, s * .1); head.add(m); }
-  if (sp.billK) { const [kind, col, L] = sp.billK; bk.visible = false; const z0 = s * .15;
-    if (kind === "spoon") { part(head, "box", col, s * .05, s * .04, s * L, 0, -s * .04, z0 + s * L / 2); const m = new THREE.Mesh(BW.ball, bwMat(col)); m.scale.set(s * .1, s * .03, s * .12); m.position.set(0, -s * .04, z0 + s * L); head.add(m); }
-    else if (kind === "shoe") { part(head, "box", col, s * .26, s * .2, s * L, 0, -s * .06, z0 + s * L / 2); part(head, "cone", col, s * .04, s * .1, s * .04, 0, -s * .08, z0 + s * L + s * .03, Math.PI / 2); }
-    else if (kind === "casque") { part(head, "box", col, s * .1, s * .14, s * L, 0, -s * .05, z0 + s * L / 2, .2); part(head, "box", sp.billK[3] || col, s * .1, s * .1, s * L * .7, 0, s * .07, z0 + s * L * .35, .1); }
-    else if (kind === "puffin") { part(head, "box", col, s * .07, s * .22, s * L, 0, -s * .04, z0 + s * L / 2); part(head, "box", sp.billK[3] || 0x3a4a6a, s * .075, s * .1, s * L * .35, 0, -s * .02, z0 + s * L * .15); }
-    else part(head, "cone", col, s * .08, s * L, s * .08, 0, -s * .03, z0 + s * L / 2, Math.PI / 2); }
+    f0.rotation.x = -.15; return f0; })() : null;
+  if (sp.streamers) for (const k of [-1, 1]) part(tailG, "box", sp.streamers[1], s * .06, s * .015, s * sp.streamers[0], k * s * .03, -s * .05, -s * sp.streamers[0] / 2 - s * .1, -.1);   // long tail ribbons
+  if (sp.lyre) for (const k of [-1, 0, 1]) part(tailG, "box", k ? sp.lyre[0] : sp.lyre[1], s * (k ? .08 : .14), s * 1.3, s * .02, k * s * .16, s * .55, -s * .2, -.25, 0, k * -.28);   // the lyre
+  if (sp.plumes) for (const k of [-1, 1]) for (let j = 0; j < 5; j++) part(tailG, "box", sp.plumes, s * .05, s * .02, s * (.9 + j * .1), k * s * (.15 + j * .03), -s * .05, -s * .35, .5 + j * .1, k * (.25 + j * .1));   // golden flank plumes
+  if (sp.sail) for (const k of [-1, 1]) part(body, "box", sp.sail, s * .02, s * .22, s * .18, k * s * .18, s * .28, -s * .1, 0, 0, k * -.2);
+  if (sp.crestFan) for (let j = 0; j < 6; j++) { const a = -.7 + j * .28, m = part(head, "cone", sp.crestFan[0], s * .05, s * .4, s * .05, 0, 0, 0); m.position.set(0, s * .15 * hs + Math.cos(a) * s * .15, -s * .05 + Math.sin(a) * s * .18); m.rotation.x = a - .3;
+    if (sp.crestFan[1]) part(head, "box", sp.crestFan[1], s * .06, s * .06, s * .06, 0, s * .15 * hs + Math.cos(a) * s * .34, -s * .05 + Math.sin(a) * s * .36); }
+  if (sp.wattle) part(head, "ball", sp.wattle, s * .05, s * .12, s * .04, 0, -Q.hr * s * .9, Q.hr * s * .5);   // a turkey's or cassowary's wattle
   g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
-  return { g, body, head, wings, s, ly, fan };
+  const top = Math.max(cy0 + hp.y * ca + hp.z * sa + Q.hr * s, cy0 + ext), len = Math.max(top, bz * 2 + tL + bL);
+  body.userData.y0 = cy0;
+  const M = { g, body, head, headP, wings, legs, s, ly: lg, cy: top * .55, len, fan, up, foldK: Math.min(.55, 1.6 * bz / wS) * (up > .5 ? .7 : 1), nofly: !!(Q.nofly || sp.nofly), swim, Q, pk: up };
+  bwPose(M, up, 1); bwFold(M);
+  return M;
 }
+function bwPose(M, pk, k) {                                            // (4.34) how upright it holds itself (perched: its own way; flying: level); the head stays level
+  M.pk += (pk - M.pk) * Math.min(1, k); M.body.rotation.x = -M.pk; M.headP.rotation.x = M.pk * .9;
+}
+function bwWing(M, i, a, dt, rate) {                                   // (4.34) one wing at angle a: the outer half follows behind, so it bends as it beats
+  const w = M.wings[i], u = w.userData; w.rotation.y = 0; w.scale.x = 1; w.rotation.z = a;
+  u.ta += (a - u.ta) * Math.min(1, dt * rate); u.tip.rotation.z = (u.ta - a) * 1.4 + (i ? 1 : -1) * -.06; u.tip.rotation.y = (i ? -1 : 1) * Math.max(0, (u.ta - a) * (i ? 1 : -1)) * .5;   // (and sweeps back a little on the way up)
+}
+function bwFold(M) { for (const [i, w] of M.wings.entries()) { w.rotation.z = 0; w.rotation.y = (i ? 1 : -1) * 1.35; w.scale.x = M.foldK; const u = w.userData; u.tip.rotation.set(0, 0, 0); u.ta = 0; } }
 function bwSpot(sp, near, R0, R1) {                                          // where a bird of this kind could be, 25-90 m from you (near: a short hop from there)
   const c = near || [P.x, P.z], r0 = R0 || (near ? 12 : 25), r1 = R1 || (near ? 55 : 90);
   for (let k = 0; k < 30; k++) {
@@ -18978,7 +19142,8 @@ function bwCall() {                                                  // A (PC: F
       const to = bwSpot(sp.at === "ground" || sp.at === "water" || sp.at === "hover" ? sp : { at: "perch" }, [P.x, P.z], 9, 26) || bwSpot(sp.at === "ground" || sp.at === "water" || sp.at === "hover" ? sp : { at: "perch" }, [P.x, P.z], 9, 45); if (to) bwFly(B, to); }, 1200 + Math.random() * 1000);
   }, 1500 + Math.random() * 1500);
 }
-function bwFly(B, to) { B.st = "fly"; B.f0 = [B.x, B.y, B.z]; B.f1 = to; B.ft = 0; B.fd = Math.max(1, Math.hypot(to[0] - B.x, to[2] - B.z) / 9); B.yaw = Math.atan2(to[0] - B.x, to[2] - B.z); }
+function bwFly(B, to) { if (B.M.nofly) { const y = Math.max(H(to[0], to[2]), B.M.swim ? water : -1e9); B.st = "run"; B.f0 = [B.x, B.y, B.z]; B.f1 = [to[0], y, to[2]]; B.ft = 0; B.fd = Math.max(.5, Math.hypot(to[0] - B.x, to[2] - B.z) / (B.sp.s > 3 ? 9 : B.M.Q.flip ? 1.6 : 5)); B.yaw = Math.atan2(to[0] - B.x, to[2] - B.z); return; }
+  B.st = "fly"; B.f0 = [B.x, B.y, B.z]; B.f1 = to; B.ft = 0; B.fd = Math.max(1, Math.hypot(to[0] - B.x, to[2] - B.z) / 9); B.yaw = Math.atan2(to[0] - B.x, to[2] - B.z); }
 function bwDrop(B) { scene.remove(B.M.g); BW.birds.splice(BW.birds.indexOf(B), 1); }
 function bwClear() { for (const B of BW.birds.slice()) bwDrop(B); BW.birds = []; }
 function bwOff() { BW.on = false; BW.inited = false; bwClear(); }
@@ -19007,23 +19172,32 @@ function bwTick(I, dt) {                                             // (from pv
         if (M.fan) { if (Math.random() < dt * .08) M.fan.visible = !M.fan.visible; } 
         if (sp.at === "ground") { if (B.hop > 0) { B.hop -= dt; B.x += Math.sin(B.yaw) * dt * 1.2; B.z += Math.cos(B.yaw) * dt * 1.2; B.y = H(B.x, B.z) + Math.abs(Math.sin(B.hop * 18)) * .06; }
           else if (Math.random() < dt * .4) { B.hop = .3 + Math.random() * .4; B.yaw += (Math.random() - .5) * 2; } M.head.rotation.x = Math.sin(B.t * 3) > .7 ? .9 : 0; }
-        if (sp.at === "hover") { B.y += Math.sin(B.t * 2.3) * dt * .3; for (const [i, w] of M.wings.entries()) { w.rotation.y = 0; w.rotation.z = (i ? 1 : -1) * Math.sin(B.t * 90) * .9; } }
-        else for (const [i, w] of M.wings.entries()) { w.rotation.z = 0; w.rotation.y = (i ? 1 : -1) * 1.35; w.scale.x = .55; }   // (folded along its back)
+        if (sp.at === "hover") { B.y += Math.sin(B.t * 2.3) * dt * .3; bwPose(M, .9, dt * 6); for (let i = 0; i < 2; i++) bwWing(M, i, (i ? 1 : -1) * Math.sin(B.t * 90) * .9, dt, 400); }
+        else { bwFold(M); bwPose(M, M.up, dt * 5); for (const L of M.legs) L.rotation.x = 0; if (M.swim) B.y = water + .02 + Math.sin(B.t * 1.3) * .02; }   // (folded along its back; a swimmer bobs)
       }
     } else if (B.st === "fly") {
       B.ft += dt / B.fd; const k = Math.min(1, B.ft), a = B.f0, b = B.f1, arc = Math.sin(Math.PI * k) * Math.min(12, B.fd * 2.5);
       B.x = a[0] + (b[0] - a[0]) * k; B.z = a[2] + (b[2] - a[2]) * k; B.y = a[1] + (b[1] - a[1]) * k + arc;
-      if (M.fan) M.fan.visible = false; const flap = Math.sin(B.t * (sp.s > 2 ? 9 : 22)); for (const [i, w] of M.wings.entries()) { w.rotation.y = 0; w.scale.x = 1; w.rotation.z = (i ? 1 : -1) * flap * .9; }
+      if (M.fan) M.fan.visible = false; const fr = sp.s > 3 ? 6 : sp.s > 2 ? 9 : sp.s > 1.2 ? 15 : 22, flap = Math.sin(B.t * fr), glide = sp.s > 2.5 && Math.sin(B.t * .9) > .3;   // (big birds beat slowly and glide between)
+      for (let i = 0; i < 2; i++) bwWing(M, i, (i ? 1 : -1) * (glide ? .08 : flap * .85 + .1), dt, fr * 1.1);
+      bwPose(M, 0, dt * 6); for (const L of M.legs) L.rotation.x = M.Q.wade || M.Q.lg > .5 ? 1.35 : 1.1;   // (level in the air; long legs trail behind)
       if (k >= 1) { B.st = sp.at === "hover" ? "hover" : "sit"; B.y = b[1]; }
+    } else if (B.st === "run") {                                       // (4.34) the ones that don't fly (ostriches, penguins, turkeys): run for it
+      B.ft += dt / B.fd; const k = Math.min(1, B.ft), a = B.f0, b = B.f1; B.x = a[0] + (b[0] - a[0]) * k; B.z = a[2] + (b[2] - a[2]) * k; B.y = Math.max(H(B.x, B.z), M.swim ? water : -1e9);
+      const ph = B.t * (sp.s > 3 ? 9 : 14); M.legs.forEach((L, i) => L.rotation.x = Math.sin(ph + i * Math.PI) * .7); bwPose(M, M.up * .6, dt * 5); M.body.position.y = M.body.userData.y0 + Math.abs(Math.sin(ph)) * M.s * .06;
+      if (M.Q.flip) for (let i = 0; i < 2; i++) bwWing(M, i, (i ? 1 : -1) * (.5 + Math.sin(ph) * .2), dt, 8); else bwFold(M);
+      if (k >= 1) { B.st = "sit"; M.body.position.y = M.body.userData.y0; }
     } else if (B.st === "soar") {
       B.ca += dt * 6 / B.cr; B.x = B.cx + Math.cos(B.ca) * B.cr; B.z = B.cz + Math.sin(B.ca) * B.cr; B.yaw = Math.atan2(-Math.sin(B.ca), Math.cos(B.ca));
-      for (const [i, w] of M.wings.entries()) { w.rotation.y = 0; w.rotation.z = (i ? 1 : -1) * (.12 + Math.sin(B.t * .7) * .05); }
+      for (let i = 0; i < 2; i++) bwWing(M, i, (i ? 1 : -1) * (.12 + Math.sin(B.t * .7) * .05), dt, 3); bwPose(M, 0, dt * 6); for (const L of M.legs) L.rotation.x = 1.3;
       M.body.rotation.z = -.25; if (d > 120) { B.cx += (ex - B.cx) * dt * .05; B.cz += (ez - B.cz) * dt * .05; }
     }
     M.g.position.set(B.x, B.y, B.z); M.g.rotation.y = B.yaw;
-    if ((B.song -= dt) <= 0) { B.song = ((sp.song === "drum" || sp.song === "hoot" || sp.song === "scream" ? 9 : 3.5) + Math.random() * 7) * (bwDawn() ? .5 : 1) * (bwDark() && !sp.night ? 4 : 1); if (d < 110) bwSong(B, d); }
+    if (!B.met && d < 50) { B.met = true; B.song = Math.min(B.song, .5 + Math.random() * 2); }   // (4.34) you've walked into its patch: it sings
+    if ((B.song -= dt) <= 0) { B.song = ((sp.song === "drum" || sp.song === "hoot" || sp.song === "scream" ? 12 : 6) + Math.random() * 10) * (bwDawn() ? .6 : 1) * (bwDark() && !sp.night ? 5 : 1);
+      if (d < 110 && d > scare * 1.4 && (d < 55 || Math.random() < .2)) bwSong(B, d); }   // (mostly the birds round you; right up close they go quiet and watch you)
   }
-  if ((BW.amb -= dt) <= 0) { BW.amb = 5 + Math.random() * 9; bwAmbient(); }
+  if ((BW.amb -= dt) <= 0) { BW.amb = (bwDawn() ? 6 : 10) + Math.random() * 14; bwAmbient(); }   // (4.34: fewer far-off calls)
   if (BW.callT > 0) BW.callT -= dt; for (const B of BW.birds) if (B.called > 0) B.called -= dt;
   if (bwGift("north") && (BW.senseT = (BW.senseT || 20) - dt) <= 0) { BW.senseT = 40;                // bird sense: which way the nearest new bird is
     let best = null, bd = 130; for (const B of BW.birds) { const d = Math.hypot(B.x - P.x, B.z - P.z); if (!BW.book[B.sp.id] && d < bd) { bd = d; best = B; } }
@@ -19032,12 +19206,16 @@ function bwTick(I, dt) {                                             // (from pv
   bwAimTick(dt);
 }
 /* ---- the birds' songs, made up from tones and noise ---- */
+const BW_DUR = { coo: 2.9, hoot: 2.4, mimic: 5, whippoor: 2.2, peacock: 2, clatter: 1.8, scream: 1.3, screech: .8, feebee: .9 };
+const bwBusy = () => { const now = SND.ctx ? SND.ctx.currentTime : 0; BW.vEnd = (BW.vEnd || []).filter(e => e > now); return BW.vEnd.length; };   // (4.34) how many calls are sounding right now
 function bwSong(B, d, alarm) {
-  if (!SND.ctx || !SND.on) return; const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd);
+  if (!SND.ctx || !SND.on) return;
+  if (!alarm && bwBusy() >= 2) { B.song = 1.2 + Math.random() * 2.5; return; }   // (4.34) never more than two birds at once: it waits its turn
+  const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd);
   const dx = B.x - P.x, dz = B.z - P.z, L = Math.max(.1, Math.hypot(dx, dz)), pan = (dx * -fwd.z + dz * fwd.x) / L;   // (right of where you look: +)
   bwVoice(alarm ? (B.sp.song === "caw" || B.sp.song === "jay" || B.sp.song === "scream" ? B.sp.song : "chip") : B.sp.song, B.sp.f, Math.max(0, 1 - d / 110) ** 1.3, Math.max(-1, Math.min(1, pan)));
 }
-function bwVoice(type, f, level, pan) {
+function bwVoice(type, f, level, pan, inner) {
   const ctx = SND.ctx; if (!ctx || level < .02) return; const t0 = ctx.currentTime + .02, out = panned(1, pan), V = .09 * level;
   const tone = (st, dur, f0, f1, vol, wave = "sine") => { const o = ctx.createOscillator(), e = ctx.createGain(); o.type = wave; o.frequency.setValueAtTime(f0, st); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), st + dur);
     e.gain.setValueAtTime(0, st); e.gain.linearRampToValueAtTime(vol, st + Math.min(.02, dur * .3)); e.gain.linearRampToValueAtTime(0, st + dur); o.connect(e); e.connect(out); o.start(st); o.stop(st + dur + .02); return o; };
@@ -19070,15 +19248,34 @@ function bwVoice(type, f, level, pan) {
     case "quack": for (let k = 0; k < 2 + (Math.random() * 3 | 0); k++) { harsh(t, .16, f * 1.1, f * .85, V * 1.8, 1100); t += .24; } break;
     case "screech": harsh(t, .7, f * 1.4, f * .9, V * 2.4, f * 2); noise(t, .6, f * 2, 1.5, V * .8); break;
     case "honk": for (let k = 0; k < 3 + (Math.random() * 3 | 0); k++) { harsh(t, .22, f * 1.1, f, V * 2.2, f * 2.5); t += .3; } break;
-    case "mimic": { const L = BW_SP.filter(s => s.song !== "mimic" && s.song !== "drum"); for (let k = 0; k < 3; k++) { const s2 = L[Math.floor(Math.random() * L.length)]; setTimeout(() => bwVoice(s2.song, s2.f, level, pan), k * 1600); } } break;   // the lyrebird copies everyone
+    case "mimic": { const L = BW_SP.filter(s => s.song !== "mimic" && s.song !== "drum"); for (let k = 0; k < 3; k++) { const s2 = L[Math.floor(Math.random() * L.length)]; setTimeout(() => bwVoice(s2.song, s2.f, level, pan, true), k * 1600); } } break;   // the lyrebird copies everyone
+    default: if (BW_VOX[type]) t = BW_VOX[type](t, f, V, tone, noise, harsh, r); break;   // (4.34) the newer birds' calls
   }
+  if (!inner) (BW.vEnd = BW.vEnd || []).push(Math.max(t, t0 + (BW_DUR[type] || .8)));
 }
+const BW_VOX = {                                                      // (4.34) the newer birds' calls: (start, pitch, loudness, the sound makers) → when it ends
+  zip: (t, f, V, tone, noise, harsh, r) => { for (let k = 0, n = 4 + (Math.random() * 4 | 0); k < n; k++) { tone(t, .06, f * r(.9, 1.2), f * r(.6, .8), V * .7); t += r(.07, .15); } return t; },   // the swallow's twitter
+  kek: (t, f, V, tone, noise, harsh, r) => { for (let k = 0, n = 4 + (Math.random() * 5 | 0); k < n; k++) { harsh(t, .08, f, f * .9, V * 1.3, f * 1.4); t += .13; } return t; },
+  gobble: (t, f, V, tone, noise, harsh, r) => { for (let k = 0; k < 9; k++) { harsh(t, .07, f * (1.2 - k * .03), f * .8, V * 2, 1200); t += .075; } return t; },
+  whinny: (t, f, V, tone) => { for (let k = 0; k < 10; k++) { tone(t, .1, f * (1.1 - k * .04), f * (1 - k * .04), V * 1.2); t += .09; } return t; },   // the screech owl's falling whinny
+  knock: (t, f, V, tone) => { for (let k = 0; k < 8; k++) { tone(t, .09, f, f * .9, V * 1.4, "triangle"); t += .14 + k * .02; } return t; },
+  wail: (t, f, V, tone) => { tone(t, .9, f, f * 1.5, V * 1.6); tone(t + .9, 1.4, f * 1.5, f * 1.3, V * 1.6); return t + 2.4; },   // the loon
+  bugle: (t, f, V, tone, noise, harsh) => { for (let k = 0; k < 4; k++) { harsh(t, .35, f * 1.1, f * .9, V * 1.8, f * 2); tone(t, .35, f * 1.1, f * .9, V * .8, "triangle"); t += .42; } return t; },   // the crane's rolling bugle
+  pipe: (t, f, V, tone, noise, harsh, r) => { for (let k = 0, n = 3 + (Math.random() * 4 | 0); k < n; k++) { tone(t, .1, f * 1.1, f * .95, V); t += r(.12, .2); } return t; },
+  mew: (t, f, V, tone, noise, harsh) => { harsh(t, .35, f * .9, f * 1.3, V * 1.6, f * 1.5); for (let k = 0; k < 4; k++) harsh(t + .5 + k * .2, .14, f * 1.2, f, V * 1.3, f * 1.5); return t + 1.4; },   // the gull's long call
+  boom: (t, f, V, tone, noise) => { for (let k = 0; k < 3; k++) { tone(t, .5, f * 1.1, f * .9, V * 4); noise(t, .4, f * 2, 1, V * .6, "lowpass"); t += .7; } return t; },   // big low booms (ostriches, bitterns)
+  konk: (t, f, V, tone, noise, harsh) => { tone(t, .08, f * .6, f * .7, V); tone(t + .1, .08, f * .7, f * .8, V); harsh(t + .22, .55, f * 1.2, f * 1.1, V * 1.2, f * 1.6); return t + .8; },   // konk-la-REE
+  chatter: (t, f, V, tone, noise, harsh, r) => { for (let k = 0, n = 8 + (Math.random() * 8 | 0); k < n; k++) { if (Math.random() < .5) tone(t, .05, f * r(.8, 1.3), f * r(.8, 1.3), V * .9); else harsh(t, .05, f * r(.8, 1.3), f * r(.8, 1.3), V * .9, f * 1.2); t += r(.05, .1); } return t; },
+  cackle: (t, f, V, tone, noise, harsh, r) => { for (let k = 0; k < 16; k++) { harsh(t, .09, f * (1 + Math.sin(k * .7) * .3), f * .9, V * 1.6, f * 1.6); t += .1 + (k > 10 ? .05 : 0); } return t; },   // the kookaburra's laugh
+  bray: (t, f, V, tone, noise, harsh) => { for (let k = 0; k < 3; k++) { harsh(t, .4, f, f * 1.3, V * 1.8, f * 1.5); harsh(t + .4, .3, f * 1.3, f * .9, V * 1.6, f * 1.5); t += .85; } return t; }
+};
 function bwAmbient() {                                               // a call from out of sight: the rest of the woods
   const nearW = (() => { for (let k = 0; k < 8; k++) { const a = k * .785, h = H(P.x + Math.cos(a) * 40, P.z + Math.sin(a) * 40); if (h < water) return true; } return false; })();
-  const pan = Math.random() * 2 - 1, lvl = .25 + Math.random() * .35;
+  if (bwBusy() >= 2) return; const pan = Math.random() * 2 - 1, lvl = .2 + Math.random() * .3;
   if (nearW && Math.random() < .45) return bwVoice(Math.random() < .5 ? "frog" : "peeper", Math.random() < .5 ? 180 : 2600, lvl, pan);
   if (nightNow() && Math.random() < .5) return bwVoice("hoot", 330, lvl, pan);
-  const L = BW_SP.filter(sp => !sp.b || sp.b.includes(bwBiome())), sp = L[Math.floor(Math.random() * L.length)]; bwVoice(sp.song, sp.f, lvl, pan);
+  const dk = bwDark(), L = BW_SP.filter(sp => (!sp.b || sp.b.includes(bwBiome())) && (!dk || sp.night) && (dk || !sp.night)); if (!L.length) return;
+  const sp = L[Math.floor(Math.random() * L.length)]; bwVoice(sp.song, sp.f, lvl, pan);
 }
 /* ---- the camera: what's in the middle of the binoculars ---- */
 function bwView() {                                                  // where the binoculars look from, and which way
@@ -19088,10 +19285,10 @@ function bwView() {                                                  // where th
 }
 function bwFind(V0) {                                                // the bird nearest the middle of the view (the binoculars', or the camera's), and how good a picture it would make
   const V = V0 || bwView(), half = V.fov * Math.PI / 360; let best = null, bs = 1e9;
-  for (const B of BW.birds) { const v = new THREE.Vector3(B.x, B.y + B.M.ly + B.M.s * .35, B.z).sub(V.pos), d = v.length(); if (d < 1 || d > 160) continue;
+  for (const B of BW.birds) { const v = new THREE.Vector3(B.x, B.y + B.M.cy, B.z).sub(V.pos), d = v.length(); if (d < 1 || d > 160) continue;
     const ang = v.angleTo(V.dir); if (ang > half * .45) continue;
-    const size = B.M.s * 1.1 / d / (half * 2), sc = ang / half - size * .3; if (sc < bs) { bs = sc; best = { B, d, ang, size, fill: size, mid: 1 - ang / (half * .45) }; } }
-  if (best && !losClear(V.pos.x, V.pos.y, V.pos.z, best.B.x, best.B.y + best.B.M.ly + best.B.M.s * .3, best.B.z)) best.hid = true;
+    const size = Math.min(B.M.len, B.M.s * 2.4) * .75 / d / (half * 2), sc = ang / half - size * .3; if (sc < bs) { bs = sc; best = { B, d, ang, size, fill: size, mid: 1 - ang / (half * .45) }; } }
+  if (best && !losClear(V.pos.x, V.pos.y, V.pos.z, best.B.x, best.B.y + best.B.M.cy, best.B.z)) best.hid = true;
   return best;
 }
 function bwStars(h) { const k = bwGift("desert") ? .7 : 1; return h.hid ? 0 : h.size < .04 * k ? 0 : h.size < .08 * k ? 1 : h.size > .16 * k && h.mid > .4 ? 3 : 2; }   // (size: the bird's length over the picture's height)
@@ -19167,19 +19364,26 @@ function bwCamModel() {
   g.traverse(o => { if (o.isMesh) o.frustumCulled = false; }); g.visible = false; scene.add(g); BW.camQ = new THREE.Quaternion(); BW.camZ = 1; BW.filter = 0;
   return BW.camM = g;
 }
-function bwCamView() {                                                // where the camera's lens looks from, which way, how wide
-  const M = bwCamModel(), pos = new THREE.Vector3(-.015, 0, -.1).applyMatrix4(M.matrixWorld), q = BW.lockQ && BW.lock ? BW.lockQ : BW.camQ;
+function bwCamView() {                                                // where the camera's lens looks from, which way, how wide (in the viewfinder: from your eye)
+  const M = bwCamModel(), pos = vr.camVF ? vr.head.clone() : new THREE.Vector3(-.015, 0, -.1).applyMatrix4(M.matrixWorld), q = BW.lockQ && BW.lock ? BW.lockQ : BW.camQ;
   return { pos, q, dir: new THREE.Vector3(0, 0, -1).applyQuaternion(q), fov: CAM_FOVS[Math.min(BW.camZ, camZoomMax())] };
 }
-function bwCamTick(main, dt) {                                        // (each frame, in the bird world) the camera in your hand
-  const M = bwCamModel();
+const _camHQ = new THREE.Quaternion(), _camTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -.55);
+function bwCamTick(main, dt, off) {                                   // (each frame, in the bird world) the camera in your hand
+  const M = bwCamModel(); vr.camVF = false;
   if (!BW.on || state !== "play") { M.visible = false; BW.camOut = false; edge("camA", 0); edge("camT", 0); return; }
   if (main && !vr.binos && edge("camA", main.a)) { BW.camOut = !BW.camOut; gunFoley(BW.camOut ? [[0, 2200, .02, .1], [.05, 1600, .03, .08]] : [[0, 1400, .03, .08]]); if (BW.camOut) { BW.camQ.copy(main.rayQ || main.q); BW.lock = null; vrBanner("Camera: stick up/down zooms, trigger takes the photo · A puts it away", 3, 1); } }
   if (!BW.camOut || !main || vr.binos) { M.visible = false; edge("camT", 0); return; }
-  M.visible = true; const hq = main.rayQ || main.q; M.quaternion.copy(hq); M.position.copy(main.pos).add(_v1.set(0, .03, -.05).applyQuaternion(hq)); M.updateMatrixWorld(true);
+  // (4.34) held like a camera, not a sword: the grip in your hand, the body out to the side, the lens level when your hand is upright
+  // (the controller's pointing ray aims high when you hold it like a camera grip, so the lens is tipped down from it). PC: dead on the crosshair.
+  const hq = PCX.on ? (main.rayQ || main.q) : _camHQ.copy(main.rayQ || main.q).multiply(_camTilt);
+  M.quaternion.copy(hq); M.position.copy(main.pos).add(_v1.set(PCX.on ? 0 : -.045 * (set.hand === "left" ? -1 : 1), .025, PCX.on ? -.05 : -.03).applyQuaternion(hq)); M.updateMatrixWorld(true);
+  vr.camVF = !!off && (PCX.on ? !!PCX.mb[2] : off.grip > .5 && off.pos.distanceTo(M.position) < .2);   // both hands on it (PC: right click): up to your eye, the viewfinder
+  M.visible = !vr.camVF; const aimQ = vr.camVF ? vr.headQ : hq;
   BW.camZ = Math.max(0, Math.min(camZoomMax(), BW.camZ));
-  const rate = [40, 12, 5][camStab()] * (BW.camZ >= 4 ? .8 : 1); BW.camQ.slerp(hq, 1 - Math.exp(-dt * rate));   // the stabiliser: the picture follows your hand, more calmly the better it is
-  BW.handW = (BW.handW || 0) * .8 + .2 * (BW.lastHQ ? 2 * Math.acos(Math.min(1, Math.abs(BW.lastHQ.dot(hq)))) / Math.max(dt, 1e-3) : 0); BW.lastHQ = (BW.lastHQ || new THREE.Quaternion()).copy(hq);
+  if (vr.camVF && !BW.vfWas) BW.camQ.copy(aimQ); BW.vfWas = vr.camVF;
+  const rate = [40, 12, 5][camStab()] * (BW.camZ >= 4 ? .8 : 1); BW.camQ.slerp(aimQ, 1 - Math.exp(-dt * rate));   // the stabiliser: the picture follows your hand, more calmly the better it is
+  BW.handW = (BW.handW || 0) * .8 + .2 * (BW.lastHQ ? 2 * Math.acos(Math.min(1, Math.abs(BW.lastHQ.dot(aimQ)))) / Math.max(dt, 1e-3) : 0); BW.lastHQ = (BW.lastHQ || new THREE.Quaternion()).copy(aimQ);
   if (camTrack() && BW.camZ >= 3) {                                    // auto-tracking: a bird near the middle, zoomed in: the lens follows it
     const V0 = { pos: bwCamView().pos, dir: new THREE.Vector3(0, 0, -1).applyQuaternion(BW.camQ), fov: CAM_FOVS[BW.camZ] }, half = V0.fov * Math.PI / 360;
     if (BW.lock && (!BW.birds.includes(BW.lock) || bwAt(BW.lock).sub(V0.pos).angleTo(V0.dir) > half * 1.6)) { BW.lock = null; BW.lockT = 0; }
@@ -19189,13 +19393,13 @@ function bwCamTick(main, dt) {                                        // (each f
   if (edge("camT", main.trig) && !LPK.open) bwCamShoot();
   if ((BW.hudT = (BW.hudT || 0) - dt) <= 0) { BW.hudT = .2; bwCamHud(); }
 }
-const bwAt = B => new THREE.Vector3(B.x, B.y + B.M.ly + B.M.s * .35, B.z);
+const bwAt = B => new THREE.Vector3(B.x, B.y + B.M.cy, B.z);
 function bwCamHud() {                                                 // on the camera's screen: zoom, what's in the middle, the lock, the filter
   const g = BW.hudCv.getContext("2d"), W = 384, Hh = 216; g.clearRect(0, 0, W, Hh);
   g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = 2; for (const [x, y, dx, dy] of [[20, 20, 1, 1], [W - 20, 20, -1, 1], [20, Hh - 20, 1, -1], [W - 20, Hh - 20, -1, -1]]) { g.beginPath(); g.moveTo(x, y + dy * 18); g.lineTo(x, y); g.lineTo(x + dx * 18, y); g.stroke(); }
   g.strokeRect(W / 2 - 14, Hh / 2 - 14, 28, 28);
   const V = bwCamView(), h = bwFind(V); g.font = "bold 20px sans-serif"; g.fillStyle = "#fff"; g.textAlign = "left";
-  g.fillText((Math.tan(36 * Math.PI / 180) / Math.tan(V.fov * Math.PI / 360)).toFixed(1) + "×", 14, Hh - 12);
+  g.fillText((Math.tan(36 * Math.PI / 180) / Math.tan(V.fov * Math.PI / 360)).toFixed(1) + "×", 46, Hh - 26);
   if (BW.filter) { g.textAlign = "right"; g.fillText((CAM_FILTERS.find(f => f[1] === BW.filter) || [0, 0, ""])[2], W - 14, Hh - 12); }
   if (BW.lock) { g.fillStyle = "#ffd23a"; g.textAlign = "right"; g.fillText(BW.lockT > 1 ? "MASTER SHOT" : "TRACKING", W - 14, 30); g.strokeStyle = "#ffd23a"; g.strokeRect(W / 2 - 22, Hh / 2 - 22, 44, 44); }
   if (h) { const st = bwStars(h), known = BW.book[h.B.sp.id]; g.textAlign = "center"; g.fillStyle = "#fff"; g.fillText((known ? h.B.sp.n : "?") + "  " + (h.hid ? "(hidden)" : "★".repeat(st) + "☆".repeat(3 - st)), W / 2, 30); }
@@ -22656,7 +22860,7 @@ function loop(now) {
     if (DEV.ok) perfApply();
     statuesBefore(); skyPaintTick(); torchStale();
     const pr0 = pf0 ? perfT() : 0;
-    if (vr.on && state === "play" && (vr.scoped || vr.binos) && renderer.xr.isPresenting) vrZoomRender(); else if (PCX.on && state === "play" && !VRUI.on && (thermalOk() || ((vr.scoped || vr.binos) && lensGlass()))) pcxThermRender(); else if (glassThermOn()) glassThermRender(); else renderer.render(scene, camera);
+    if (vr.on && state === "play" && (vr.scoped || vr.binos || vr.camVF) && renderer.xr.isPresenting) vrZoomRender(); else if (PCX.on && state === "play" && vr.camVF && !VRUI.on) pcxVfRender(); else if (PCX.on && state === "play" && !VRUI.on && (thermalOk() || ((vr.scoped || vr.binos) && lensGlass()))) pcxThermRender(); else if (glassThermOn()) glassThermRender(); else renderer.render(scene, camera);
     statuesAfter(); skyPaintAfter();
     if (pf0) { perfAdd("draw", perfT() - pr0); SPD.calls = renderer.info.render.calls; SPD.tris = renderer.info.render.triangles; }
     if (PHOTO.want) { try { photoShoot(); } catch (e) { PHOTO.want = false; console.warn("photo", e); } }
