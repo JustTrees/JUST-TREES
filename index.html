@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.45";              // Just Trees
+const VERSION = "4.46";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -8661,42 +8661,68 @@ function glabPortal() {                                         // (Gear Lab) a 
    any of them away. It gets wilder the more caches you've found. Killed (or drowned) you wake somewhere random on the planet. ---- */
 const PRED = { coyote: "pack",   /* (4.27: wolves no longer attack) */ bear: "bear", polar: "bear", panther: "stalk", lion: "charge", gator: "lunge", crocodile: "lunge" };
 const PRED_BITE = { wolf: 12, coyote: 7, bear: 28, polar: 32, panther: 30, lion: 22, gator: 20, crocodile: 24 };
-const PRED_TOUGH = { bear: 4, polar: 5, lion: 2 };           // shots it takes (a sniper or a head shot counts double)
+const PRED_TOUGH = { coyote: 2, panther: 3, lion: 4, bear: 6, polar: 7, gator: 3, crocodile: 4 };   // shots it takes (a sniper or a head shot counts double) (4.46: all of them tougher)
+/* (4.46) Most of the time a predator that notices you (PRED_WARY metres) keeps its distance and moves off; come closer than PRED_CLOSE and it turns
+   and charges, weaving side to side like the T. rex so it's hard to hit. And now and then (less often than the raptors) a hunt: the low warning
+   swell and the pulse, and the predators round you come for you like raptors: they stop and watch you, circle, fake a rush, then dart in one at a
+   time. Each kind has its own growls and roars (the real recordings, pitched to fit), from where it is. Bear spray still turns them all. */
+const PRED_WARY = { coyote: 70, bear: 55, polar: 65, panther: 75, lion: 75 };
+const PRED_CLOSE = { coyote: 14, bear: 18, polar: 22, panther: 16, lion: 24 };
+const PRED_SND = { coyote: [["beast/snort", 1.6], ["beast/growl2", 1.7]], bear: [["beast/grunt2", .8], ["beast/growl1", .72]], polar: [["beast/grunt2", .7], ["beast/growl1", .62]],
+  panther: [["beast/softgrowl", 1.15], ["beast/growl5", 1.2]], lion: [["beast/softgrowl", .9], ["dino/roar_05", 1.25]], gator: [["beast/snort", .55], ["beast/growl1", .55]], crocodile: [["beast/snort", .5], ["beast/growl1", .5]] };
+const PHUNT = { on: false, t: 0, next: 0, list: [] };
+function predSay(A, loud) {                                    // its growl (noticing you) or its roar (charging), from where it is
+  const S = PRED_SND[A.kind]; if (!S || !SND.ctx || !SND.on) return; const [nm, rate] = S[loud ? 1 : 0], b = DSND.buf[nm];
+  if (!b) { dsndLoad(Object.values(PRED_SND).flat().map(e => e[0])); predGrowl(A, A.kind === "bear" || A.kind === "polar"); return; }
+  const O = dinoOut(A, loud ? 2.4 : 1.4, false, false, b.duration / rate + 1); if (!O) return;
+  const src = SND.ctx.createBufferSource(); src.buffer = b; src.playbackRate.value = rate * (.94 + Math.random() * .12) / Math.pow(A.scale || 1, .3); src.connect(O.node); src.start(SND.ctx.currentTime + .02 + O.delay);
+}
 const PRED_NAME = { wolf: "A wolf", coyote: "A coyote", bear: "A bear", polar: "A polar bear", panther: "A mountain lion", lion: "A lion", gator: "A gator", crocodile: "A crocodile" };
 const geoDanger = () => Math.min(1, .3 + GEO.found.size / 30) * TUNE.danger;
 function predGo(A, st, extra) { A.pred = Object.assign({ st, t: 0 }, extra || {}); A.fleeT = 0; A.trek = false; A.mode = "walk"; A.timer = 99; A.steerT = 0; }
 function predCalm(A, secs) { A.pred = null; A.predCool = secs; A.mode = "idle"; A.timer = 1; }
 function predAnger(A) {                                       // shot at (and not dropped): bears and lions come for you, the rest bolt
   const k = PRED[A.kind]; if (!k || !GEO.on) return;
-  if (k === "bear" || k === "charge") predGo(A, "charge"); else { predCalm(A, 40); fleeFrom(A, P.x, P.z, A.run * 1.2, 10, 120); }
+  const d = Math.hypot(A.x - P.x, A.z - P.z);
+  if (k === "bear" || k === "charge" || (PRED_CLOSE[A.kind] && d < PRED_CLOSE[A.kind] * 2.5)) { predGo(A, "zig", { ph: Math.random() * 6 }); predSay(A, true); }   // (4.46) weaving in
+  else { predCalm(A, 40); fleeFrom(A, P.x, P.z, A.run * 1.2, 10, 120); }
 }
 function predGrowl(A, big) { gunFoley(big ? [[0, 90, .7, .3], [.05, 140, .6, .22]] : [[0, 160, .4, .22], [.08, 240, .3, .14]]); }
 function predBite(A) {
   const d = Math.round((PRED_BITE[A.kind] || 10) * TUNE.predBite); MP.hp = Math.max(0, MP.hp - d); GEO.hurt = Math.min(1, GEO.hurt + .45 + d / 60);
-  buzz("L", .9, 120); buzz("R", .9, 120); predGrowl(A, A.kind === "bear" || A.kind === "polar");
+  buzz("L", .9, 120); buzz("R", .9, 120); predSay(A, true);
   const now = performance.now(); if (now - (GEO.biteSaid || 0) > 4000) { GEO.biteSaid = now; vrBanner(PRED_NAME[A.kind] + " got you! (-" + d + ")", 2, 2); }
   if (MP.hp <= 0) { GEO.killedBy = PRED_NAME[A.kind]; UW.drown = .001; UW.red = 1; vrBanner(PRED_NAME[A.kind] + " killed you", 3.5, 3); }
 }
-function predWatch() {                                        // twice a second: who starts hunting you
-  if (!GEO.on || state !== "play" || MP.dead > 0 || UW.drown > 0) return;
-  const dz = geoDanger(), night = NIGHT_K > .4, high = playerHigh(); let busy = 0;
-  for (const A of beasts) if (A.pred) busy++;
+function predWatch() {                                        // twice a second: keeping off, charging, and now and then a hunt
+  if (!GEO.on || state !== "play" || MP.dead > 0 || UW.drown > 0) { if (PHUNT.on) predHuntEnd(); return; }
+  const dz = geoDanger(), high = playerHigh();
+  predHuntTick(.5, dz);
   for (const A of beasts) {
     const k = PRED[A.kind]; if (!k || A.dead || A.gone || A.net || A.pred) continue;
     if (A.predCool > 0) { A.predCool -= .5; continue; }
-    const d = Math.hypot(A.x - P.x, A.z - P.z); if (d > 160) continue;
-    if (k === "pack") {
-      if (A.kind === "coyote" && !night) continue;
-      if (d > 110 || busy > 6 || Math.random() > (night ? .5 : .12) * dz) { A.predCool = 6; continue; }
-      const pack = beasts.filter(B => B.kind === A.kind && !B.dead && !B.pred && B.grp === A.grp && Math.hypot(B.x - A.x, B.z - A.z) < 70), a0 = Math.atan2(A.x - P.x, A.z - P.z);
-      pack.forEach((B, i) => predGo(B, "circle", { a: a0 + (i - (pack.length - 1) / 2) * .8, r: 24 + Math.random() * 10, dir: Math.random() < .5 ? 1 : -1, wait: 6 + i * 3 + Math.random() * 5, pack: pack.length }));
-      busy += pack.length; if (A.kind === "wolf") gunFoley([[0, 420, 1.4, .1], [.3, 560, 1.2, .08]]);   // (a howl, more or less)
-    } else if (k === "bear") { if (d < 20 + 10 * dz && !high) predGo(A, "charge"); else A.predCool = 2; }
-    else if (k === "charge") { if (d < 30 + 10 * dz && !high) { predGo(A, "charge"); busy++; } else A.predCool = 3; }
-    else if (k === "lunge") { if (d < 9 && !high) predGo(A, "lunge", { hx: A.x, hz: A.z }); else A.predCool = 1; }
-    else if (k === "stalk") { if (d < 150 && busy < 4 && Math.random() < .18 * dz) { predGo(A, "stalk"); busy++; } else A.predCool = 10; }
+    const d = Math.hypot(A.x - P.x, A.z - P.z); if (d > 160) { A.saidN = false; continue; }
+    if (k === "lunge") { if (d < 9 && !high) { predGo(A, "lunge", { hx: A.x, hz: A.z }); predSay(A, true); } else A.predCool = 1; continue; }
+    const close = (PRED_CLOSE[A.kind] || 15) * (.85 + .3 * dz), wary = PRED_WARY[A.kind] || 60;
+    if (d < close && !high) { predGo(A, "zig", { ph: Math.random() * 6 }); predSay(A, true); continue; }   // too close: it charges
+    if (d < wary) { if (!A.saidN) { A.saidN = true; predSay(A, false); } fleeFrom(A, P.x, P.z, A.run * .75, 5, 45); A.predCool = 2; }   // it's seen you: it keeps its distance
+    else A.saidN = false;
   }
 }
+function predHuntTick(dt, dz) {                                // (4.46) now and then: the predators round you hunt you, raptor style
+  if (!PHUNT.next) PHUNT.next = (360 + Math.random() * 600) / Math.max(.3, dz);
+  if (PHUNT.on) { PHUNT.t += dt; const live = PHUNT.list.filter(A => A.pred && A.pred.hunt && !A.dead && !A.gone); if (!live.length || PHUNT.t > 110) predHuntEnd(); else droneLevel(.35 + .4 * (live.some(A => A.pred.st === "dart" || A.pred.st === "pounce") ? 1 : 0)); return; }
+  if ((PHUNT.next -= dt) > 0) return;
+  const C = beasts.filter(A => PRED[A.kind] && PRED[A.kind] !== "lunge" && !A.dead && !A.gone && !A.net && Math.hypot(A.x - P.x, A.z - P.z) < 230).sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z)).slice(0, 4);
+  if (!C.length) { PHUNT.next = 60; return; }
+  PHUNT.on = true; PHUNT.t = 0; PHUNT.list = C; dinoCue(); droneLevel(.35);
+  C.forEach((A, i) => { const a0 = Math.atan2(A.x - P.x, A.z - P.z);
+    if (A.kind === "panther") predGo(A, "stalk", { hunt: true });
+    else predGo(A, "watch", { hunt: true, wait: 3 + Math.random() * 4, a: a0, r: 22 + Math.random() * 12, dir: Math.random() < .5 ? 1 : -1, cw: 6 + i * 4 + Math.random() * 5 }); });
+  setTimeout(() => { const A = C[0]; if (A && !A.dead) predSay(A, false); }, 1500);
+}
+function predHuntEnd() { PHUNT.on = false; PHUNT.next = (420 + Math.random() * 900) / Math.max(.3, geoDanger()); droneLevel(0, true);
+  for (const A of PHUNT.list) if (A.pred && A.pred.hunt && !A.dead) { predCalm(A, 90); fleeFrom(A, P.x, P.z, A.run * .8, 8, 80); } PHUNT.list = []; }
 function predTick(A, dt) {                                    // sets where it's going and how fast; the normal walking does the rest
   const S = A.pred; S.t += dt;
   const dx = P.x - A.x, dz = P.z - A.z, d = Math.hypot(dx, dz) || 1, high = playerHigh(), ux = dx / d, uz = dz / d;
@@ -8704,12 +8730,24 @@ function predTick(A, dt) {                                    // sets where it's
   const bite = () => { if (d < 2.3 && !high && Math.abs((A.y || 0) - P.y) < 2.5) { predBite(A); return true; } return false; };
   const away = (secs) => { S.st = "retreat"; S.t = 0; S.secs = secs; };
   A.mode = "walk";
-  if (S.st === "circle") {                                    // the pack rings you, turning slowly
+  const weave = (amp, f) => { const w = Math.sin(S.t * f + (S.ph || 0)) * Math.min(amp, d * .35); A.target = [P.x - uz * w, P.z + ux * w]; };   // (4.46) side to side as it comes, like the T. rex
+  if (S.st === "watch") {                                     // (4.46) a hunt: it stops and stares at you first
+    A.mode = "idle"; A.want = 0; A.yaw += angDiff(Math.atan2(dx, dz), A.yaw) * Math.min(1, dt * 3);
+    if (S.t > S.wait) { S.st = "circle"; S.t = 0; S.wait = S.cw || 8; S.a = Math.atan2(A.x - P.x, A.z - P.z); }
+  } else if (S.st === "zig") {                                // (4.46) too close (or shot): it charges, weaving
+    weave(8, 2.6); A.want = A.run * 1.15;
+    if (bite()) { if (A.kind === "bear" || A.kind === "polar") { S.st = "maul"; S.t = 0; S.n = 1; } else away(3 + Math.random() * 2); }
+    else if (S.t > 14 || high) predCalm(A, 25);
+  } else if (S.st === "feint") {                               // (4.46) a fake rush: in at you, then it peels off
+    A.target = [P.x - uz * S.side * 6, P.z + ux * S.side * 6]; A.want = A.run;
+    if (S.t > 1.6 || d < 7) { S.st = "circle"; S.t = 0; S.wait = 3 + Math.random() * 5; S.a = Math.atan2(A.x - P.x, A.z - P.z); }
+  } else if (S.st === "circle") {                                    // the pack rings you, turning slowly
     S.a += S.dir * dt * .18; A.target = [P.x + Math.sin(S.a) * S.r, P.z + Math.cos(S.a) * S.r]; A.want = d > S.r + 15 ? A.run * .8 : A.walk * 1.4;
-    if (S.t > S.wait && !high) { S.st = "dart"; S.t = 0; }
-    if (S.t > 70 || d > 200) predCalm(A, 60);
-  } else if (S.st === "dart" || S.st === "charge") {           // straight in
-    A.target = [P.x, P.z]; A.want = A.run * (S.st === "dart" ? 1.05 : 1.15);
+    if (S.hunt && S.t > 1.5 && Math.random() < dt * .1) { S.st = "feint"; S.t = 0; S.side = Math.random() < .5 ? 1 : -1; if (Math.random() < .5) predSay(A, false); }
+    else if (S.t > S.wait && !high) { S.st = "dart"; S.t = 0; S.ph = Math.random() * 6; if (S.hunt) predSay(A, true); }
+    if (S.t > (S.hunt ? 110 : 70) || d > 200) predCalm(A, 60);
+  } else if (S.st === "dart" || S.st === "charge") {           // straight in (4.46: weaving)
+    weave(S.st === "dart" ? 5 : 8, 2.4); A.want = A.run * (S.st === "dart" ? 1.05 : 1.15);
     if (bite()) { if (S.st === "dart") away(3 + Math.random() * 3); else { S.st = "maul"; S.t = 0; S.n = 1; } }
     if (S.t > 14 || high) { if (S.st === "dart") { S.st = "circle"; S.t = 0; S.wait = 4 + Math.random() * 6; } else predCalm(A, 30); }
   } else if (S.st === "maul") {                                 // a bear, on you: another swipe, then it lets you be
@@ -8718,7 +8756,7 @@ function predTick(A, dt) {                                    // sets where it's
   } else if (S.st === "stalk") {                                // the mountain lion: from behind, freezing when you look
     if (seen) { S.st = "freeze"; S.t = 0; A.mode = "idle"; A.want = 0; return; }
     camera.getWorldDirection(_lf); const bx = P.x - _lf.x / fl * 12, bz = P.z - _lf.z / fl * 12; A.target = [bx, bz]; A.want = d > 40 ? A.run * .7 : A.walk * 1.3;
-    if (d < 15 && !high) { predGrowl(A, true); S.st = "pounce"; S.t = 0; }
+    if (d < 15 && !high) { predSay(A, true); S.st = "pounce"; S.t = 0; }
     if (S.t > 90 || d > 220) predCalm(A, 120);
   } else if (S.st === "freeze") {                               // caught looking: stares, then either slinks off or tries again
     A.mode = "idle"; A.want = 0; A.yaw += angDiff(Math.atan2(dx, dz), A.yaw) * Math.min(1, dt * 4);
@@ -8733,7 +8771,7 @@ function predTick(A, dt) {                                    // sets where it's
     A.target = [S.hx, S.hz]; A.want = A.walk * 2; if (S.t > 4 || Math.hypot(A.x - S.hx, A.z - S.hz) < 1.5) predCalm(A, 12);
   } else if (S.st === "retreat") {
     A.target = [A.x - ux * 30, A.z - uz * 30]; A.want = A.run * .8;
-    if (S.t > S.secs) { if (PRED[A.kind] === "pack") { S.st = "circle"; S.t = 0; S.a = Math.atan2(A.x - P.x, A.z - P.z); S.wait = 5 + Math.random() * 8; } else predCalm(A, 60); }
+    if (S.t > S.secs) { if (PRED[A.kind] === "pack" || S.hunt) { S.st = "circle"; S.t = 0; S.a = Math.atan2(A.x - P.x, A.z - P.z); S.wait = 5 + Math.random() * 8; } else predCalm(A, 60); }
   }
 }
 function geoHurtTick(dt) {                                    // the red flash when something bites you

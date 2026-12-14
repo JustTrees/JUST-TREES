@@ -16,5 +16,6 @@ s = s.replace("window.D={", "window.D={get HOME(){return HOME},bwReq:(a,b,c)=>bw
 s = s.replace("window.D={", "window.D={MPT,mptTick:(m,d)=>mptTick(m,d),mptFree:m=>mptFree(m),", 1)   # (4.38)
 s = s.replace("window.D={", "window.D={BFE,bfeStart:()=>bfeStart(),geoBigfootTick:d=>geoBigfootTick(d),legendBolt:A=>legendBolt(A),get NIGHT_K(){return NIGHT_K},", 1)   # (4.41)
 s = s.replace("window.D={", "window.D={bwNetGo:()=>bwNetGo(),bwNet:()=>bwNet(),roomHostGo:()=>roomHostGo(),", 1)   # (4.42)
+s = s.replace("window.D={", "window.D={PHUNT,predHuntEnd:()=>predHuntEnd(),", 1)   # (4.46)
 assert "window.D=" in s and "window.FREEZE" in s, "hook points not found: update make_debug.py"
 open(sys.argv[2], "w").write(s); print("wrote", sys.argv[2])

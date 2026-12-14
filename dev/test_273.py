@@ -1,4 +1,4 @@
-"""2.73: in Geocaching the predators hunt you (and nowhere else). A wolf pack circles, then darts in to bite; a bear you walk up on
+"""2.73 (4.46: bears weave in and take 6 shots): in Geocaching the predators hunt you (and nowhere else). A wolf pack circles, then darts in to bite; a bear you walk up on
 charges, mauls, and takes several shots; a mountain lion stalks from behind and pounces; a gator lunges from the water's edge; bear
 spray turns them away. Bites take health; killed (or drowned) you wake somewhere random on the planet. Normal Hunting: they still run.
 Usage: python3 dev/test_273.py dbg.html"""
@@ -31,7 +31,7 @@ async def main():
           // a bear you walk up on: it charges; it takes several shots
           D.MP.hp = 100; const B = put('bear', 12, -6, 5); B.predCool = 0; D.predWatch(); o.bearCharge = B.pred && B.pred.st;
           tick(30 * 6, () => still()); o.bearBit = Math.round(100 - D.MP.hp);
-          D.predCalm(B, 0); D.hitAnimal(B, 20, 0, false, 'ar'); o.bearShot1 = [B.dead, B.pred && B.pred.st]; D.hitAnimal(B, 20, 0, false, 'ar'); D.hitAnimal(B, 20, 0, false, 'ar'); o.bear3 = B.dead; D.hitAnimal(B, 20, 0, false, 'ar'); o.bear4 = B.dead;
+          D.predCalm(B, 0); D.hitAnimal(B, 20, 0, false, 'ar'); o.bearShot1 = [B.dead, B.pred && B.pred.st]; D.hitAnimal(B, 20, 0, false, 'ar'); D.hitAnimal(B, 20, 0, false, 'ar'); o.bear3 = B.dead; D.hitAnimal(B, 20, 0, false, 'ar'); o.bear4 = B.dead; D.hitAnimal(B, 20, 0, false, 'ar'); o.bear5 = B.dead; D.hitAnimal(B, 20, 0, false, 'ar'); o.bear6 = B.dead;
           // a mountain lion stalks from behind and pounces
           D.MP.hp = 100; const L = put('panther', -6, 80, 6); D.predGo(L, 'stalk'); let pounced = false; tick(30 * 30, () => { still(); if (L.pred && L.pred.st === 'pounce') pounced = true; }); o.lion = [pounced, Math.round(100 - D.MP.hp)];
           L.gone = true;
@@ -43,8 +43,8 @@ async def main():
         await pg.evaluate(GEN, "endless")
         n = await pg.evaluate("""() => { const B = put('bear', 10, -5, 5); D.predWatch(); D.tick = 0; tick(30 * 3); return [!!B.pred, D.GEO.on]; }""")
         print("normal", json.dumps(n))
-        ok = r["wolves"][0] >= 10 and r["wolves"][1] < 3 and r["wolves"][2] and r["spray"] == [True, True] and r["bearCharge"] == "charge" and r["bearBit"] >= 20 \
-             and r["bearShot1"] == [False, "charge"] and not r["bear3"] and r["bear4"] and r["lion"][0] and r["lion"][1] >= 20 \
+        ok = r["wolves"][0] >= 10 and r["wolves"][1] < 3 and r["wolves"][2] and r["spray"] == [True, True] and r["bearCharge"] == "zig" and r["bearBit"] >= 20 \
+             and r["bearShot1"] == [False, "zig"] and not r["bear3"] and not r["bear5"] and r["bear6"] and r["lion"][0] and r["lion"][1] >= 20 \
              and r["respawn"][0] > 1500 and r["respawn"][1] == 60 and r["respawn"][2] == 20 and r["respawn"][3] and r["respawn"][4] >= 4 and n == [False, False]
         print("PASS" if ok and not errs else "FAIL", errs[:5]); await b.close()
         if not ok or errs: sys.exit(1)
