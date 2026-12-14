@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.36";              // Just Trees
+const VERSION = "4.37";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -764,11 +764,14 @@ const skyMat = new THREE.ShaderMaterial({
       float side = dot(dxz, sxz), sunSide = pow(max(side, 0.0), 2.0), anti = pow(max(-side, 0.0), 2.0);
       c += glowCol * glowAmt * (pow(sd, 4.0 / glowSize) * 0.42 + sunSide * exp(-h * 4.0 / glowSize) * 0.45);   // wide sunrise/sunset glow
       c = mix(c, shadowCol, anti * smoothstep(0.07, 0.0, h) * beltAmt * 0.55);       // the Earth's shadow rising opposite the sun...
-      c += beltCol * anti * exp(-pow((h - 0.09) / 0.05, 2.0)) * beltAmt * 0.35;      // ...with a pink band above it
+      c += beltCol * anti * exp(-pow((h - 0.09) / 0.05, 2.0)) * beltAmt * 0.5;       // ...with a pink band above it
       // sunrise/sunset colours across the whole sky: gold by the sun, reds and pinks further out, violet opposite
       float sdot = dot(d, sd3);
       vec3 sset = mix(mix(uFar, uMid, smoothstep(-0.3, 0.55, sdot)), uNear, smoothstep(0.55, 0.96, sdot));
-      c = mix(c, c * 0.6 + sset * 0.75, glowAmt * uSpread * (0.35 + 0.65 * smoothstep(0.55, 0.0, h)));
+      c = mix(c, c * 0.55 + sset * 0.8, min(1.0, glowAmt * uSpread * (0.5 + 0.6 * smoothstep(0.6, 0.0, h))));   // (4.37: bolder)
+      // (4.37) the low sun's colours: a saturated band all round the horizon, hottest toward the sun; a rose wash high up opposite (the afterglow)
+      c += mix(uMid, uNear, smoothstep(-0.2, 0.9, sdot)) * exp(-h * 8.0) * glowAmt * uSpread * (0.32 + 0.4 * sunSide);
+      c += beltCol * anti * smoothstep(0.05, 0.35, h) * smoothstep(0.75, 0.3, h) * beltAmt * 0.16;
 #ifdef SKY_PAINT
       c += sunCol * pow(sd, 16.0) * 0.16 * sunVis;
       float md = max(dot(d, normalize(moonDir)), 0.0);
@@ -817,7 +820,7 @@ const skyMat = new THREE.ShaderMaterial({
         c += nc * streak * uNight * 0.3 * smoothstep(0.0, 0.3, d.y);
         float mwd = dot(d, uMwN), mwn = fbm(d.xz / (d.y + 1.2) * 5.0 + skySeed, 5);
         float mw = exp(-mwd * mwd * 22.0) * smoothstep(0.35, 0.75, mwn) * (1.0 - 0.7 * exp(-mwd * mwd * 400.0) * smoothstep(0.5, 0.6, mwn));
-        c += vec3(0.62, 0.66, 0.9) * mw * uMw * uNight * 0.3 * smoothstep(0.0, 0.25, d.y);
+        c += mix(vec3(0.62, 0.66, 0.9), vec3(0.78, 0.62, 0.86), smoothstep(0.4, 0.8, mwn)) * mw * uMw * uNight * 0.4 * smoothstep(0.0, 0.25, d.y);   // (4.37: brighter, with warm dust)
 #ifndef SKY_PAINT
         if (uMeteor > 0.01) {                                                           // shooting stars: a few a minute, now and then a bright one
           for (int k = 0; k < 2; k++) {
@@ -874,6 +877,8 @@ const skyMat = new THREE.ShaderMaterial({
           cc += sset * glowAmt * uSpread * 0.5 * (1.0 - thick * 0.5);                     // each cloud lit by the part of the sunset it sits in
           cc = mix(cc, uFar * 0.55, thick * cA.w * glowAmt * uSpread * 0.6);               // purple undersides
           float edge = cov * (1.0 - thick);
+          cc += mix(sunCol, uNear, glowAmt * 0.6) * edge * pow(sd, 3.0) * 0.9 * sunVis;   // (4.37) bright edges on the clouds near the sun
+          cc += mix(uMid, uNear, 0.4) * thick * glowAmt * uSpread * smoothstep(0.35, 0.02, d.y) * 0.35;   // low clouds' undersides catching the sunset
           cc += vec3(0.75, 0.8, 0.95) * edge * (0.3 + pow(md, 4.0) * 1.2) * moonVis * uNight;   // moonlit silver edges
           cc = mix(cc, hor, smoothstep(0.25, 0.0, d.y) * 0.6);                         // far clouds melt into the haze
           c = mix(c, cc, cov * 0.96); T *= 1.0 - cov * 0.96;
@@ -1498,7 +1503,7 @@ function makeGroundDetail() {
   return t;
 }
 /* ---- water: sky colours on a gently rippled surface, a sparkle path to the sun or moon, foam at the shore ---- */
-const WATER_U = { uTime: { value: 0 }, uSky: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+const WATER_U = { uTime: { value: 0 }, uSky: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGlowW: { value: new THREE.Color(0, 0, 0) }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
   uSunCol: { value: new THREE.Color() }, uSunVis: { value: 1 }, uShore: { value: null }, uMapHalf: { value: 1 }, uR0: { value: 1 }, uIsland: { value: 0 }, uShoreC: { value: new THREE.Vector2() }, uChop: { value: 0 } };   // uChop: out on a jet ski, the sea reads choppier
 function shoreTexture() {                       // terrain height near the water level, so the water knows where it is shallow
   const N = 256, d = new Uint8Array(N * N);
@@ -1523,7 +1528,7 @@ function waterMaterial(baseCol, murky) {
         #include <fog_vertex>
       }`,
     fragmentShader: `#define IS_WATER
-uniform float uTime; uniform vec3 uSky; uniform vec3 uHor; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uSunVis;
+uniform float uTime; uniform vec3 uSky; uniform vec3 uHor; uniform vec3 uGlowW; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uSunVis;
       uniform sampler2D uShore; uniform vec2 uShoreC; uniform float uMapHalf; uniform float uR0; uniform float uIsland; uniform vec3 uDeep; uniform vec3 uShallow; uniform float uMurky; uniform float uChop;
       varying vec3 vW;
       #include <fog_pars_fragment>
@@ -1547,6 +1552,8 @@ uniform float uTime; uniform vec3 uSky; uniform vec3 uHor; uniform vec3 uSunDir;
         vec3 sky = mix(uHor, uSky, pow(clamp(r.y, 0.0, 1.0), 0.6));
         float streak = 0.5 + 0.5 * sin(p.x * 0.11 + p.y * 0.04 + sin(p.y * 0.05 + t * 0.2) * 2.0);   // painterly wind lanes in the reflection
         sky *= 0.92 + 0.12 * streak;
+        { vec2 rx = normalize(r.xz + vec2(1e-4)), sx = normalize(uSunDir.xz + vec2(1e-4));   // (4.37) the sunset's colours in the water, strongest toward the sun and low
+          sky += uGlowW * (pow(max(dot(rx, sx), 0.0), 3.0) * 0.8 + 0.25) * exp(-r.y * 2.5); }
         float fres = 0.06 + 0.94 * pow(1.0 - max(dot(n, v), 0.0), 4.0);
         vec2 uv = (p - uShoreC + uMapHalf) / (2.0 * uMapHalf);
         float inMap = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
@@ -1560,6 +1567,7 @@ uniform float uTime; uniform vec3 uSky; uniform vec3 uHor; uniform vec3 uSunDir;
         col += vec3(0.9, 0.95, 0.97) * smoothstep(0.86, 0.98, crest) * patchW * uChop * 0.24 * (1.0 - uMurky) * smoothstep(90.0, 10.0, length(vW - cameraPosition)); }   // and a thin line of white along the sharpest crests near you
         float sd = max(dot(r, normalize(uSunDir)), 0.0);
         col += uSunCol * (pow(sd, 900.0) * 9.0 + pow(sd, 90.0) * 0.35) * uSunVis;               // sparkle path toward the sun or moon
+        col += (uSunCol + uGlowW) * pow(sd, 28.0) * 0.22 * smoothstep(0.35, 0.05, abs(uSunDir.y)) * uSunVis * (0.6 + 0.4 * streak);   // (4.37) a low sun lays a long golden road across the water
         float foam = smoothstep(0.8, 0.9, sh) * (0.55 + 0.45 * sin(sh * 70.0 - t * 1.6 + sin(p.x * 0.3) * 1.5));
         col = mix(col, vec3(0.93, 0.96, 0.97), foam * 0.6 * (1.0 - uMurky));
         gl_FragColor = vec4(col, mix(mix(0.62, 0.96, smoothstep(0.88, 0.45, sh)), 0.94, uMurky));   // see the sand through the shallows (not in a swamp)
@@ -4315,7 +4323,7 @@ function enAmbient(force) {
   E.topMix = top; setLighting(set.lat * set.hemi, D.b, top); enCardTint();
   if (E.water && E.water.material.uniforms) { const U = E.water.material.uniforms; U.uDeep.value.copy(deep); U.uShallow.value.copy(shallow); U.uMurky.value = murky > .5 ? 1 : 0; }
   footEnv = { snow: LD.winterSnow, sandy: LD.sandy, leaves: LD.litter > .5, snowLine: LD.snowLine };
-  soundEnv = { day: smooth(-2, 15, sunPos(set.lat * set.hemi, set.month, hourNow).el), cold: LD.winterSnow, season: LD.season, biome: D.b };
+  soundEnv = { day: smooth(-2, 15, sunPos(GLOBE && GLOBE.Nf ? GLOBE.lat : set.lat * set.hemi, set.month, hourNow).el), cold: LD.winterSnow, season: LD.season, biome: D.b };
   MAPENV = { lat: set.lat * set.hemi, b: D.b };
   E.here = D;
 }
@@ -9716,7 +9724,7 @@ function makeSkyStyle(rand, biome) {            // every map gets its own sky pe
   const r = rand(), odd = r < .1 ? "#9a68c0" : r < .17 ? "#5fc0b0" : r < .23 ? "#d08a5a" : r < .29 ? "#e07aa0" : r < .33 ? "#7a9ae8" : null;   // purple, teal, copper, rose or blue casts
   const LEANS = [["#ffb040", "#ff3a2a", "#7a2060"], ["#ffd47a", "#ff9a3a", "#a0507a"], ["#ffc890", "#ff5a8a", "#6a3a9a"], ["#ffb890", "#d05aa8", "#4a34a8"],
                  ["#ffe28a", "#ff6a2a", "#3a2a8a"], ["#ffd8a8", "#ff7ab8", "#2a4aa8"], ["#fff0b0", "#ffa060", "#2a6a9a"], ["#ffc070", "#e8404a", "#3a1a5a"]];
-  const lean = LEANS[Math.floor(rand() * LEANS.length)], wow = rand() < .3;       // eight sunset moods; about 1 in 3 is spectacular
+  const lean = LEANS[Math.floor(rand() * LEANS.length)], wow = rand() < .5;       // eight sunset moods; (4.37) about half are spectacular
   const mwA = rand() * 6.28, mwT = .3 + rand() * .9;
   const aur = Math.abs(set.lat) >= 50 ? (rand() < .65 ? .55 + rand() * .5 : 0) : Math.abs(set.lat) >= 40 ? (rand() < .15 ? .3 + rand() * .3 : 0) : 0;   // northern (or southern) lights
   const cold = biome === "boreal" || biome === "tundra" || biome === "polar" || Math.abs(set.lat) > 48 || seasonOf(set.lat * set.hemi, set.month) === "winter";
@@ -9725,8 +9733,16 @@ function makeSkyStyle(rand, biome) {            // every map gets its own sky pe
   return { st, odd, aur, aurHue: rand(), rays: .55 + rand() * .45, halo, bow, meteor: .8 + rand() * .4, oddAmt: .25 + rand() * .3, hue: (rand() - .5) * .07, glow: .7 + rand() * 1.1,
            haze: ARCHI ? .12 : { swamp: .5, badlands: .22, rainforest: .45, desert: .42, tropical: .35, temperate: .1, boreal: .06, tundra: .15, polar: .2 }[TB(biome)] + rand() * .25,
            pale: biome === "polar" ? .3 : biome === "tundra" ? .18 : 0, wind: [(rand() - .5) * .012, (rand() - .5) * .012],
-           lean, spread: wow ? 1 : .45 + rand() * .3, wow, mw: [Math.cos(mwA) * Math.sin(mwT), Math.cos(mwT), Math.sin(mwA) * Math.sin(mwT)], mwAmt: .5 + rand() * .5 };
+           lean, spread: wow ? 1.1 : .65 + rand() * .3, wow, mw: [Math.cos(mwA) * Math.sin(mwT), Math.cos(mwT), Math.sin(mwA) * Math.sin(mwT)], mwAmt: .5 + rand() * .5 };
 }
+// (4.37) each land's mood: [light tint], [shadow tint], extra richness. Warm lands get cool shadows, cool lands a crisp blue.
+const LAND_MOOD = {
+  temperate: { lt: [1.02, 1.02, .95], sh: [.96, 1.0, 1.05], sat: .05 }, birchmaple: { lt: [1.04, 1.01, .93], sh: [.96, .99, 1.06], sat: .07 },
+  boreal: { lt: [.99, 1.01, 1.02], sh: [.94, 1.0, 1.07], sat: .02 }, redwood: { lt: [1.05, 1.0, .93], sh: [.92, 1.02, 1.04], sat: .06 },
+  rainforest: { lt: [1.0, 1.04, .95], sh: [.94, 1.04, 1.0], sat: .12 }, tropical: { lt: [1.03, 1.02, .93], sh: [.94, 1.0, 1.07], sat: .12 },
+  swamp: { lt: [1.0, 1.03, .94], sh: [.96, 1.02, .98], sat: .0 }, desert: { lt: [1.07, 1.0, .9], sh: [.92, .97, 1.1], sat: .06 },
+  badlands: { lt: [1.07, .98, .9], sh: [.9, .96, 1.12], sat: .09 }, tundra: { lt: [.99, 1.0, 1.04], sh: [.95, .99, 1.08], sat: -.02 },
+  polar: { lt: [.98, 1.0, 1.05], sh: [.93, .98, 1.1], sat: -.02 } };
 function liftLum(c, min) { const l = c.r * .3 + c.g * .59 + c.b * .11; if (l < min) c.multiplyScalar(min / Math.max(l, .02)); return c; }
 const fogFar = () => scene.fog ? scene.fog.far : 1200;     // Map Lab and the Workshop take the fog away: everything that reads it goes through here (a crash every frame froze the headset)
 function setLighting(lat, biome, topMix) {
@@ -9735,7 +9751,7 @@ function setLighting(lat, biome, topMix) {
   const pmW = smooth(11, 13.5, hourNow);                                             // morning palette blends into the evening one
   const pal = arr => keyCol(arr, el, 1, new THREE.Color()).lerp(keyCol(arr, el, 2, new THREE.Color()), pmW);
   const day = smooth(-6, 35, el), twi = smooth(-12, -2, el) * (1 - smooth(4, 14, el));
-  const glow = smooth(-14, -4, el) * (1 - smooth(3, 24, el)) * (1 - oc * .75);         // long sunrise and sunset glow
+  const glow = smooth(-14, -4, el) * (1 - smooth(6, 30, el)) * (1 - oc * .7);         // long sunrise and sunset glow (4.37: lasts while the sun is low, not just at the horizon)
   const top = pal(SKY_TOP).lerp(topMix || C(SKYTOP[TB(biome)]), smooth(10, 40, el) * .45), hor = pal(SKY_HOR), sunCol = pal(SUN_COL), glowCol = pal(GLOW_COL);
   top.offsetHSL(Q.hue, 0, 0); hor.offsetHSL(Q.hue * 1.5, 0, 0); glowCol.offsetHSL(Q.hue * 2, 0, 0);
   hor.lerp(C("#e6eaee").multiplyScalar(.25 + .75 * day), Q.haze * day * .55); top.lerp(hor, Q.haze * .3);   // humid haze, crisp dry air
@@ -9778,8 +9794,10 @@ function setLighting(lat, biome, topMix) {
   const dusk = twi * smooth(4, 0, el);                                                // (the plum dusk tint fades in, it doesn't switch on)
   lt.lerp(new THREE.Color(1.04, .92, 1.0), dusk * .5); shT.lerp(new THREE.Color(.98, .86, 1.12), dusk * .7);
   lt.lerp(new THREE.Color(.9, 1.02, 1.12), night); shT.lerp(new THREE.Color(.8, .96, 1.16), night);
+  { const Mo = LAND_MOOD[biome] || LAND_MOOD[TB(biome)], k = (1 - oc * .6) * (1 - night * .7);   // (4.37) each land's own mood: its light and shadow colours, how rich
+    if (Mo) { lt.multiply(new THREE.Color(...Mo.lt).lerp(new THREE.Color(1, 1, 1), 1 - k)); shT.multiply(new THREE.Color(...Mo.sh).lerp(new THREE.Color(1, 1, 1), 1 - k)); } }
   const keepLum = c => c.multiplyScalar(1 / (c.r * .3 + c.g * .59 + c.b * .11));   // tints shift colour, never darken
-  GRADE.uLtTint.value.copy(keepLum(lt)); GRADE.uShTint.value.copy(keepLum(shT)); GRADE.uSat.value = 1.0 + .03 * day * (1 - oc) + .1 * glow - .12 * night + .7 * (GEO.mvK || 0);   /* (neon shades: vivid) */
+  GRADE.uLtTint.value.copy(keepLum(lt)); GRADE.uShTint.value.copy(keepLum(shT)); GRADE.uSat.value = 1.0 + .03 * day * (1 - oc) + .1 * glow - .12 * night + .7 * (GEO.mvK || 0) + ((LAND_MOOD[biome] || LAND_MOOD[TB(biome)] || {}).sat || 0) * day * (1 - oc);   /* (neon shades: vivid) */
   // light through leaves when the sun is low; soft shadows tinted by the sky, faint by moonlight
   // the sun hands over to the moon over about 9 degrees of the sun going down (it used to switch in one frame at -4°: the world snapped to blue)
   const sw = smooth(-9, -1, el), mw = 1 - sw;
@@ -9818,6 +9836,8 @@ function setLighting(lat, biome, topMix) {
   }
   baseHemi = hemi.intensity; SUNB.i = sunL.intensity; SUNB.p.copy(sunL.position); SUNB.c.copy(sunL.color);
   WATER_U.uSky.value.copy(top); WATER_U.uHor.value.copy(hor); liftLum(WATER_U.uSky.value, .05);
+  WATER_U.uGlowW.value.copy(glowCol).lerp(C(Q.lean[1]), .4).multiplyScalar(glow * (Q.spread || .6) * .55);   // (4.37)
+  RIM.value.set(...hor.clone().lerp(C("#ffffff"), .35).lerp(glowCol, glow * .5).toArray(), (.16 + .1 * glow) * (1 - night * .45) * (1 - oc * .3));   // (4.37) creatures' rim light, the colour of the sky
   WATER_U.uSunDir.value.copy(sp.dir).multiplyScalar(sw).addScaledVector(moonDir, mw).normalize(); WATER_U.uSunCol.value.copy(sunCol).lerp(C("#c8d4f0"), mw);   // (blended too)
   WATER_U.uSunVis.value = lerp(U.moonVis.value * .7, smooth(-3, 2, el) * (1 - oc * .9), sw);
   if (fogBanks) fogBanks.material.uniforms.uCol.value.copy(scene.fog.color).multiplyScalar(1.05);
@@ -10471,7 +10491,103 @@ function clearAnimals() {
 /* ---- the old hand-built animals: kept as hidden rigs . Every animal is still built here first: the pack-style models (models/animals) take their
    size from it and hide it, the from-scratch ones (birds, ground birds, seal, monkey, Bigfoot, Yeti) are skinned onto its moving parts, its hit boxes
    still count for those, and a copy of the game opened from disk (a backup file) can't load the models, so it shows these instead. Don't delete. ---- */
-const LIFE_MATS = new Set(), amat = c => { const m = grade(new THREE.MeshLambertMaterial({ color: c })); LIFE_MATS.add(m); if (LIFE_GLOW.k) m.emissive.copy(LIFE_GLOW.c).multiplyScalar(LIFE_GLOW.k); return m; };
+// (4.37) SMALL LIFE round you: butterflies and pollen on warm days, fireflies on summer evenings, leaves falling in autumn, dust in dry lands.
+// One set of points that lives near the camera (wrapped round it), all moved in the shader: next to no cost.
+const LIFEFX = { pts: null, t: 0, on: [0, 0, 0, 0, 0], err: 0 };
+function lifeFxBuild() {
+  const N = 32, T = 5, n = N * T, seed = new Float32Array(n * 4), type = new Float32Array(n), pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { for (let k = 0; k < 4; k++) seed[i * 4 + k] = Math.random(); type[i] = Math.floor(i / N); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("aSeed", new THREE.BufferAttribute(seed, 4)); g.setAttribute("aType", new THREE.BufferAttribute(type, 1));
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false,
+    uniforms: { uC: { value: new THREE.Vector3() }, uT: { value: 0 }, uH: { value: 800 }, uOn: { value: [0, 0, 0, 0, 0] }, uWind: { value: new THREE.Vector2(.4, .15) }, uDust: { value: new THREE.Color("#d8b890") }, uLight: { value: 1 } },
+    vertexShader: `attribute vec4 aSeed; attribute float aType; uniform vec3 uC; uniform float uT; uniform float uH; uniform float uOn[5]; uniform vec2 uWind;
+      varying float vType; varying vec4 vS; varying float vA; varying float vFlap;
+      void main() {
+        float on = aType < 0.5 ? uOn[0] : aType < 1.5 ? uOn[1] : aType < 2.5 ? uOn[2] : aType < 3.5 ? uOn[3] : uOn[4];
+        vType = aType; vS = aSeed; float t = uT + aSeed.w * 100.0, B = aType < 0.5 ? 22.0 : aType < 1.5 ? 26.0 : aType < 2.5 ? 30.0 : 16.0;   // (how big a box round you)
+        vec3 p = vec3(aSeed.x, 0.0, aSeed.y) * B; float y = 0.0, sz = 0.05;
+        if (aType < 0.5) { p.xz += vec2(sin(t * 0.37 + aSeed.z * 9.0), cos(t * 0.29 + aSeed.x * 7.0)) * 2.5 + uWind * t * 0.15; y = 0.5 + aSeed.z * 1.6 + sin(t * 1.3) * 0.25; sz = 0.16; vFlap = abs(sin(t * 14.0 + aSeed.z * 6.0)); }   // butterflies
+        else if (aType < 1.5) { p.xz += vec2(sin(t * 0.21 + aSeed.z * 5.0), cos(t * 0.17 + aSeed.x * 3.0)) * 1.8; y = 0.3 + aSeed.z * 2.4 + sin(t * 0.7) * 0.3; sz = 0.11; vFlap = smoothstep(0.55, 0.9, sin(t * (0.8 + aSeed.z) + aSeed.x * 30.0)); }   // fireflies, blinking
+        else if (aType < 2.5) { float fall = mod(t * (0.55 + aSeed.z * 0.4), 9.0); y = 7.0 - fall; p.xz += vec2(sin(t * 1.7 + aSeed.z * 6.0), cos(t * 1.3 + aSeed.y * 6.0)) * 0.5 + uWind * fall * 1.5; sz = 0.12; vFlap = sin(t * 3.0 + aSeed.x * 6.0); }   // falling leaves
+        else if (aType < 3.5) { p.xz += uWind * t * 0.6 + vec2(sin(t * 0.5 + aSeed.z * 9.0), cos(t * 0.4 + aSeed.y * 9.0)) * 0.6; y = 0.4 + aSeed.z * 3.0 + sin(t * 0.6 + aSeed.x * 4.0) * 0.4; sz = 0.035; vFlap = 0.0; }   // pollen
+        else { p.xz += uWind * t * 2.5; y = 0.1 + aSeed.z * 2.2 + sin(t * 0.9 + aSeed.x * 4.0) * 0.3; sz = 0.04; vFlap = 0.0; }   // dust on the wind
+        p.xz = uC.xz + mod(p.xz - uC.xz + B * 0.5, B) - B * 0.5;   // (wrapped round you)
+        vec4 mv = modelViewMatrix * vec4(p.x, uC.y + y, p.z, 1.0);
+        float dist = -mv.z; vA = on * smoothstep(B * 0.5, B * 0.3, length(p.xz - uC.xz)) * smoothstep(0.3, 1.2, dist);
+        gl_PointSize = on > 0.001 ? sz * uH * projectionMatrix[1][1] * 0.5 / max(dist, 0.1) : 0.0;
+        gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 uDust; uniform float uLight; varying float vType; varying vec4 vS; varying float vA; varying float vFlap;
+      void main() {
+        vec2 q = gl_PointCoord - 0.5; float a = 0.0; vec3 c = vec3(1.0);
+        if (vType < 0.5) { float w = 0.12 + 0.38 * vFlap; vec2 wq = vec2(abs(q.x) / max(w, 0.05), q.y);   // a butterfly: two wings opening and closing
+          a = smoothstep(0.5, 0.35, length(wq - vec2(0.55, 0.05))) + smoothstep(0.42, 0.28, length(wq - vec2(0.5, -0.18)));
+          a = max(a, step(abs(q.x), 0.03) * step(abs(q.y), 0.28)); a = clamp(a, 0.0, 1.0);
+          c = vS.z < 0.25 ? vec3(1.0, 0.62, 0.1) : vS.z < 0.5 ? vec3(0.95, 0.95, 0.9) : vS.z < 0.75 ? vec3(0.35, 0.55, 1.0) : vec3(1.0, 0.9, 0.25); c *= uLight; }
+        else if (vType < 1.5) { float r = length(q); a = (exp(-r * 9.0) + smoothstep(0.12, 0.0, r)) * vFlap; c = vec3(0.85, 1.0, 0.35) * 1.6; }   // a firefly's glow
+        else if (vType < 2.5) { vec2 lq = vec2(q.x * cos(vFlap) - q.y * sin(vFlap), q.x * sin(vFlap) + q.y * cos(vFlap));   // a leaf, tumbling
+          a = smoothstep(0.5, 0.42, length(lq * vec2(1.0, 2.2))); c = vS.z < 0.33 ? vec3(0.85, 0.32, 0.08) : vS.z < 0.66 ? vec3(0.95, 0.68, 0.12) : vec3(0.7, 0.16, 0.1); c *= uLight; }
+        else if (vType < 3.5) { a = smoothstep(0.5, 0.0, length(q)) * 0.7; c = vec3(1.0, 0.98, 0.85) * uLight; }   // pollen
+        else { a = smoothstep(0.5, 0.0, length(q)) * 0.5; c = uDust * uLight; }
+        a *= vA; if (a < 0.01) discard; gl_FragColor = vec4(c, a); }` });
+  const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 5; LIFEFX.pts = pts; scene.add(pts); return pts;
+}
+// (4.37) WILDFLOWERS: patches of one colour in the meadows round you (spring and summer, lush lands, not on steep or rocky ground). Laid out from
+// the ground itself as you walk (the same patches every time you pass), drawn as tiny points.
+const FLOWERS = { pts: null, cx: 1e9, cz: 1e9, n: 0 };
+const FL_COLS = ["#f4e04a", "#f6f2ee", "#c86ae0", "#f06a8a", "#5a8af0", "#f0904a", "#e83a3a"].map(c => new THREE.Color(c));
+function flowersTick(b, season) {
+  const ok = !/desert|badlands|polar|tundra/.test(b) && (season === "spring" || season === "summer" || season === "tropical") && state === "play";
+  if (!FLOWERS.pts) { const N = 900, g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(N * 3), 3)); g.setAttribute("aSz", new THREE.BufferAttribute(new Float32Array(N), 1));
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: true, fog: true, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uH: { value: 800 }, uLight: { value: 1 } }]), vertexColors: true,
+      vertexShader: `attribute float aSz; uniform float uH; varying vec3 vC; #include <fog_pars_vertex>
+        void main() { vC = color; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_PointSize = aSz * uH * projectionMatrix[1][1] * 0.5 / max(-mvPosition.z, 0.2); gl_Position = projectionMatrix * mvPosition; #include <fog_vertex> }`.replace(/#include/g, "\n#include"),
+      fragmentShader: `uniform float uLight; varying vec3 vC; #include <fog_pars_fragment>
+        void main() { vec2 q = gl_PointCoord - 0.5; float r = length(q), ang = atan(q.y, q.x), pet = 0.32 + 0.12 * cos(ang * 5.0);   // five petals, a yellow middle
+          if (r > pet) discard; vec3 c = r < 0.1 ? vec3(1.0, 0.85, 0.25) : vC; gl_FragColor = vec4(c * uLight, 1.0); #include <fog_fragment> }`.replace(/#include/g, "\n#include") });
+    FLOWERS.pts = new THREE.Points(g, m); FLOWERS.pts.frustumCulled = false; scene.add(FLOWERS.pts); }
+  FLOWERS.pts.visible = ok && !UNDER.on && !(VRUI.on && !VRUI.inWorld); if (!FLOWERS.pts.visible) { FLOWERS.cx = 1e9; return; }
+  FLOWERS.pts.material.uniforms.uLight.value = .3 + .7 * (1 - (typeof NIGHT_K === "number" ? NIGHT_K : 0)); FLOWERS.pts.material.uniforms.uH.value = renderer.getDrawingBufferSize(_v2).y;
+  if (Math.hypot(P.x - FLOWERS.cx, P.z - FLOWERS.cz) < 9) return; FLOWERS.cx = P.x; FLOWERS.cz = P.z;
+  const G = FLOWERS.pts.geometry, pa = G.attributes.position.array, ca = G.attributes.color.array, sa = G.attributes.aSz.array, N = sa.length, S = 1.3, R0 = 26; let n = 0;
+  const hs = (i, j, k) => { const v = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return v - Math.floor(v); };
+  const i0 = Math.floor((P.x - R0) / S), i1 = Math.floor((P.x + R0) / S), j0 = Math.floor((P.z - R0) / S), j1 = Math.floor((P.z + R0) / S);
+  for (let i = i0; i <= i1 && n < N; i++) for (let j = j0; j <= j1 && n < N; j++) {
+    const pi = Math.floor(i / 7), pj = Math.floor(j / 7), patch = hs(pi, pj, 1); if (patch < .62) continue;   // (patches about 9 m across)
+    if (hs(i, j, 2) > (patch - .62) * 2.2) continue;
+    const x = (i + hs(i, j, 3)) * S, z = (j + hs(i, j, 4)) * S, h = H(x, z); if (h < water + .4) continue;
+    const sl = Math.abs(H(x + 1, z) - h) + Math.abs(H(x, z + 1) - h); if (sl > .45) continue;   // (not on steep ground)
+    if (typeof rockTopAt === "function" && rockTopAt(x, z) > h + .05) continue;
+    pa[n * 3] = x; pa[n * 3 + 1] = h + .12 + hs(i, j, 5) * .18; pa[n * 3 + 2] = z; const c = FL_COLS[Math.floor(hs(pi, pj, 6) * FL_COLS.length)];
+    const v = .85 + hs(i, j, 7) * .3; ca[n * 3] = c.r * v; ca[n * 3 + 1] = c.g * v; ca[n * 3 + 2] = c.b * v; sa[n] = .07 + hs(i, j, 8) * .05; n++; }
+  for (let k = n; k < FLOWERS.n; k++) sa[k] = 0; FLOWERS.n = n;
+  G.attributes.position.needsUpdate = G.attributes.color.needsUpdate = G.attributes.aSz.needsUpdate = true; G.setDrawRange(0, n);
+}
+function lifeFxTick(dt, t) {
+  if (!LIFEFX.pts) { if (state !== "play") return; lifeFxBuild(); }
+  const P0 = LIFEFX.pts, U = P0.material.uniforms; P0.visible = state === "play" && !UNDER.on && !(VRUI.on && !VRUI.inWorld);
+  if (!P0.visible) return;
+  U.uT.value = t; U.uC.value.set(camera.position.x, P.y, camera.position.z); { const sz = renderer.getDrawingBufferSize(_v2); U.uH.value = renderer.xr.isPresenting ? sz.y : sz.y; }
+  if ((LIFEFX.t -= dt) > 0) return; LIFEFX.t = 1.5;                  // (what's about: worked out now and then)
+  let b = "temperate", season = "summer"; try { const L = ENDLESS && ENDLESS.here ? ENDLESS.envL[ENDLESS.here.k] : null; if (L) { b = L.biome || ENDLESS.here.b; season = L.season; } else { b = (soundEnv && soundEnv.biome) || b; season = (soundEnv && soundEnv.season) || season; } } catch (_) {}
+  const nk = typeof NIGHT_K === "number" ? NIGHT_K : 0, wet = !!(weather && weather.precip), cold = b === "polar" || b === "tundra" || season === "winter", warm = season === "summer" || season === "tropical", lush = !/desert|badlands|polar|tundra/.test(b);
+  const day = 1 - nk, dusk = Math.max(0, Math.min(1, nk * 2.2)) * (1 - Math.max(0, nk - .9) * 5);
+  const on = [ !wet && !cold && lush && (warm || season === "spring") ? day * .9 : 0,                                // butterflies
+               !wet && !cold && warm && /temperate|swamp|birchmaple|tropical|rainforest|redwood/.test(b) ? Math.max(dusk, nk * .8) : 0,   // fireflies
+               season === "fall" && /temperate|birchmaple|boreal|redwood|swamp/.test(b) ? .9 : 0,                    // leaves
+               !wet && !cold && lush && (season === "spring" || warm) ? day * .7 : 0,                                // pollen
+               /desert|badlands/.test(b) && !wet ? .8 : 0 ];                                                         // dust
+  for (let i = 0; i < 5; i++) { LIFEFX.on[i] += (on[i] - LIFEFX.on[i]) * .5; U.uOn.value[i] = LIFEFX.on[i]; }
+  U.uLight.value = .35 + .65 * day; U.uDust.value.set(/badlands/.test(b) ? "#d8a080" : "#dcc29a");
+  flowersTick(b, season);
+}
+const RIM = { value: new THREE.Vector4(.8, .85, .95, .16) };          // (4.37) a soft rim of sky light round animals and birds, so they stand out from the land
+function rimify(m) {
+  const prev = m.onBeforeCompile; m.onBeforeCompile = (sh, r) => { sh.uniforms.uRim = RIM;
+    sh.fragmentShader = "uniform vec4 uRim;\n" + sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += uRim.rgb * uRim.a * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);");
+    if (prev) prev.call(m, sh, r); };
+  const k0 = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : () => ""; m.customProgramCacheKey = () => k0() + "|rim"; return m;
+}
+const LIFE_MATS = new Set(), amat = c => { const m = grade(rimify(new THREE.MeshLambertMaterial({ color: c }))); LIFE_MATS.add(m); if (LIFE_GLOW.k) m.emissive.copy(LIFE_GLOW.c).multiplyScalar(LIFE_GLOW.k); return m; };
 const LIFE_GLOW = { k: 0, t: 0, c: new THREE.Color(.62, .68, .85) };   // (4.35) a faint moon glow on animals and birds at night, so you can still see them
 function lifeGlowTick(dt) {
   if ((LIFE_GLOW.t -= dt) > 0) return; LIFE_GLOW.t = 2; let el = -10; try { el = sunPos(set.lat * set.hemi, set.month, hourNow).el; } catch (_) {}
@@ -11922,7 +12038,7 @@ const DINO_GROW = { trex: () => 1 + Math.random() * .5, raptor: () => 1.2, trice
 const BEAST_SCALE = { roadrunner: .8, polar: 1.15, coyote: .82, fox: .58, arcticfox: .55, yeti: 1.25, bigfoot: 1.15 };   // (Bigfoot and the Yeti a little bigger)
 const DINO_RUN = { bronto: .7, triceratops: .7, stego: .7, parasaur: .7 };   // the big plant-eaters run 30% slower
 const NIGHT = { more: 1.4, big: 1.2 };                          // after dark: 40% more animals and dinosaurs, each 20% bigger
-const nightNow = () => sunPos(set.lat * set.hemi, set.month, hourNow).el < -4;
+const nightNow = () => sunPos(GLOBE && GLOBE.Nf ? GLOBE.lat : set.lat * set.hemi, set.month, hourNow).el < -4;   // (4.37: on the planet, where you really are)
 const SCORE = { ptero: .3, gator: .2, heron: .9, bighorn: .25, pronghorn: .2, tapir: .12, capybara: .3, oryx: .15, camel: .06, roadrunner: 1.2, vulture: 1, buck: .1, bear: .05, baboon: .5, bird: 1, panther: .3, wolf: .2, polar: .05, seal: .1, rabbit: .5, monkey: .6,
   elephant: .03, giraffe: .04, zebra: .15, rhino: .05, lion: .25, crocodile: .2, parrot: 1.5, goat: .3, horse: .12, elk: .08, moose: .06, boar: .25,
   coyote: .3, fox: .5, turkey: .5, eagle: 1, caribou: .1, muskox: .07, arcticfox: .6, owl: 1.2, bigfoot: 5, yeti: 5, raptor: 1, parasaur: .3, triceratops: .25, stego: .25, bronto: .15, trex: 1 };
@@ -12838,7 +12954,7 @@ function qdinoParse(buf, kind) {
     if (e.pr === "q") { const q = new Int16Array(buf, B + e.v, e.nk * 4), v = new Float32Array(e.nk * 4); for (let i = 0; i < v.length; i++) v[i] = q[i] / 32767; return new THREE.QuaternionKeyframeTrack(nm + ".quaternion", times, v); }
     return new THREE.VectorKeyframeTrack(nm + (e.pr === "p" ? ".position" : ".scale"), times, new Float32Array(buf, B + e.v, e.nk * 3));
   }));
-  return { js, geo, clips, inv: M.inv.map(a => new THREE.Matrix4().fromArray(a)), bind: new THREE.Matrix4().fromArray(M.bind), mat: grade(SKIN.dino && QD_DINO[kind] || SKIN.animal && ANIMAL_SKIN[kind] ? dinoSkinOn(new THREE.MeshLambertMaterial({ vertexColors: true }), kind, geo.boundingBox) : new THREE.MeshLambertMaterial({ vertexColors: true })) };
+  return { js, geo, clips, inv: M.inv.map(a => new THREE.Matrix4().fromArray(a)), bind: new THREE.Matrix4().fromArray(M.bind), mat: grade(rimify(SKIN.dino && QD_DINO[kind] || SKIN.animal && ANIMAL_SKIN[kind] ? dinoSkinOn(new THREE.MeshLambertMaterial({ vertexColors: true }), kind, geo.boundingBox) : new THREE.MeshLambertMaterial({ vertexColors: true }))) };   // (4.37: rim lit)
 }
 const qaLin = c => Math.min(255, Math.round(255 * Math.min(1, (c <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4)) * 2.3)));
 function qdGeo(M, v, cols) {                                 // the shape with another coat: v = one of the file's colour swaps; cols = [main, patch, head, beak] for the birds
@@ -14639,8 +14755,20 @@ function uiLabel(g, x, y, label, value) {
   g.textAlign = "left"; g.textBaseline = "alphabetic"; g.font = "bold 36px sans-serif"; g.fillStyle = UIC.text; g.fillText(label, x, y);
   if (value) { const w = g.measureText(label).width; g.font = "bold 32px sans-serif"; g.fillStyle = UIC.sun; g.fillText(value, x + w + 18, y); }
 }
+// (4.37) the menus' backdrop: one of your own photos (a Dev photo, or your best bird shot), softly behind the green
+const MENU_PHOTO = { im: null, tried: false };
+function menuPhotoLoad() {
+  if (MENU_PHOTO.tried) return; MENU_PHOTO.tried = true;
+  const use = blob => { if (!blob) return; const u = URL.createObjectURL(blob), im = new Image(); im.onload = () => { MENU_PHOTO.im = im; try { for (const k in VRUI.panels) if (VRUI.panels[k].mesh.visible) uiDraw(VRUI.panels[k]); } catch (_) {} }; im.src = u; };
+  try { photoReq("readonly", st => st.getAll()).then(a => { const L = (a || []).filter(r => r && r.blob instanceof Blob); if (L.length) use(L[Math.floor(Math.random() * L.length)].blob); else birds(); }).catch(birds); } catch (_) { birds(); }
+  function birds() { try { bwReq("roll", "readonly", s => s.getAll()).then(L => { L = (L || []).filter(r => r.blob && (r.st || 0) >= 2); if (L.length) use(L.sort((a, b) => (b.pts || 0) - (a.pts || 0))[Math.floor(Math.random() * Math.min(5, L.length))].blob); }).catch(() => {}); } catch (_) {} }
+}
 function uiBg(g, P, title) {
   g.fillStyle = UIC.bg; uiRound(g, 4, 4, P.W - 8, P.H - 8, 34); g.fill();
+  if (!MENU_PHOTO.tried) menuPhotoLoad();
+  if (MENU_PHOTO.im && P.W >= 900) { const im = MENU_PHOTO.im, k = Math.max(P.W / im.width, P.H / im.height);   // (big panels only)
+    g.save(); uiRound(g, 4, 4, P.W - 8, P.H - 8, 34); g.clip(); g.globalAlpha = .22; g.drawImage(im, (P.W - im.width * k) / 2, (P.H - im.height * k) / 2, im.width * k, im.height * k); g.globalAlpha = 1;
+    const gr = g.createLinearGradient(0, 0, 0, P.H); gr.addColorStop(0, "rgba(30,60,44,.35)"); gr.addColorStop(.5, "rgba(30,60,44,.05)"); gr.addColorStop(1, "rgba(20,40,30,.45)"); g.fillStyle = gr; g.fillRect(0, 0, P.W, P.H); g.restore(); }
   g.strokeStyle = UIC.line; g.lineWidth = 4; uiRound(g, 4, 4, P.W - 8, P.H - 8, 34); g.stroke();
   if (title) { g.textAlign = "center"; g.textBaseline = "alphabetic"; g.font = "bold 54px sans-serif"; g.fillStyle = UIC.text; g.fillText(title, P.W / 2, 92); }
 }
@@ -16109,7 +16237,7 @@ function vruiShow() {                                           // which panels 
   const st = VRUI.stage, show = { intro: ["intro"], title: ["title"], mode: ["mode"], setup: ["me", "setup"], loading: ["loading"], preview: ["preview"], pause: ["pause"], mp: ["mp"], over: ["over"],
     height: ["height"], lobby: [VRUI.edit ? "me" : "lobby", "setup"], tag: ["tag"], rules: ["rules"], rooms: ["rooms"], char: ["char"], home: ["hme", "hplay", "hfr"], perf: ["perf"], guide: ["guide"], dev: ["dev"], glab: ["glab"], gunlab: ["gunlab"], ghost: ["ghost"], work: ["work"], lab: ["lab"], arenas: ["arenas"], bots: [MP.code ? "lobby" : "me", "bots"] }[st] || (VRUI.panels[st] ? [st] : []);   // (4.35: any other stage shows its own panel: the bird book and camera roll came up blank)
   if (WS.group) WS.group.visible = st === "work"; if (LAB.tbl) LAB.tbl.root.visible = st === "lab"; wsEnv(st === "work" || st === "lab");
-  for (const k in VRUI.panels) { const Pn = VRUI.panels[k], on = show.includes(k); if (on !== Pn.mesh.visible) Pn.hov = []; Pn.mesh.visible = on; if (Pn.view && !on) Pn.view.visible = false; if (on) uiDraw(Pn); }
+  for (const k in VRUI.panels) { const Pn = VRUI.panels[k], on = show.includes(k); if (on !== Pn.mesh.visible) { Pn.hov = []; if (on) { Pn.fadeK = 0; Pn.mesh.material.opacity = 0; } } Pn.mesh.visible = on; if (Pn.view && !on) Pn.view.visible = false; if (on) uiDraw(Pn); }   // (4.37: each panel fades in)
 }
 // ---- one anonymous count per map made (no name, no tag, nothing about you): how many maps a day, in VR / on a PC / on a phone, solo or online,
 // which mode. Only from the real game sites (never from tests or a saved copy). The Worker keeps a total per day.
@@ -16195,6 +16323,7 @@ function vruiDropIn() {                                          // from the lit
 // every frame while a menu is up
 function vruiTick(dt) {
   VRUI.t += dt;
+  for (const k in VRUI.panels) { const Pn = VRUI.panels[k]; if (Pn.mesh.visible && (Pn.fadeK ?? 1) < 1) { Pn.fadeK = Math.min(1, (Pn.fadeK || 0) + Math.min(dt, .05) * 6); Pn.mesh.material.opacity = Pn.fadeK * Pn.fadeK * (3 - 2 * Pn.fadeK); } }   // (4.37)
   const I = vr.readInputs(); if (!I) return;
   if (VRUI.fade) {                                             // fades: out to black, switch, back in
     const want = VRUI.fadeGo ? 1 : 0; VRUI.fadeV += Math.sign(want - VRUI.fadeV) * Math.min(Math.abs(want - VRUI.fadeV), dt * 3.5);
@@ -22934,7 +23063,7 @@ function loop(now) {
   } else if (state === "setup") {          // slow pan behind the menu once a world exists
     P.yaw += dt * .03; if (world) camera.rotation.set(P.pitch, P.yaw, 0);
   }
-  pcxTick(dt);
+  pcxTick(dt); try { lifeFxTick(dt, now / 1000); } catch (e) { if (!LIFEFX.err) { LIFEFX.err = 1; console.warn("lifeFx", e); } }
   sky.position.copy(camera.position); stars.position.copy(camera.position); skyMat.uniforms.time.value = now / 1000; starMat.uniforms.uTime.value = now / 1000; WATER_U.uTime.value = now / 1000; HFOG.uCamP.value.copy(camera.position);   // clouds drift, stars twinkle
   if (snowFx) {
     const a = snowFx.geometry.attributes.position;
