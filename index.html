@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.39";              // Just Trees
+const VERSION = "4.40";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -7576,15 +7576,19 @@ async function geoNetGo() {                                     // the button: a
   await mpHost(); setMode("hunt"); set.huntMap = "globe"; set.geoNet = true; set.comp = false; MP.pub = true; MP.pubKey = ""; MP.pubT = 0; renderSetup(); startNew();
 }
 function geoNetSetHost(id, pub) {                               // who runs the room now (everyone agrees)
-  MP.hostId = id; const me = id === mpMyId(), was = MP.host; MP.host = me;
+  const prev = mpHostId(); MP.hostId = id; const me = id === mpMyId(), was = MP.host; MP.host = me;
+  if (prev !== id) vbLeave();                                    // (4.40) the old host's bots go; the new host brings its own
   if (state !== "play" && pub !== undefined) {                   // 3.39: handed over in the menus (a party's host swap)
     if (me) { MP.pub = !!pub; MP.pubKey = ""; MP.pubT = 0; MP.lastSet = ""; MP.lastLob = ""; geoDoorOpen(); mpLobSync(true); } else geoDoorClose();
     if (VRUI.on && !VRUI.inWorld) vruiShow(); return; }
-  if (me) { MP.pub = true; MP.pubKey = ""; MP.pubT = 0; geoDoorOpen(); if (!was) vrBanner("You're the host of this planet now", 3, 1); }
+  if (me) { MP.pub = set.geoNet ? true : pub !== undefined ? !!pub : !!MP.pubSeen; MP.pubKey = ""; MP.pubT = 0; geoDoorOpen(); mpHostAdopt(); if (!was) vrBanner(set.geoNet ? "You're the host of this planet now" : "You're the host now", 3, 1); }   // (4.40: every mode)
   else { geoDoorClose(); const L = MP.links.get(id); vrBanner(((L && L.tag) || "Someone") + " is the host now", 2.5, 0); }
 }
-function geoNetGive(id) { if (!MP.host || !MP.links.get(id)) return; mpSend({ t: "host", id }); geoNetSetHost(id); }
-function geoNetElect() { const ids = [mpMyId(), ...mpOpen().map(L => L.id)].filter(Boolean).sort(); if (ids.length) geoNetSetHost(ids[0]); }
+function geoNetGive(id) { if (!MP.host || !MP.links.get(id)) return; mpSend({ t: "host", id, pub: MP.pub ? 1 : 0 }); geoNetSetHost(id); }
+function mpHostAdopt() {                                        // (4.40) taking over: the animals the old host ran are mine to run now (same ids, so everyone keeps theirs)
+  let top = MP.nidN || 0; for (const A of beasts) if (A.net && A.nid) { MP.byNid.set(A.nid, A); top = Math.max(top, A.nid); } MP.nidN = top + 1000; mpNetLocal();
+}
+function geoNetElect() { const ids = [mpMyId(), ...mpOpen().map(L => L.id)].filter(Boolean).sort(); if (ids.length) geoNetSetHost(ids[0], set.geoNet ? undefined : !!MP.pubSeen); }   // (everyone picks the same one)
 function geoDoorOpen() {                                        // the room's code answers newcomers: "the host is over there"
   const doorId = MP_PREFIX + MP.code; if (!MP.host || !MP.code || mpMyId() === doorId || MP.door) return;
   const p = mpNewPeer(doorId); if (!p) return; MP.door = p; const code = MP.code;
@@ -7594,7 +7598,7 @@ function geoDoorOpen() {                                        // the room's co
 function geoDoorClose() { if (MP.door) { try { MP.door.destroy(); } catch (_) {} MP.door = null; } }
 function geoHostPanel() {                                        // the host: give the planet to someone else
   const Pn = uiPanel("ghost", 1100, 1000, 1.7, 58, 1.4);
-  Pn.paint = (g, P) => { uiBg(g, P, "Hand over the host"); g.textAlign = "center"; g.font = "28px sans-serif"; g.fillStyle = UIC.dim; g.fillText("They'll run the planet; you stay and keep playing", 550, 150); };
+  Pn.paint = (g, P) => { uiBg(g, P, "Hand over the host"); g.textAlign = "center"; g.font = "28px sans-serif"; g.fillStyle = UIC.dim; g.fillText(set.geoNet ? "They'll run the planet; you stay and keep playing" : "They'll run the game; you stay and keep playing", 550, 150); };
   for (let i = 0; i < 7; i++) uiBtn(Pn, 110, 190 + i * 96, 880, 84, "", () => { const L = mpOpen()[i]; if (L) { geoNetGive(L.id); vruiResume(); } },
     { labelFn: () => { const L = mpOpen()[i]; return L ? (L.tag || "Player") : ""; }, hide: () => !mpOpen()[i], fs: 36, personal: true });
   uiBtn(Pn, 110, 880, 880, 90, "Back", () => vruiOpen("pause"), { fs: 36, personal: true });
@@ -15187,7 +15191,7 @@ function vruiParts() {
    ["Trail guide", () => { GUIDE.sel = 0; GUIDE.pg = 0; const L = guidePages(), i = L.findIndex(p => !p.lock && !GUIDE.seen.has(p.k)); if (i >= 0) { GUIDE.sel = i; GUIDE.pg = Math.floor(i / 9); } vruiOpen("guide"); },
      { personal: true, hide: () => !GEO.on || set.comp, labelFn: () => { const n = guideNew(); return "Trail guide" + (n ? " · " + n + " new" : ""); } }],   // (3.47)
    ["Back to Map Lab", () => { LAB.testing = false; vruiOpen("lab"); }, { personal: true, hide: () => !LAB.testing }],
-   ["Hand over the host", () => vruiOpen("ghost"), { personal: true, hide: () => !(MP.host && set.geoNet && mpOpen().length) }],
+   ["Hand over the host", () => vruiOpen("ghost"), { personal: true, hide: () => !(MP.host && MP.code && mpOpen().length) }],
    ["Test Lab: guns", () => vruiOpen("gunlab"), { personal: true, hide: () => !GUNLAB.on || GEO.lab }],
    ["Test Lab tools", () => vruiOpen("glab"), { personal: true, hide: () => !(GEO.on && GEO.lab) }],
    ["Level glasses", () => { set.lvlAb = !set.lvlAb; mpHostSetSync(); }, { hide: () => gameMode !== "pvp" || mpGuest(), labelFn: () => "Level glasses · " + (set.lvlAb ? "on" : "off") }],
@@ -19984,7 +19988,7 @@ function mpDropLink(L) {
   if (MP.links.get(L.id) === L) MP.links.delete(L.id); mpOnUpdate();
 }
 function mpLeave() {
-  if (MP.host && set.geoNet && mpOpen().length && !MP.moving) { const nx = mpOpen().map(L => L.id).sort()[0]; mpSend({ t: "host", id: nx }); }   // the planet goes on without you
+  if (MP.host && mpOpen().length && !MP.moving) { const nx = mpOpen().map(L => L.id).sort()[0]; mpSend({ t: "host", id: nx, pub: MP.pub ? 1 : 0 }); }   // the game goes on without you (4.40: every mode)
   vbLeave();
   if (MP.host && MP.pub && MP.code) roomsPost({ op: "gone", code: MP.code }); MP.pub = false; MP.pubKey = "";   // off the list
   mpSend({ t: "bye" });
@@ -20081,11 +20085,10 @@ function mpLinkGone(L, lost) {
   const wasHost = !MP.host && L.id === mpHostId(); mpDropLink(L);
   if (MP.host) vbFit();                                      // a bot takes the empty spot
   if (wasHost) {
-    vbLeave();                                               // (the host's bots go with the host)
-    mpNetLocal();
-    if (set.geoNet && state === "play" && MP.on) { geoNetElect(); return; }   // the next one takes over
-    if (state === "play" && MP.on) { mpStatus("The host left. You can keep playing with the others."); return; }
-    mpFail(lost ? "Lost the connection to the host." : "The host left the game"); if (VRUI.on && VRUI.stage !== "mp" && VRUI.stage !== "mode") vruiOpen("mp"); return;
+    vbLeave();                                               // (the host's bots go with the host; the new host brings its own)
+    geoNetElect(); mpStatus(MP.host ? "The host left. You're the host now. " + mpWaitText() : "The host left. " + mpTagOf(mpHostId()) + " is the host now.");   // (4.40) the next one takes over, every mode
+    if (MP.host && state !== "play") { MP.lastSet = ""; MP.lastLob = ""; mpLobSync(true); mpLobbyDraw(); }
+    return;
   }
   mpStatus((lost ? "Lost the connection to a player. " : "A player left. ") + (MP.host ? mpWaitText() : mpCount() + " in the game."));
 }
@@ -20155,7 +20158,7 @@ function mpTeamFix() {                                       // host: everyone h
 function mpTeamsRandom() { if (!MP.host) return; const ids = [mpMyId(), ...mpOpen().map(L => L.id), ...VB.list.map(B => B.id)].sort(() => Math.random() - .5); ids.forEach((id, i) => { MP.teams[id] = i % 2; }); mpLobSync(true); mpLobbyDraw(); }
 function mpLobSync(force) {
   if (!MP.host || !MP.on) return; mpTeamFix(); const j = JSON.stringify({ t: MP.teams, s: mpSet() }); if (!force && j === MP.lastLob) return;
-  MP.lastLob = j; mpSend({ t: "lob", teams: MP.teams, set: mpSet() });
+  MP.lastLob = j; mpSend({ t: "lob", teams: MP.teams, set: mpSet(), pub: MP.pub ? 1 : 0 });
 }
 function mpRoster() {
   const rows = [{ id: mpMyId(), tag: MP.tag, c: mpColOf(null), u: mpUni(null), me: true, host: MP.host || !MP.code, idx: MP.host ? 0 : MP.idx }];
@@ -20244,7 +20247,7 @@ function mpNetLocal() { for (const A of beasts) if (A.net) { A.net = false; A.mo
 function mpRecv2(o, L) {                                     // more messages
   switch (o.t) {
     case "me": if (typeof o.lv === "number") L.lv = Math.max(0, Math.min(999, o.lv | 0)); if (o.tag) L.tag = String(o.tag).slice(0, 14); if (typeof o.col === "number") L.col = o.col; if (o.lk) L.look = lookParse(o.lk) || L.look; if (o.fc) frSeen(o.fc, L.tag); mpLobbyDraw(); return true;
-    case "lob": if (!MP.host) { MP.teams = o.teams || {}; mpApplySet(o.set); mpLobbyDraw(); } return true;
+    case "lob": if (!MP.host) { MP.pubSeen = !!o.pub; MP.teams = o.teams || {}; mpApplySet(o.set); mpLobbyDraw(); } return true;
     case "bump": if (!L.bumped) { L.bumped = true; mpBumpFx(L); } return true;
     case "an": mpBeastRecv(o.a); return true;
     case "ah": if (MP.host) { const A = MP.byNid.get(o.n); if (A && !A.dead) { A.killBy = L.id; try { if (o.kill) killAnimal(A, o.d); else hitAnimal(A, o.d, o.dmg, !!o.hd, o.g, o.ti); } finally { A.killBy = null; } } } return true;
@@ -20941,10 +20944,11 @@ function mpRevealEnd() {                                    // into the real map
 function mpSendStart() { MP.roundLeft = set.geoNet ? 0 : MP.roundLeft || (set.roundMin || 10) * 60; for (const L of mpOpen()) mpSendStartTo(L); MP.hp = 100; MP.sh = 0; MP.dead = 0; }
 function mpSendStartTo(L) {                                 // straight into a game that's already going
   const others = [[P.x, P.z]]; for (const q of MP.links.values()) if (q !== L && q.R && q.R.cur) others.push([q.R.head.x, q.R.head.z]);
-  mpSendTo(L, { t: "start", seed, set: mpSet(), hx: P.x, hz: P.z, others, left: MP.roundLeft, hr: hourNow, u: GLOBE ? GLOBE.utc : undefined });
+  mpSendTo(L, { t: "start", seed, set: mpSet(), pub: MP.pub ? 1 : 0, hx: P.x, hz: P.z, others, left: MP.roundLeft, hr: hourNow, u: GLOBE ? GLOBE.utc : undefined });
 }
 let GLB_JOIN = null;                                          // a guest's start on the planet, read when the world is made
 function mpGuestStart(o) {
+  if (o.pub !== undefined) MP.pubSeen = !!o.pub;
   if (GLOBE) GLOBE.folT = 1e15;
   GLB_JOIN = !(o.set && o.set.geoNet) && Array.isArray(o.gf) && o.gf.length === 11 && isFinite(o.hx) ? { seed: o.seed, key: o.gf.join(), F: { c: o.gf.slice(0, 3), e: o.gf.slice(3, 6), n: o.gf.slice(6, 9), ox: o.gf[9], oz: o.gf[10] }, x: o.hx, z: o.hz, u: o.u } : null;                                // (not following the old world's layout while the new one is made)
   mpApplySet(o.set); seed = o.seed; MP.hp = 100; MP.sh = 0; MP.dead = 0; MP.revealT = 0; for (const L of MP.links.values()) L.bumped = false; MP.pendingReveal = null; MP.kills = MP.deaths = MP.pts = 0; MP.dmg = 0; MP.lastDmg = 0; MP.roundLeft = set.geoNet ? 0 : o.left || (set.roundMin || 10) * 60;
