@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.46";              // Just Trees
+const VERSION = "4.47";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -16445,7 +16445,7 @@ function vruiOpen(stage) {
   if (stage === "home" || stage === "mode" || (stage === "setup" && !(VRUI.stage === "preview" && (ARCH.want || BW.want))) || stage === "lobby") try { if (ARCH.on || ARCH.want) archOff(); if (BW.on || BW.want) bwOff(); BW.want = false; } catch (_) {}   // (the menus: out of the new modes)
   if (LAB.on && stage !== "lab" && stage !== "tag" && stage !== "pause" && stage !== "height") labLeave();   // out of Map Lab // the keyboard types a gamer tag unless it was opened for the dev key or a creature's name
   if (stage === "mode" && MP.code) mpLeave();                    // back to the main menu leaves an online game
-  if (stage === "mode" || stage === "home" || stage === "mp" || stage === "rooms") verCheck();
+  if (stage === "mode" || stage === "home" || stage === "mp" || stage === "rooms") { verCheck(); qdPreload(); }   // (4.47: the animals load while you're in the menus)
   if (stage === "setup" && MP.code) stage = "lobby";             // online, the map settings sit beside the lobby
   if (stage !== "lobby" || VRUI.stage !== "lobby") VRUI.edit = false;
   const I = vr.readInputs ? vr.readInputs() : null;
@@ -21145,7 +21145,7 @@ function mpGuestStart(o) {
   mpApplySet(o.set); seed = o.seed; MP.hp = 100; MP.sh = 0; MP.dead = 0; MP.revealT = 0; for (const L of MP.links.values()) L.bumped = false; MP.pendingReveal = null; MP.kills = MP.deaths = MP.pts = 0; MP.dmg = 0; MP.lastDmg = 0; MP.roundLeft = set.geoNet || set.bwNet ? 0 : o.left || (set.roundMin || 10) * 60;
   if (vr.on && VRUI.root) vruiOpen("loading");
   setTimeout(() => {
-    generate(); if (ENDLESS && typeof o.hr === "number") { hourNow = o.hr; enLight(); } reveal(); drawMap($("miniMap"));
+    generate(); if (ENDLESS && typeof o.hr === "number") { hourNow = o.hr; enLight(); } reveal(); drawMap($("miniMap")); warmRound();
     const far = o.others || [[o.hx, o.hz]];                   // start somewhere away from everyone
     let best = null; const want = Math.min(160, HALF * .55);
     for (let k = 0; k < 400; k++) { const x = (Math.random() * 2 - 1) * (EDGE - 20), z = (Math.random() * 2 - 1) * (EDGE - 20); if (!okSpot(x, z)) continue; const d = Math.min(...far.map(([a, b]) => Math.hypot(x - a, z - b))); if (!best || (best[2] < want && d > best[2])) best = [x, z, d]; if (d >= want) break; }
@@ -23213,13 +23213,27 @@ $("menuMainBtn").addEventListener("click", () => {
   $("pause").classList.add("hidden"); showHud(false); $("hint").classList.add("hidden"); $("roundOverPanel").classList.add("hidden");
   $("setup").classList.remove("hidden"); state = "setup"; showModeMenu();
 });
+/* (4.47) the freeze at the start of a round: the first frames built every shader they met (the land, water, sky, each animal's model, the
+   flowers, the little life) one after another, a pause each. Now they're all built behind the loading panel (`warmRound`, after the map is made),
+   and the animal models are fetched during the menus (`qdPreload`) so they don't arrive, and stall, a few seconds into the round. */
+function qdPreload() { if (QDINO.pre) return; QDINO.pre = true; for (const k of [...Object.keys(QA_KINDS), "lion_m", ...Object.keys(QR_KINDS).filter(k => !FLY[k] || k === "bird")]) qdinoLoad(k); }
+function warmRound() {
+  const tmp = [];
+  try {
+    if (!LIFEFX.pts && typeof lifeFxBuild === "function") { const st = state; lifeFxBuild(); state = st; }
+    for (const k in QDINO.models) { const Q = qdinoMake(QDINO.models[k]); Q.top.position.set(P.x, -5000, P.z); Q.top.traverse(o => { o.frustumCulled = false; }); scene.add(Q.top); tmp.push(Q.top); }
+    const vis = []; for (const o of [FLOWERS.pts, LIFEFX.pts]) if (o && !o.visible) { o.visible = true; vis.push(o); }
+    renderer.compile(scene, camera); for (const o of vis) o.visible = false;
+  } catch (e) { console.warn("warm", e); }
+  for (const o of tmp) scene.remove(o);
+}
 function startNew() {
-  seed = 1 + Math.floor(Math.random() * 999999);
+  seed = 1 + Math.floor(Math.random() * 999999); qdPreload();
   mpHostGen();                                                   // online host: everyone grows the same map
   $("loading").classList.remove("hidden");
   if (vr.on) vruiOpen("loading");                               // in a headset: a "growing trees" panel while the world is built
   setTimeout(() => {
-    generate(); glassWarm();
+    generate(); glassWarm(); warmRound();
     $("loading").classList.add("hidden"); $("setup").classList.add("hidden"); $("pause").classList.add("hidden");
     showHud(false); startFly();
   }, vr.on ? 350 : 40);
