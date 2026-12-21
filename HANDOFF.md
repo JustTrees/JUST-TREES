@@ -20,7 +20,7 @@ What the game is, where everything lives, how to build and test it, the design d
 
 ---
 
-## 2. The game now (v4.58)
+## 2. The game now (v4.59)
 
 ### Modes
 - **Hiking** (no guns, no fog; **in a headset, solo or online, the map is Island = the 3 km XXXL island, or Endless** — 2.19, `set.hikeMap`, `HIKEMAP`; PC/phone hiking keeps the normal sizes), **Hunting** (animals; VR has loot guns, bow, grenades; Prehistoric switch = dinosaurs), **PvP** (VR: solo against bots, or online with bots filling the room; PC/phone have the old bots version, on hold). **Online works in every mode** (2.00).
@@ -790,6 +790,26 @@ The owner reported freezes again on PC, in Deathmatch and Treeocashing: sometime
 - Coloured pencils are back to their 4.55 speed. **If the speed-up is tried again, do it in small steps, one per version, each checked on the owner's PC.** Keep texture reads out of branches and early returns (Direct3D's compiler struggles with them), and keep the shader's size down.
 - If freezes go on after this, 4.56 wasn't the cause. Next suspects: gun models arriving, and `qdPreload`.
 
+### 4.59: Skull Rock's portal rooms and the Underworld (old portals gone)
+- **The ways.** At the end of the 140 m Skull Rock tunnel, two winding, zigzag ways (`SK_WAYS`, `skWayPlan`, 48 m each, dropping 4 m) lead to two rooms. A third way can be added later at about ang -1.9 (left of both); nothing of it is in the game.
+- **Left: the catacomb** (`skBuildCata`). A domed cave with walls of 3D skulls, bone piles, bone trees and a gate of bones round a dark red swirling portal. The portal opens at night (`night0 > .55`), always in Dev, or with `SKULL.openAll`. Touching it saves the way back (`UNDER.surf`, 5 m in front of the gate) and goes to the Underworld (`ugGo(4,"top")`).
+- **Right: the tomb** (`skBuildTomb`). A brick passage into a polished marble hall with blue-flame torches, pillars, steps, two coffins and a great stone door with a sun disc. No portal yet.
+- **The Underworld** (level 4, `ugUnder`, `uwMesh`, `uwldTick`). A small land (radius 240) built like the main game's, with:
+  - ash and rock hills, lava rivers (they slow you and burn), a mountain ring, and 460 grey dead trees;
+  - a fire sky with black storm clouds that build and fade, black rain, and lightning with thunder;
+  - skeleton animals with burning eyes, charred raptors and a T. rex (`UW_KINDS`, `uwBeastTick`) that hunt you.
+  The bone gate at the arrival area takes you back to the catacomb.
+- **Old portals and levels removed from play.** `ugPortalTick` clears any tree portals. The Gear Lab portal button goes straight to the Underworld for testing.
+- **Fixes found on the way:**
+  - The globe no longer re-anchors while you're underground (`!UNDER.on` in the re-anchor check). Before, Skull Rock moved and the trip back up dropped you on top of the rock.
+  - `ugLeave` runs `skullTick(0)` so you're known to be in the cave on the first frame.
+  - `skullTick`'s distance check also uses P.
+- **Tests:**
+  - New `dev/test_underworld.py`: arrival, beasts, walking, the mountain ring, trees, lava, bites, the storm and lightning, and the return to the catacomb.
+  - `dev/test_skull_cave.py` now walks both ways into both rooms and checks the gate.
+  - `test_290` and `test_323` (the old portals) are moved to `dev/retired/`.
+- Not yet tried in a headset.
+
 ## 3. How to build and test
 
 - **Edit with a Python patch script** in the scratchpad that replaces exact strings in a copy of `index.html`, **asserting each old string's count**; bump `VERSION` and `<title>`; build to the scratchpad, copy to `index.html` when tests pass.
@@ -1078,6 +1098,7 @@ The owner reported freezes again on PC, in Deathmatch and Treeocashing: sometime
 - **4.56** Coloured pencils: about 3½× lighter to draw (8× in the headset), steadier strokes.
 - **4.57** Sketchbook: the sky a shade darker grey.
 - **4.58** Undid the 4.56 coloured-pencil shader changes (suspected cause of the PC freezes).
+- **4.59** Skull Rock: winding ways to a bone catacomb (gate of bones to the new Underworld) and a blue-torch stone tomb; the Underworld (fire sky, storms, black rain, lightning, lava, dead forest, skeleton beasts); old tree portals removed.
 - **2.86** **Rule from Ron: new Treeocashing features go into ONLINE Treeocashing (Dev) first** (`geoNet()`), solo public Treeocashing stays as is. Online, the tent (#14) is a **hammock** (`giNm`/`giDesc`, rolled model): hold it, trigger at a trunk (`hamTrunk`: an obstacle with a trunk radius `tr`, hand 0.2–2.6 m up), then a second trunk 3–5 m away (`HAMMOCK`) → `hamMesh` (sagging cloth, ropes, rings). Trigger at it at night (21:00–05:00, `sleepNight`) → `sleepStart`; hold 1.2 s to pack it. **Sleep:** `GEO.sleep` phases settle (fade, lie at the hammock looking up, no forced view tilt for comfort) → blink ×3 → dark → rise (3.2 m out of the body) → ghost. While asleep P stays at the body (AI, chunks, globe, network all use it); your view is `GEO.sleep.view` (`vrTick`/`vrAfterMove` use it), `update` → `sleepMove` (left stick flies where you look 32 m/s, right stick up/down, ≤1.2 km from the body, ≥0.8 m above ground, ≤400 m up). Ghost look: `GEO.ghostK` → desaturated blue grading, fog, stars, brighter exposure at night, a blue multiply sphere, drifting sparkles; hint "B: wake up …". Others see your body at the hammock (`sleepBody` in the "s" message). `sleepTick` checks 4×/s: a hit → wake at once; a predator ≤70 m or any animal ≤12 m or a player ≤60 m → warn (heartbeat, red pulse, 1.4 s) → yanked back, standing beside the hammock. B wakes any time; daylight wakes you. Guns, marks, the pack, fruit etc. are off while asleep; health +0.6/s (test_286).
 - **2.85** Sunset/sunrise no longer snap to blue: `setLighting` used to switch from sun to moon in one frame at sun −4° (sun light colour/direction/intensity, hemisphere fill, leaf glow, soft shadows, the water's highlight) and to switch the plum dusk tint at +2°. Now `sw = smooth(-9, -1, el)` crossfades every one of them (directions blended and normalised), and the dusk tint fades with `smooth(4, 0, el)`. Biggest one-minute change across dusk: 0.85 → 0.026.
 - **2.84** **Gun Lab** (Dev menu; the Dev menu rearranged: Workshop on top, Map Lab · Gear Lab, Gun Lab · Online Treeocashing): a hunting island (medium, sparse trees, gentle, no dinosaurs; your old map settings come back after) with every gun at the chosen stars. `gunLabRange` picks the clearest of 32 directions from where you stand and puts dummies at ~10/25/50/100/200/400 m, each a little to the side (none in front of another) on dry ground, with a yellow pole and a label (distance, shield/health bars, last hit, then "N hits (h head) · t s" when it drops; back up after 2.5 s). Bullets: `gunLabHit` (head sphere .14 at 1.62 m, body cylinder .25) in `bulletStep`, damage via `shotDmg` (so the sniper's distance rule and head × count). Y → "Gun Lab tools" (`gunlab` panel): per gun damage, fire rate (shots a minute), magazine, bullet speed, reach, recoil ×, head shot ×, size ×, auto/semi; stars 1–5; shield on/off; standing/strafing; re-lay the range; reset gun/all. Tweaks saved in "jt-guntune" and only applied inside the Gun Lab (`gunLabApply`; `generate` restores the game's numbers). New gun fields used everywhere with defaults: `W.recoil` (×1), `W.head` (2), `W.size` (1) (test_284).

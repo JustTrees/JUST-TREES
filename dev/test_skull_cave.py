@@ -1,5 +1,6 @@
-"""(4.55) Skull Rock's beach and tunnel. On a PC, from the beach at the back of the hollow: walk the torch-lit tunnel straight back and down
-(140 m, under the sea, never "under water"), into the round room, then down each dark way to its dead end (it stops you). The walls stop you,
+"""(4.55, 4.59) Skull Rock's beach and tunnel. On a PC, from the beach at the back of the hollow: walk the torch-lit tunnel straight back and down
+(140 m, under the sea, never "under water"), into the round room, then each winding way to its room: the catacomb (up to its gate of bones, by day
+shut: you stop at it) and the tomb (through the brick passage, up the three steps, stopped by the great stone door). The walls stop you,
 you can't climb them, the beach's sides don't lift you up the skull, and the sea's surface is cut out of the tunnel.
 Usage: python3 dev/test_skull_cave.py dbg.html"""
 import sys, re, asyncio, json
@@ -26,12 +27,17 @@ WALK = """() => { const S = D.SKULL, C = S.C, o = { minUp: 1e9, under: 0, drown:
   o.waterCut = D.WATER_U.uCaveB.value.w;
   // a wall: turn and walk into it for 3 s
   { const s = 60; tp(C.xm(s), C.z0 - s, C.fm(s)); const q = loc(); face(q[0] + 20, q[1]); step(90); const r = loc(); o.wallLat = +lat(r[0], r[1]).toFixed(2); o.wallUp = +(D.P.y - D.water - C.fm(C.z0 - r[1])).toFixed(2); }
-  // each dark way: walk it to its end and keep pushing
+  // (4.59) each winding way: follow it to its room, then walk on toward the far wall (the gate of bones / the great stone door) and keep pushing
   o.ends = [];
-  for (const B of C.br) { tp(C.cx, C.cz, C.yJ); let tMax = -9;
-    for (let i = 0; i < 900; i++) { const [px, pz] = loc(), tt = Math.max(0, Math.min(B.L, (px - B.x0) * B.dx + (pz - B.z0) * B.dz + 3)), off = B.k * tt * tt / (B.L * B.L); face(B.x0 + B.dx * tt + B.px * off, B.z0 + B.dz * tt + B.pz * off); step(1);
-      const [qx, qz] = loc(); tMax = Math.max(tMax, (qx - B.x0) * B.dx + (qz - B.z0) * B.dz); }
-    o.ends.push({ got: +tMax.toFixed(1), L: B.L, y: +(D.P.y - D.water).toFixed(1), cave: D.SKULL.cave }); }
+  for (const W of C.ways) { tp(C.cx, C.cz, C.yJ); let tMax = -9, vMax = -9, uMax = 0, low = 1e9;
+    const RL = (u, v) => [W.end.x + u * W.rx + v * W.dx, W.end.z + u * W.rz + v * W.dz];
+    for (let i = 0; i < 1500; i++) { const [px, pz] = loc(), w = D.skWayNear(W, px, pz), t = w ? w[1] : W.L + 1;
+      if (t < W.L - 1) { const j = Math.min(W.pts.length - 1, Math.ceil(t) + 2); face(W.pts[j].x, W.pts[j].z); } else { const g = RL(0, 40); face(g[0], g[1]); }
+      step(1); const [qx, qz] = loc(), w2 = D.skWayNear(W, qx, qz); if (w2) tMax = Math.max(tMax, w2[1]);
+      const du = qx - W.end.x, dv = qz - W.end.z, u = du * W.rx + dv * W.rz, v = du * W.dx + dv * W.dz; vMax = Math.max(vMax, v); if (v > 1) uMax = Math.max(uMax, Math.abs(u)); low = Math.min(low, D.P.y - D.water - W.yR);
+      if (D.UNDER.go) break; }
+    if (W.room === "cata") { D.SKULL.openAll = true; D.GEO.on = true; for (let i = 0; i < 150 && !D.UNDER.go; i++) step(1); o.gateGo = !!D.UNDER.go; o.surfY = D.UNDER.surf ? +(D.UNDER.surf.y - D.water - W.yR).toFixed(2) : null; D.UNDER.go = null; D.SKULL.openAll = false; }
+    o.ends.push({ room: W.room, wayT: +tMax.toFixed(1), L: W.L, far: +vMax.toFixed(1), y: +(D.P.y - D.water - W.yR).toFixed(2), low: +low.toFixed(2), cave: D.SKULL.cave, went: !!D.UNDER.go }); D.UNDER.go = null; }
   // the beach: walk to the side of the hollow, you stay on the sand
   { tp(0, -.62 * C.R, D.skBeachH(C, 0, -.62 * C.R)); const q = loc(); face(q[0] + 200, q[1]); step(240); o.beachSideY = +(D.P.y - D.water).toFixed(2); o.beachCave = D.SKULL.cave; o.beachDry = D.SKULL.dry; }
   D.PCX.k = {}; return o; }"""
@@ -45,7 +51,7 @@ async def main():
         print(json.dumps(r))
         ok = r["on"] and r["torches"] >= 12 and r["reachedS"] > 140 and r["under"] == 0 and r["drown"] == 0 and r["notCave"] == 0 and r["maxLat"] < 1.4 and r["minUp"] > -.3 \
              and abs(r["bottomY"] - r["yJ"]) < .6 and r["waterCut"] == 2 and r["wallLat"] < 1.4 and r["wallUp"] < .3 \
-             and all(e["got"] > e["L"] - 4 and e["got"] < e["L"] and e["cave"] for e in r["ends"]) and r["beachSideY"] < 2 and not r["beachCave"] and r["beachDry"]
+             and len(r["ends"]) == 2 and all(e["wayT"] > e["L"] - 2 and e["low"] > -.3 and e["cave"] for e in r["ends"]) and r["ends"][0]["room"] == "cata" and 16 < r["ends"][0]["far"] < 19.5 and r["ends"][1]["room"] == "tomb" and 24 < r["ends"][1]["far"] < 26.7 and r["ends"][1]["y"] > .5 and r.get("gateGo") and r.get("surfY") == 0 and r["beachSideY"] < 2 and not r["beachCave"] and r["beachDry"]
         print("PASS" if ok and not errs else "FAIL", errs or ""); await b.close()
         if not ok or errs: sys.exit(1)
 asyncio.run(main())
