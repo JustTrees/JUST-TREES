@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.65";              // Just Trees
+const VERSION = "4.66";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -5327,6 +5327,8 @@ const GI_LIST = [
   ["tcglass", "Chameleon glasses", "The termite glasses' line world, every outline in a bright colour picked from what it traces; anything warm glows white", 1],   // (3.94: level 79; 3.95: a small set of bright colours)
   ["gfglass", "Acid glasses", "A glowing acid world: hot magenta and purple ground, plants lit cyan and blue with hot-pink edges, lime rock faces, a vivid sky with an aurora (take them out to switch)", 1],   // (3.95: level 81; 3.96: renamed, no moss or footsteps, the ground a colour of its own)
   ["ssglass", "Super sacho glasses", "The world as neon construction paper: flat, solid neon colours true to what things are, a few shades and cut-out edges (take them out to switch)", 1],   // (3.96: level 83; 3.97: neon paper)
+  ["radio", "Radio", "Talk to any other player on your half of the planet (if they have a radio too): Call them from the player list beside your map", 0],   // (4.66: cache 5)
+  ["satphone", "Satellite phone", "Call any player anywhere on the planet (if they have a radio or phone): Call them from the player list beside your map", 0],   // (4.66: cache 25)
   
 ];
 const GI = {}; GI_LIST.forEach(([k, name, desc, use], i) => { GI[k] = { k, name, desc, use: !!use, n: i + 1 }; });
@@ -5346,6 +5348,7 @@ function geoGearFromCount(n) {                                // everything you'
   items.add("torch");                                          // (3.46: everyone starts with a torch)
   if (DEV.ok || GEO.full || GEO.lab) { for (const k of LV_KINDS) items.add(k); items.add("boat"); items.add("diveship"); }   // (Dev and the labs have the vehicles anyway; 3.48: everyone else earns them at 51-60)
   for (let i = 1; i <= n; i++) { const r = geoRewardOf(i); if (r.gun) own[r.gun] = Math.max(own[r.gun] || 0, r.star); if (r.item) items.add(r.item); }
+  if (n >= 5) items.add("radio"); if (n >= 25) items.add("satphone");   // (4.66) extras with the 5th and 25th finds
   return { own, items };
 }
 const geoNadeCap = () => geoHas("pouch2") ? 10 : geoHas("pouch1") ? 5 : 0;
@@ -5362,6 +5365,7 @@ function geoGearApply(n, fresh) {                             // your guns and i
 }
 function geoReward(n) {                                       // a cache found: what's in it
   const r = geoRewardOf(n);
+  if (n === 5 || n === 25) { const k = n === 5 ? "radio" : "satphone"; GEO.items.add(k); setTimeout(() => vrBanner("Also in it: a " + GI[k].name.toLowerCase() + "! Call players from the list beside your map", 5, 3), 4500); }   // (4.66)
   GEO.aid = 1; GEO.spray = TUNE.sprays; vr.flares = geoHas("flares") ? FLARE.N : 0; vr.nades = Math.max(vr.nades | 0, geoNadeCap());   // (refills, every cache)
   if (r.gun) {
     const was = vr.own[r.gun] || 0; vr.own[r.gun] = r.star;
@@ -14463,13 +14467,18 @@ function plPanel() {
   plM.userData.cv = cv; plM.visible = false; plM.renderOrder = 6; scene.add(plM); return plM;
 }
 function plRows() { const r = [{ L: null, me: true, tag: MP.tag || "You", c: mpColOf(null), team: teamsOn() ? mpMyTeam() : -1 }]; for (const L of mpOpen()) r.push({ L, tag: L.tag || "Player", c: mpColOf(L), team: teamsOn() ? mpTeamOf(L.id) : -1 }); return r.slice(0, 8); }
+const plCallOn = () => geoNet() && !!callKit();                // (4.66) a Call button on each row
+const plCallBox = () => MP.host ? [112, 80] : [178, 80];
 function plDraw(rows, hov) {
   const Pn = plPanel(), g = Pn.userData.cv.getContext("2d"); g.clearRect(0, 0, 384, 512);
   g.fillStyle = "rgba(10,16,12,.82)"; uiRound(g, 4, 4, 376, 504, 22); g.fill();
   g.fillStyle = "#e8f0dc"; g.font = "bold 30px sans-serif"; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText("Players", 22, 36);
   rows.forEach((r, i) => { const y = 92 + i * 54;
     g.fillStyle = MP_COL[r.c] || "#fff"; g.beginPath(); g.arc(34, y, 13, 0, 6.2832); g.fill();
-    g.fillStyle = "#f2f6ec"; g.font = (r.me ? "bold " : "") + "26px sans-serif"; g.fillText((r.tag + (r.me ? " (you)" : "")).slice(0, 13), 58, y - (r.team >= 0 ? 8 : 0));
+    const cs = plCallOn(); g.fillStyle = "#f2f6ec"; g.font = (r.me ? "bold " : "") + "26px sans-serif"; g.fillText((r.tag + (r.me ? " (you)" : "")).slice(0, cs && !r.me ? (MP.host ? 4 : 8) : 13), 58, y - (r.team >= 0 ? 8 : 0));
+    if (cs && !r.me) { const [cx, cw] = plCallBox(), mine = CALL.id === r.L.id, st = mine ? CALL.st : "idle", on = hov === 200 + i, lab = st === "in" ? "Answer" : st === "out" ? "Cancel" : st === "on" ? "Hang up" : "Call";
+      g.fillStyle = st === "in" ? (Math.floor(performance.now() / 400) % 2 ? "#5ad07a" : "#2f8a4a") : st === "idle" ? (on ? "#7fb0e0" : "#3d6a9a") : (on ? "#ff8a7a" : "#c8473c"); uiRound(g, cx, y - 20, cw, 40, 12); g.fill();
+      g.fillStyle = "#fff"; g.font = "bold 18px sans-serif"; g.textAlign = "center"; g.fillText(lab, cx + cw / 2, y + 1); g.textAlign = "left"; }
     if (r.team >= 0) { g.font = "18px sans-serif"; g.fillStyle = TEAM_COL[r.team]; g.fillText(TEAM_NAME[r.team] + " team", 58, y + 14); }
     if (!r.me) { const m = r.L.muted, on = hov === i, kx = MP.host ? 196 : 262, kw = MP.host ? 82 : 108; g.fillStyle = m ? (on ? "#ff8a7a" : "#c8473c") : (on ? "#7fc48e" : "#467a56"); uiRound(g, kx, y - 20, kw, 40, 12); g.fill();
       g.fillStyle = "#fff"; g.font = "bold 20px sans-serif"; g.textAlign = "center"; g.fillText(m ? "Unmute" : "Mute", kx + kw / 2, y + 1);
@@ -14484,9 +14493,9 @@ function plTick(main) {
   const rows = plRows(), o = main.rayPos, d = _v2.set(0, 0, -1).applyQuaternion(main.rayQ), n = new THREE.Vector3(0, 0, 1).applyQuaternion(Pn.quaternion), den = d.dot(n); let hov = -1;
   if (Math.abs(den) > 1e-3) { const t = Pn.position.clone().sub(o).dot(n) / den;
     if (t > 0 && t < 2) { const lp = Pn.worldToLocal(o.clone().addScaledVector(d, t)), px = (lp.x / .195 + .5) * 384, py = (.5 - lp.y / .26) * 512;
-      if (px >= 0 && px <= 384 && py >= 0 && py <= 512) { vr.plHover = true; const i = Math.round((py - 92) / 54); if (i >= 1 && i < rows.length && Math.abs(py - (92 + i * 54)) < 24) { if (MP.host ? px > 190 && px < 280 : px > 255) hov = i; else if (MP.host && px >= 284) hov = 100 + i; } } } }
-  if (hov >= 0 && edge("plm", main.trig)) { if (hov >= 100) { const L = rows[hov - 100].L; if (L) mpKick(L.id); } else { const L = rows[hov].L; L.muted = !L.muted; } buzz(set.hand === "right" ? "R" : "L", .3, 25); }
-  const key = rows.map(r => r.tag + r.c + r.team + (r.L && r.L.muted ? 1 : 0)).join("|") + hov; if (key !== Pn.userData.key) { Pn.userData.key = key; plDraw(rows, hov); }
+      if (px >= 0 && px <= 384 && py >= 0 && py <= 512) { vr.plHover = true; const i = Math.round((py - 92) / 54); if (i >= 1 && i < rows.length && Math.abs(py - (92 + i * 54)) < 24) { const cb = plCallBox(); if (plCallOn() && px >= cb[0] && px <= cb[0] + cb[1]) hov = 200 + i; else if (MP.host ? px > 196 && px < 280 : px > 260) hov = i; else if (MP.host && px >= 284) hov = 100 + i; } } } }
+  if (hov >= 0 && edge("plm", main.trig)) { if (hov >= 200) { const L = rows[hov - 200].L; if (L) { if (CALL.id === L.id) { if (CALL.st === "in") callAnswer(); else callEnd(true, CALL.st === "on" ? "Call ended" : null); } else if (CALL.st === "idle") callStart(L); } } else if (hov >= 100) { const L = rows[hov - 100].L; if (L) mpKick(L.id); } else { const L = rows[hov].L; L.muted = !L.muted; } buzz(set.hand === "right" ? "R" : "L", .3, 25); }
+  const key = rows.map(r => r.tag + r.c + r.team + (r.L && r.L.muted ? 1 : 0)).join("|") + hov + (plCallOn() ? CALL.st + CALL.id + (CALL.st === "in" ? Math.floor(performance.now() / 400) % 2 : "") : ""); if (key !== Pn.userData.key) { Pn.userData.key = key; plDraw(rows, hov); }
 }
 /* ---- (4.38) the map pointer: with the map up and nothing in your gun hand, point that hand straight at the map and a laser shows.
    Pull the trigger: a mark there (on the map and a beam in the world; it stays till you move it, or pull on it again to take it away).
@@ -21572,6 +21581,36 @@ function mpRoster() {
   for (const L of mpOpen()) rows.push({ id: L.id, tag: L.tag || "Joining…", c: mpColOf(L), u: mpUni(L), host: !MP.host && L.id === mpHostId(), idx: L.idx });
   return rows.sort((a, b) => (b.host - a.host) || (a.idx - b.idx)).concat(gameMode === "pvp" ? vbRows() : []);   // (then the bots)
 }
+/* ---- (4.66) the radio and the satellite phone (online Treeocashing). The 5th find brings a radio: call anyone on your half of the planet
+   (north or south) who has a radio too. The 25th brings a satellite phone: call anyone, anywhere, who has a radio or a phone. Call from the
+   player list beside your map (where Mute is); their list shows Answer, and a ring. On a call you hear each other clearly however far
+   apart; a radio call drops if one of you crosses the equator. Open chat and nearby voice work as before. ---- */
+const CALL = { st: "idle", id: null, k: null, t: 0, ringT: 0, hT: 0 };
+const callKit = () => geoHas("satphone") ? "phone" : geoHas("radio") ? "radio" : null;
+function callHemi() { if (!GLOBE) return 1; return glLatLon(glToSphere(P.x, P.z, [0, 0, 0]))[0] >= 0 ? 1 : -1; }
+const callName = L => (L && L.tag) || "Someone";
+function callStart(L) { const k = callKit(); if (!k || CALL.st !== "idle" || !L) return; CALL.st = "out"; CALL.id = L.id; CALL.k = k; CALL.t = 0; CALL.ringT = 0; mpSendTo(L, { t: "call", k, hs: callHemi() }); vrBanner("Calling " + callName(L) + " on your " + (k === "phone" ? "satellite phone" : "radio") + "…", 3, 1); }
+function callEnd(send, msg) { const L = MP.links.get(CALL.id); if (send && L) mpSendTo(L, { t: "callx" }); if (msg) vrBanner(msg, 2.5, 1); CALL.st = "idle"; CALL.id = null; }
+function callAnswer() { const L = MP.links.get(CALL.id); if (!L || CALL.st !== "in") return; mpSendTo(L, { t: "calla" }); CALL.st = "on"; CALL.t = 0; vrBanner("On the " + (CALL.k === "phone" ? "phone" : "radio") + " with " + callName(L), 3, 1); }
+function callMsg(L, o) {
+  if (o.t === "call") { const mine = callKit();
+    if (CALL.st !== "idle") { mpSendTo(L, { t: "callx", why: "busy" }); return; }
+    if (!mine) { mpSendTo(L, { t: "callx", why: "none" }); return; }
+    if (o.k !== "phone" && (o.hs | 0) !== callHemi()) { mpSendTo(L, { t: "callx", why: "far" }); return; }
+    CALL.st = "in"; CALL.id = L.id; CALL.k = o.k === "phone" ? "phone" : "radio"; CALL.t = 0; CALL.ringT = 0;
+    vrBanner(callName(L) + " is calling on the " + (CALL.k === "phone" ? "satellite phone" : "radio") + ": open your map and press Answer", 6, 3); return; }
+  if (CALL.id !== L.id) return;
+  if (o.t === "calla" && CALL.st === "out") { CALL.st = "on"; CALL.t = 0; vrBanner(callName(L) + " answered", 3, 1); }
+  else if (o.t === "callh" && CALL.st === "on" && CALL.k === "radio" && (o.hs | 0) !== callHemi()) callEnd(true, "Lost the radio signal: you're on different halves of the planet");
+  else if (o.t === "callx") { const w = o.why, m = CALL.st === "out" ? (w === "none" ? "They don't have a radio or a phone" : w === "far" ? "Out of radio range: they're on the other half of the planet (a satellite phone reaches anyone)" : w === "busy" ? "They're on another call" : "No answer") : CALL.st === "on" ? "They hung up" : "Call missed"; callEnd(false, m); }
+}
+function callTick(dt) {
+  if (CALL.st === "idle") return; const L = MP.links.get(CALL.id); if (!L || !geoNet() || !callKit()) { callEnd(false, CALL.st === "on" ? "Call dropped" : null); return; }
+  CALL.t += dt;
+  if (CALL.st !== "on") { if (CALL.t > 25) { callEnd(true, "No answer"); return; }
+    if ((CALL.ringT -= dt) <= 0) { CALL.ringT = 2; const v = CALL.st === "in" ? .2 : .06; gunFoley([[0, 880, .22, v], [0, 1320, .22, v * .5], [.32, 880, .22, v], [.32, 1320, .22, v * .5]]); if (CALL.st === "in") { buzz("L", .5, 80); buzz("R", .5, 80); } } }
+  else if (CALL.k === "radio" && (CALL.hT -= dt) <= 0) { CALL.hT = 3; mpSendTo(L, { t: "callh", hs: callHemi() }); }
+}
 function mpHear(L) {                                         // [volume 0..1, heard from anywhere?]
   if (planetNet()) { const d = L.R && L.R.cur ? L.R.head.distanceTo(vr.head) : 1e9; return [d > 1000 ? 0 : d < 40 ? 1 : Math.pow((1000 - d) / 960, 1.5), true]; }   // (their voice reaches 1 km)   // online Treeocashing: you start to hear someone 500 m out, louder as you close in
   const c = set.comms === undefined ? 1 : set.comms | 0;
@@ -22436,6 +22475,7 @@ function mpRecv(o, L) {
   if (o.t === "s") { L.tc = (o.tc | 0) & 3; L.bt = Array.isArray(o.bt) && (o.bt.length === 8 || o.bt.length === 9) && o.bt.every(v => typeof v === "number" && isFinite(v)) ? o.bt : null; L.bo = Array.isArray(o.bo) && o.bo.length === 2 && typeof o.bo[0] === "string" && [-2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9].includes(o.bo[1]) ? o.bo : null; L.js = Array.isArray(o.js) ? o.js : null; L.lv = Array.isArray(o.lv) && o.lv.every(v => typeof v === "number" && isFinite(v)) ? o.lv : null; L.cl = o.cl | 0; L.cbw = !!o.cbw; L.co = !!o.co; L.gh = Array.isArray(o.gh) ? o.gh : null; if (L.gh) L.ghT = performance.now(); L.k = o.k || 0; L.dd = o.dd || 0; L.pts = o.pts || 0; L.dm = o.dm || 0; L.sr = o.sr || 0; L.hi = !!o.hi; L.rd = !!o.rd; L.rx.push(Object.assign(o, { at: mpStamp(L, o) })); if (L.rx.length > 40) L.rx.shift(); return; }
   if (o.t === "f") { o.by = L.id; mpRemoteShot(o); L.shotAt = performance.now() / 1000; if (MP.host && Array.isArray(o.o)) vbHeard({ x: o.o[0], y: o.o[1], z: o.o[2] }, o.k, L.id); return; }   // (the bots hear it)
   if (o.t === "hit") { MP.lastHitBy = o.b !== undefined && o.b !== null ? vbId(o.b) : L.id; mpTakeHit(o.d, o.hd); return; }   // (or the host's bot)
+  if (o.t === "call" || o.t === "calla" || o.t === "callx" || o.t === "callh") { callMsg(L, o); return; }   // (4.66)
   if (o.t === "die") { if (Array.isArray(o.dd) && o.dd.length === 4) dropDead(String(o.dd[0]), +o.dd[1], +o.dd[2], +o.dd[3]); if (MP.host) vbCredit(o.by); L.dieBy = o.by; L.dieHead = !!o.hd; if (o.by && o.by === mpMyId()) { MP.kills++; downChime(MP.lastDmg); vr.wristT = 0; vrBanner("You got " + (L.tag || "them"), 2.5, 1); } return; }
   if (o.t === "nade") { if (nadeLoot[o.i] && !nadeLoot[o.i].got) nadeLootTake(o.i); return; }
   if (o.t === "g") { makeNade(new THREE.Vector3(...o.o), new THREE.Vector3(...o.v), true); return; }
@@ -23903,10 +23943,12 @@ function mpTick(dt) {                                       // (also runs offlin
   const hm = mpHurtMesh(); MP.hurt = Math.max(0, MP.hurt - dt * 1.6); hm.material.opacity = MP.hurt * .45; hm.visible = MP.hurt > .01 && state === "play"; if (vr.I) hm.position.copy(vr.I.head);
   if (MP.dead > 0 && MP.dead < .5) hm.material.opacity = .4 + .57 * (1 - MP.dead / .5);      // a quick fade out just before you respawn
   if (MP.wake > 0) { MP.wake -= dt; hm.visible = state === "play"; hm.material.color.setRGB(0, 0, 0); hm.material.opacity = .97 * Math.max(0, MP.wake / .5); } else hm.material.color.set(0x9a0d0d);
+  callTick(dt);                                             // (4.66) radio and phone calls
   if (SND.ctx && vr.I) {                                    // voice: in the game you hear each player from where their head is; in the menus, plainly
     const l = SND.ctx.listener, h = vr.I.head, f = _mpA.set(0, 0, -1).applyQuaternion(vr.I.headQ), u = _mpB.set(0, 1, 0).applyQuaternion(vr.I.headQ);
     if (l.positionX) { l.positionX.value = h.x; l.positionY.value = h.y; l.positionZ.value = h.z; l.forwardX.value = f.x; l.forwardY.value = f.y; l.forwardZ.value = f.z; l.upX.value = u.x; l.upY.value = u.y; l.upZ.value = u.z; }
     for (const L of MP.links.values()) if (L.vg) {           // comms (open, open proximity, team, team fist bump); muted by you
+      if (CALL.st === "on" && CALL.id === L.id) { L.vg.gain.value = L.muted ? 0 : 1.6; continue; }   // (4.66) on a call: clear, however far
       const at = playing && L.R && L.R.alive ? L.R.head : h;
       const hk = playing ? mpHear(L) : [1, false], d = Math.min(120, Math.max(2, at.distanceTo(h)));
       const near = hk[1] ? 1 : 2 / (2 + 1.1 * (d - 2));        // distance only matters for Open proximity (and the lobby); this line had slipped into a comment, so Open faded too
