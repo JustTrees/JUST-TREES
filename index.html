@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.64";              // Just Trees
+const VERSION = "4.65";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -9065,12 +9065,54 @@ function uwSkel(A) {                                               // a land ani
     m.customProgramCacheKey = () => "uwskel"; o.material = m; });
   return true;
 }
+function uwSkel2(A) {                                              // (4.65) a real skeleton of the animal: its own bones, a long bone for each, a skull, a cage of ribs, all moving with it
+  const Q = A.qd, sk = Q && Q.mesh && Q.mesh.skeleton; if (!sk || !sk.bones.length) return uwSkel(A);
+  const S = boneSet(), R = new Map(), up = new THREE.Vector3(0, 1, 0), zf = new THREE.Vector3(0, 0, 1), ws = new THREE.Vector3(); let rMax = 0, head = null;
+  for (const h of A.qhit || []) { const b = h[0], r = h[4]; if (!b) continue; R.set(b, Math.max(R.get(b) || 0, r)); rMax = Math.max(rMax, r); if (h[5] && !head) head = h; }
+  if (!rMax) rMax = .3;
+  Q.wrap.traverse(o => { if (o.isSkinnedMesh || (o.isMesh && !o.userData.skel)) o.visible = false; });
+  const used = new Set(), ga = Q.mesh.geometry.attributes, SI = ga.skinIndex, SW = ga.skinWeight;                      // only the bones that move the body (not the helper bones)
+  if (SI && SW) { const ia = SI.array, wa = SW.array, wn = SW.normalized ? (wa instanceof Uint8Array ? 255 : wa instanceof Uint16Array ? 65535 : 1) : 1; for (let i = 0; i < SI.count * 4; i++) if (wa[i] / wn > .08) used.add(sk.bones[ia[i]]); }
+  const add = (parent, m) => { m.userData.skel = 1; m.frustumCulled = false; parent.add(m); };
+  const wq = new THREE.Quaternion(), wd = new THREE.Vector3();
+  for (const b of sk.bones) { const p = b.parent; if (!p || !p.isBone || (used.size && (!used.has(b) || !used.has(p)))) continue; const v = b.position, len = v.length(); if (len < 1e-4) continue;
+    p.getWorldScale(ws); if (len * Math.abs(ws.x) > rMax * 2.6) continue;                              // (no long thin struts across the body)
+    const s = Math.abs(ws.x) || 1, rb = R.get(p) || R.get(b) || rMax * .4, rad = Math.max(.022, Math.min(.2, rb * .2)), w = rad / .04 / s;
+    const m = new THREE.Mesh(S.fe, S.mat); m.position.copy(v).multiplyScalar(.5); m.quaternion.setFromUnitVectors(up, v.clone().normalize()); m.scale.set(w, len, w); add(p, m);
+    p.getWorldQuaternion(wq); wd.copy(v).normalize().applyQuaternion(wq);
+    if (rb >= rMax * .55 && (!head || p !== head[0]) && Math.abs(wd.y) < .6) {                    // (along a level spine, not down a leg)                                                 // the chest and belly: rings of ribs round the spine
+      const d = v.clone().normalize(), rr = rb * .85 / s;
+      for (const t of [.2, .5, .8]) { const ring = new THREE.Mesh(BONE.rib || (BONE.rib = bonePaint(new THREE.TorusGeometry(1, .035, 4, 14).toNonIndexed(), (x, y, z, nx, ny, nz) => boneCol(x, y, z, boneLit(nx, ny, nz)))), S.mat);
+        ring.position.copy(v).multiplyScalar(t); ring.quaternion.setFromUnitVectors(zf, d); ring.scale.setScalar(rr * (1 - Math.abs(t - .5) * .5)); add(p, ring); } } }
+  if (head) { const [b, x, y, z, r] = head; b.getWorldScale(ws); const s = Math.abs(ws.x) || 1, c = new THREE.Vector3(x, y, z); let dir = c.clone();
+    if (dir.length() < 1e-3) { const ch = b.children.find(o => o.isBone); dir = ch ? ch.position.clone() : new THREE.Vector3(0, 0, 1); }
+    const m = new THREE.Mesh(S.sk[1], S.mat); m.position.copy(c); m.quaternion.setFromUnitVectors(zf, dir.normalize()); m.scale.setScalar(r * 2.3 / s); add(b, m); }
+  return true;
+}
+function uwMonster(A) {                                            // (4.65) an ogre or a giant made ugly: horns, tusks, spikes out of its back and arms
+  const Q = A.qd, sk = Q && Q.mesh && Q.mesh.skeleton;
+  if (!sk) {                                                       // (no model file for it: the simple body) horns and tusks on its head, spikes down its back
+    const hd = A.head || A.root, hm = new THREE.MeshBasicMaterial({ color: 0x2a2018 }), tm = new THREE.MeshBasicMaterial({ color: 0xcfc2a0 }), u = new THREE.Vector3(0, 1, 0), rnd = mulberry32(A.nid || 7);
+    const bb = new THREE.Box3().setFromObject(A.root), sz = bb.getSize(new THREE.Vector3()), ws0 = A.root.getWorldScale(new THREE.Vector3()).x || 1, hh = sz.y / ws0;
+    const cone = (par, l, m, pos, dir) => { const c = new THREE.Mesh(new THREE.ConeGeometry(l * .16, l, 5).translate(0, l / 2, 0), m); c.position.copy(pos); c.quaternion.setFromUnitVectors(u, dir.normalize()); par.add(c); };
+    for (const sx of [-1, 1]) { cone(hd, hh * .16, hm, new THREE.Vector3(sx * hh * .05, hh * .05, 0), new THREE.Vector3(sx * .7, 1, -.3)); cone(hd, hh * .07, tm, new THREE.Vector3(sx * hh * .03, -hh * .03, hh * .04), new THREE.Vector3(sx * .3, -.2, 1)); }
+    for (let i = 0; i < 10; i++) cone(A.root.children[0] || A.root, hh * (.06 + rnd() * .06), hm, new THREE.Vector3((rnd() - .5) * hh * .2, hh * (.45 + rnd() * .35), -hh * (.05 + rnd() * .08)), new THREE.Vector3((rnd() - .5) * .8, .4 + rnd() * .3, -1));
+    return; }
+  const R = new Map(), ws = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0); let rMax = 0, head = null;
+  for (const h of A.qhit || []) { const b = h[0]; if (!b) continue; R.set(b, Math.max(R.get(b) || 0, h[4])); rMax = Math.max(rMax, h[4]); if (h[5] && !head) head = h; }
+  const horn = new THREE.MeshBasicMaterial({ color: 0x2a2018 }), tusk = new THREE.MeshBasicMaterial({ color: 0xcfc2a0 }), rnd = mulberry32(A.nid || 7);
+  const spike = (b, l, mat, dir) => { b.getWorldScale(ws); const s = Math.abs(ws.x) || 1, c = new THREE.Mesh(new THREE.ConeGeometry(l * .16 / s, l / s, 5).translate(0, l / s / 2, 0), mat); c.quaternion.setFromUnitVectors(up, dir.normalize()); c.frustumCulled = false; b.add(c); return c; };
+  if (head) { const b = head[0], r = head[4]; for (const sx of [-1, 1]) { spike(b, r * 1.6, horn, new THREE.Vector3(sx * .7, 1, -.3)).position.set(head[1] + sx * r * .4 / (b.getWorldScale(ws).x || 1), head[2], head[3]);
+      spike(b, r * .7, tusk, new THREE.Vector3(sx * .3, -.2, 1)).position.set(head[1] + sx * r * .3 / (b.getWorldScale(ws).x || 1), head[2] - r * .3 / (ws.x || 1), head[3]); } }
+  for (const b of sk.bones) { const rb = R.get(b) || 0; if (!rb || (head && b === head[0])) continue; const n = rb >= rMax * .5 ? 4 : 1;
+    for (let i = 0; i < n; i++) spike(b, rb * (.5 + rnd() * .6), horn, new THREE.Vector3(rnd() - .5, rnd() - .2, rnd() - .5)); }
+}
 function uwSpawn(L, kind, d0, d1, at) {                            // somewhere out of sight, at least d0 away (from you, or from where you're arriving)
   const [px, pz] = at || ugLocal(P.x, P.z); for (let k = 0; k < 60; k++) { const a = Math.random() * 6.283, r = d0 + Math.random() * (d1 - d0), x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r;
     if (ugBlocked(L, x, z, 1.5) || uwFloor(L, x, z) < uwLavaAt(x, z) + .8) continue;
     const D = UW_KINDS[kind], A = ugBeastMake(D.model || kind, L, x, z, D.size); if (!A) return null; A.uwKind = kind;
     A.hp = A.hpMax = D.hp; A.uwk = D; A.ugs = { st: "roam", t: 0, goal: null, cd: 0, dir: Math.random() < .5 ? 1 : -1, wait: 5 + Math.random() * 6, backT: 0 };
-    if (!D.dino && !D.flesh) A.skel = uwSkel(A); ugEyes(A); return A; }
+    if (!D.flesh && A.qd) A.skel = A.skelQ = uwSkel2(A); ugEyes(A); return A; }
   return null;
 }
 function uwBeastsEnter(L) {
@@ -9086,9 +9128,11 @@ function uwBeastsTick(L, dt) {                                     // more come 
 function uwBeastTick(A, dt) {                                      // stalkers circle you and dart in; brutes come straight on; all of them bite
   { const [qx, qz] = ugLocal(P.x, P.z); A.ul = [qx - uwW(qx - A.ul[0]), qz - uwW(qz - A.ul[1])]; }   // (4.61) round the loop: it's where its nearest copy is
   const L = UGB.L, K = A.ugs, D = A.uwk, [px, pz] = ugLocal(P.x, P.z), [ax, az] = A.ul, dx = px - ax, dz = pz - az, d = Math.hypot(dx, dz), toP = Math.atan2(dx, dz), alive = !(MP.dead > 0);
-  if (!A.skel && !D.dino && !D.flesh && A.qd) A.skel = uwSkel(A);
-  if (D.flesh && !A.tinted && A.qd) { A.tinted = true; A.root.traverse(o => { if (o.isMesh && o.material && o.material.color) { o.material = o.material.clone(); o.material.color.multiply(_hw1.set(...D.flesh)); } }); }   // (4.62) ogres green-grey, giants ash
-  if (D.dino && A.qd && !A.dark) { A.dark = true; A.qd.wrap.traverse(o => { if (o.isMesh && o.material) { o.material = o.material.clone(); if (o.material.color) o.material.color.multiplyScalar(.28); if (o.material.emissive) o.material.emissive.setHex(0x1a0402); } }); }   // charred
+  if (!A.skelQ && !D.flesh && A.qd) A.skel = A.skelQ = uwSkel2(A);   // (4.65: a real skeleton, the dinosaurs too)
+  else if (!A.skel && !D.flesh && !A.qd && (A.sw = (A.sw || 0) + dt) > 1.5) A.skel = uwSkel(A);   // (its model not loaded yet: bone-white for now)
+  if (D.flesh && ((A.qd && !A.tintQ) || (!A.qd && !A.tinted && (A.tw = (A.tw || 0) + dt) > 1.5))) { A.tinted = true; if (A.qd) A.tintQ = true;   // (4.62) ogres green-grey, giants ash; (4.65) horned, tusked, spiked
+    (A.qd ? A.qd.wrap : A.root).traverse(o => { if (o.isMesh && o.material && o.material.color && !o.userData.mon) { o.material = o.material.clone(); o.material.color.multiply(_hw1.set(...D.flesh)); } }); uwMonster(A); }
+  if (D.dino && A.qd && !A.dark && !A.skel) { A.dark = true; A.qd.wrap.traverse(o => { if (o.isMesh && o.material) { o.material = o.material.clone(); if (o.material.color) o.material.color.multiplyScalar(.28); if (o.material.emissive) o.material.emissive.setHex(0x1a0402); } }); }   // charred
   K.t += dt; K.cd -= dt;
   if (A.hellBurn > 0) { A.hellBurn -= dt; K.st = "flee"; if (A.hellBurn <= 0) { K.st = "roam"; hitAnimal(A, 10, D.big ? A.hpMax * .45 : A.hpMax * 3, false, null, 0); if (A.dead) return; } }   // (4.62) on fire: it runs, and burns out
   if (A.flinch > .5 && K.st !== "back" && K.st !== "flee") { K.st = "back"; K.backT = 1 + Math.random(); } if (A.flinch) A.flinch = Math.max(0, A.flinch - dt * 2);
