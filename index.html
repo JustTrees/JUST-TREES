@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.60";              // Just Trees
+const VERSION = "4.61";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -3889,6 +3889,7 @@ function endlessTick(dt) {                                   // every frame: bui
   enShadowSun(dt);
 }
 function enLight() {                                          // the light for this hour (between region changes, which also relight)
+  if (UNDER.on) return;                                       // (4.61: underground the level has its own light and fog: the hour's grey haze washed Hell's far hills white)
   const E = ENDLESS; setLighting(set.lat * set.hemi, (E.here || enDom(P.x, P.z)).b, E.topMix);
   if (soundEnv) soundEnv.day = smooth(-2, 15, sunPos(set.lat * set.hemi, set.month, hourNow).el);
   enCardTint();
@@ -8106,7 +8107,7 @@ function ugShade(L, x, y, z, nx, ny, nz, out) {
 /* ---- building the meshes: quads, sorted by material and by 48 m block so the far ones can be switched off ---- */
 function ugBuilder(L) { return { L, m: new Map(), c: [0, 0, 0] }; }
 function ugQ(B, mat, a, b, c, d, n, us, vs) {               // a quad a-b-c-d (each [x,y,z]); uv scale: us metres per texture across, vs up (or uv given per corner)
-  const cx = (a[0] + c[0]) / 2, cz = (a[2] + c[2]) / 2, key = mat + "|" + Math.floor(cx / 48) + "," + Math.floor(cz / 48);
+  const cx = (a[0] + c[0]) / 2, cz = (a[2] + c[2]) / 2, key = B.one ? mat : mat + "|" + Math.floor(cx / 48) + "," + Math.floor(cz / 48);
   let A = B.m.get(key); if (!A) { A = { mat, p: [], u: [], c: [], i: [], cx: Math.floor(cx / 48) * 48 + 24, cz: Math.floor(cz / 48) * 48 + 24 }; B.m.set(key, A); }
   const base = A.p.length / 3, flat = Math.abs(n[1]) > .7;
   for (const v of [a, b, c, d]) { A.p.push(v[0], v[1], v[2]); ugShade(B.L, v[0], v[1], v[2], n[0], n[1], n[2], B.c); const mu = B.mul || 1; A.c.push(B.c[0] * mu, B.c[1] * mu, B.c[2] * mu);
@@ -8412,87 +8413,142 @@ function ugDoorMesh(L, D, group) {
 /* ---- (4.59) the Underworld, through the gate of bones under Skull Rock: a small world of its own. Ash and black rock, a grey dead forest,
    rivers of lava, a sky on fire under black storm clouds that come and go, with black rain and lightning. Skeleton beasts and charred
    monsters that hunt you. Built like the other underground places (far off and far down, baked light, its own walking). ---- */
-const UW_R = 240, UW_LAVA = 0, UW_ARR = [0, 150];
+/* ---- (4.61) Hell: one square of land 1.2 km across that loops. Walk off one side and you come in on the other, with no edge and no wall.
+   Three volcanoes (a great one in the middle, two smaller), glowing craters that spit lava bombs, cooled lava running down their sides,
+   ash valleys, cliffs in steps, rivers of lava and a canyon with lava at the bottom, the grey dead forest and bones everywhere.
+   Everything is laid out in the one square (0..1200); the player's own spot isn't wrapped: each 200 m piece of land is drawn where its
+   nearest copy is, and floors, walls and lava are read through the square. The beasts follow you round the loop. ---- */
+const UW_PER = 1200, UW_CH = 200, UW_NC = UW_PER / UW_CH, UW_LAVA = 0, UW_ARR = [600, 1040], UW_FALL = 240, UW_GATE_Y = 9;
+const UW_VOL = [{ x: 600, z: 560, R: 340, H: 200, cr: 50, dep: 40 }, { x: 170, z: 190, R: 190, H: 100, cr: 26, dep: 20 }, { x: 1010, z: 250, R: 215, H: 120, cr: 30, dep: 24 }];
+for (const V of UW_VOL) { V.rim = V.H * Math.pow(1 - V.cr / V.R, 1.5); V.lava = V.rim - V.dep + 1.5; V.flows = [0, 1, 2].map(i => i * 2.1 + V.x * .013); }
+const uwW = d => d - UW_PER * Math.round(d / UW_PER);                 // the short way across the loop
+const uwM = v => { const m = ((v % UW_PER) + UW_PER) % UW_PER; return m >= UW_PER ? 0 : m; };   // the same spot in the one square
+function uwTile(f, x, z) {                                           // a noise that joins up with itself across the square's edges
+  x = uwM(x); z = uwM(z); const a = x / UW_PER, b = z / UW_PER, w0 = (1 - a) * (1 - b), w1 = a * (1 - b), w2 = (1 - a) * b, w3 = a * b;
+  return (f(x, z) * w0 + f(x - UW_PER, z) * w1 + f(x, z - UW_PER) * w2 + f(x - UW_PER, z - UW_PER) * w3) / Math.sqrt(w0 * w0 + w1 * w1 + w2 * w2 + w3 * w3);
+}
+const uwHills = (x, z) => (ugF(x * .006, z * .006, 41) - .5) * 46 + (ugF(x * .011, z * .011, 21) - .5) * 26 + (ugF(x * .045, z * .045, 23) - .5) * 7 + (Math.pow(1 - Math.abs(2 * ugN(x * .021, z * .021, 25) - 1), 3) - .25) * 12;
+const uwRivN = (x, z) => ugF(x * .0085 + 5, z * .0085 - 3, 27) - .5;
+const uwCliffN = (x, z) => ugF(x * .004 + 9, z * .004 + 2, 43) - .5;
+const uwWoodN = (x, z) => ugF(x * .02, z * .02, 31) - .5;
+const uwCanZ = x => 330 + 70 * Math.sin(x * 6.2832 / 600) + 28 * Math.sin(x * 6.2832 / 400 + 1);   // (both waves fit the square: it joins up)
+function uwVolc(x, z) { for (const V of UW_VOL) { const d = Math.hypot(uwW(x - V.x), uwW(z - V.z)); if (d < V.R) return [V, d]; } return null; }
+function uwLavaAt(x, z) { const v = uwVolc(x, z); return v && v[1] < v[0].cr ? v[0].lava : UW_LAVA; }   // a crater's lava lake, or the low lava
+function uwFlow(x, z) {                                              // 0..1: on one of the cooled lava runs down a volcano's side
+  const v = uwVolc(x, z); if (!v) return 0; const [V, d] = v; if (d < V.cr * 1.05 || d > V.R * .86) return 0;
+  const a = Math.atan2(uwW(x - V.x), uwW(z - V.z)); let best = 0;
+  for (const f of V.flows) { const ad = Math.abs(angDiff(a, f + .3 * Math.sin(d * .021 + f))) * d, w = 3 + d * .012; if (ad < w) best = Math.max(best, 1 - ad / w); }
+  return best * smooth(V.R * .86, V.R * .55, d);
+}
 function uwH(x, z) {
-  const r = Math.hypot(x, z);
-  let h = 7 + (ugF(x * .011, z * .011, 21) - .5) * 30 + (ugF(x * .045, z * .045, 23) - .5) * 7;
-  const rg = 1 - Math.abs(2 * ugN(x * .021, z * .021, 25) - 1); h += Math.pow(rg, 3) * 12;                 // sharp black ridges
-  const c = Math.abs(ugF(x * .0085 + 5, z * .0085 - 3, 27) - .5); if (c < .05) h = lerp(UW_LAVA - 1.6, h, smooth(0, .05, c));   // rivers of lava
-  h += smooth(UW_R - 75, UW_R, r) * (55 + ugF(x * .04, z * .04, 29) * 70);                                 // mountains all round
-  const da = Math.hypot(x - UW_ARR[0], z - UW_ARR[1]); h = lerp(7, h, smooth(9, 20, da));                  // flat ground where you arrive
+  let h = 15 + .8 * uwTile(uwHills, x, z);
+  const cl = uwTile(uwCliffN, x, z); if (cl > .07) { const k = smooth(.07, .15, cl), st = 9, f = h / st, t = Math.floor(f); h = lerp(h, (t + smooth(.7, 1, f - t)) * st + 2, k); }   // cliffs: the land in steps
+  const c = Math.abs(uwTile(uwRivN, x, z)); if (c < .045) h = lerp(UW_LAVA - 1.6, h, smooth(0, .045, c));                                // rivers of lava
+  const cz = Math.abs(uwW(z - uwCanZ(uwM(x)))); if (cz < 28) h = lerp(UW_LAVA - 1.8, h, Math.pow(smooth(9, 28, cz), .6));                // the canyon
+  for (const V of UW_VOL) { const dx = uwW(x - V.x), dz = uwW(z - V.z), d = Math.hypot(dx, dz); if (d >= V.R) continue;
+    const a = Math.atan2(dx, dz), k = 1 - d / V.R, cone = V.H * Math.pow(k, 1.5) * (1 + .1 * Math.sin(a * 11 + d * .04) * smooth(V.cr, V.cr * 2.2, d));   // gullies down the sides
+    h = lerp(h, cone + Math.max(0, h) * .25, smooth(0, .3, k));
+    if (d < V.cr * 1.15) h = lerp(V.lava - 1.5, h, smooth(V.cr * .7, V.cr * 1.08, d));                                                      // the crater
+    const fl = uwFlow(x, z); if (fl > 0) h -= 1.3 * fl; }
+  const da = Math.hypot(uwW(x - UW_ARR[0]), uwW(z - UW_ARR[1])); h = lerp(UW_GATE_Y, h, smooth(12, 26, da));                               // flat ground where you land
   return h;
 }
-function uwFloor(L, x, z) { const H = L.hf, fi = (x - H.o) / H.S, fj = (z - H.o) / H.S, i = Math.max(0, Math.min(H.n - 1, Math.floor(fi))), j = Math.max(0, Math.min(H.n - 1, Math.floor(fj))), u = Math.min(1, Math.max(0, fi - i)), v = Math.min(1, Math.max(0, fj - j)), n1 = H.n + 1;
-  return (H.hf[i + j * n1] * (1 - u) + H.hf[i + 1 + j * n1] * u) * (1 - v) + (H.hf[i + (j + 1) * n1] * (1 - u) + H.hf[i + 1 + (j + 1) * n1] * u) * v; }
-function uwTreeAt(L, x, z, rad) { const i = Math.floor(x / 8), j = Math.floor(z / 8);   // a dead tree's trunk in the way?
-  for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const l = L.tb.get(a + "," + b); if (l) for (const T of l) if (Math.hypot(x - T[0], z - T[1]) < T[2] + rad) return true; } return false; }
+function uwFloor(L, x, z) { const H = L.hf, N = H.n, a = H.hf, fi = uwM(x) / H.S, fj = uwM(z) / H.S, i = Math.floor(fi) % N, j = Math.floor(fj) % N, u = fi - Math.floor(fi), v = fj - Math.floor(fj), i1 = (i + 1) % N, j1 = (j + 1) % N;
+  return (a[i + j * N] * (1 - u) + a[i1 + j * N] * u) * (1 - v) + (a[i + j1 * N] * (1 - u) + a[i1 + j1 * N] * u) * v; }
+const UW_TB = UW_PER / 8;
+function uwTreeAt(L, x, z, rad) { x = uwM(x); z = uwM(z); const i = Math.floor(x / 8), j = Math.floor(z / 8);   // a dead tree's trunk in the way?
+  for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const l = L.tb.get(((a % UW_TB) + UW_TB) % UW_TB + "," + ((b % UW_TB) + UW_TB) % UW_TB); if (l) for (const T of l) if (Math.hypot(uwW(x - T[0]), uwW(z - T[1])) < T[2] + rad) return true; } return false; }
 function ugUnder() {
-  const L = { idx: 4, Y: UG_Y[4], fy: 0, amb: [.16, .075, .055], fogC: 0x2a0905, fog: [30, 320], step: "rock", doors: [], rects: [], name: "underworld", uw: true, lava: UW_LAVA, tb: new Map(), storm: .3, stormGo: .6, stormT: 20, flash: 0, boltT: 6, mats: [] };
+  const L = { idx: 4, Y: UG_Y[4], fy: 0, amb: [.16, .075, .055], fogC: 0x2a0905, fog: [30, 320], step: "rock", doors: [], rects: [], name: "underworld", uw: true, wrap: true, lava: UW_LAVA, tb: new Map(), storm: .3, stormGo: .6, stormT: 20, flash: 0, boltT: 6, mats: [], chunks: [], caches: [], bombs: [], bombT: 3 };
   ugLights(L);
-  L.shade = (x, y, z, nx, ny, nz, out) => {                     // the burning sky from above, the lava's glow from below
-    const low = Math.max(0, 1 - (y - UW_LAVA) / 7), up = Math.max(0, ny);
-    out[0] = .55 * up + low * low * 1.0; out[1] = .2 * up + low * low * .28; out[2] = .13 * up + low * low * .05; };
-  L.doors.push({ id: "up", x: UW_ARR[0], z: UW_ARR[1] + 7, y: 7, nx: 0, nz: -1, w: 2.3, h: 3.4, kind: "haze", to: [0, "surf"], uw: true });
-  L.arrive = {}; L.mats = []; return L;
+  L.shade = (x, y, z, nx, ny, nz, out) => {                     // the burning sky from above, the lava's glow from below, the craters and the lava runs
+    const lv = uwLavaAt(x, z), low = Math.max(0, 1 - (y - lv) / 7), up = Math.max(0, ny);
+    out[0] = .55 * up + low * low * 1.0; out[1] = .2 * up + low * low * .28; out[2] = .13 * up + low * low * .05;
+    const v = uwVolc(x, z); if (v && v[1] < v[0].cr * 1.7) { const k = smooth(v[0].cr * 1.7, v[0].cr, v[1]); out[0] += 1.3 * k; out[1] += .38 * k; out[2] += .05 * k; }   // a crater's glow on its rim
+    const f = uwFlow(x, z); if (f > .25) { const k = smooth(.25, .8, f); out[0] += 2.6 * k; out[1] += .8 * k; out[2] += .1 * k; } };            // the lava runs: still hot
+  L.doors.push({ id: "up", x: UW_ARR[0], z: UW_ARR[1] + 7, y: UW_GATE_Y, nx: 0, nz: -1, w: 2.3, h: 3.4, kind: "haze", to: [0, "surf"], uw: true });
+  L.arrive = { fall: { x: UW_ARR[0], z: UW_ARR[1] - 6, yaw: 0 } }; return L;
 }
-function uwTreeGeo(rnd) {                                           // a dead tree: a crooked grey trunk, bare twisting branches, burnt black at the foot
-  const parts = [], up = new THREE.Vector3(0, 1, 0), dv = new THREE.Vector3(), q = new THREE.Quaternion();
-  const seg = (a, b, r0, r1) => { dv.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const l = dv.length(); if (l < .05) return; dv.divideScalar(l);
-    const c = new THREE.CylinderGeometry(r1, r0, l, 5, 1, true); q.setFromUnitVectors(up, dv); c.applyQuaternion(q); c.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); parts.push(c); };
-  const H = 6 + rnd() * 6; let p = [0, 0, 0], d = [0, 1, 0]; const trunk = [];
-  for (let i = 0; i < 5; i++) { d = [d[0] + (rnd() - .5) * .45, 1, d[2] + (rnd() - .5) * .45]; const l = Math.hypot(...d), s = H / 5, r = [p[0] + d[0] / l * s, p[1] + d[1] / l * s, p[2] + d[2] / l * s];
-    seg(p, r, .34 * (1 - i / 5) + .05, .34 * (1 - (i + 1) / 5) + .05); trunk.push(r); p = r; }
-  const br = (a, dir, len, w, depth) => { let pp = a; const n = 2 + (depth === 0 ? 1 : 0);
-    for (let i = 0; i < n; i++) { const dd = [dir[0] + (rnd() - .5) * .9, dir[1] + (rnd() - .3) * .6, dir[2] + (rnd() - .5) * .9], l = Math.hypot(...dd) || 1, s = len / n, r = [pp[0] + dd[0] / l * s, pp[1] + dd[1] / l * s, pp[2] + dd[2] / l * s];
-      seg(pp, r, w * (1 - i / n) + .015, w * (1 - (i + 1) / n) + .012); pp = r; }
-    if (depth < 2) for (let k = 0; k < 2; k++) { const a2 = rnd() * 6.283; br(pp, [dir[0] + Math.cos(a2) * .7, .4 + rnd() * .5, dir[2] + Math.sin(a2) * .7], len * .55, w * .55, depth + 1); } };
-  for (let k = 0; k < 5; k++) { const t = trunk[1 + Math.floor(rnd() * 4)], a = rnd() * 6.283; br(t, [Math.cos(a), .25 + rnd() * .6, Math.sin(a)], H * (.25 + rnd() * .2), .13, 0); }
-  for (const c of parts) bonePaint(c, (x, y, z, nx, ny, nz) => { const k = .55 + .45 * Math.max(0, nx * .3 + ny * .6 + nz * .5), burn = smooth(2.2, 0, y), s = skNoise(x * 3, y * 1.5, z * 3, 61);
-    const g = (.33 + .07 * s) * (1 - .75 * burn) * k; return [g * 1.02, g, g * .97]; });
-  return boneMerge(parts);
+function uwChunkOf(L, x, z) { const i = Math.floor(uwM(x) / UW_CH) % UW_NC, j = Math.floor(uwM(z) / UW_CH) % UW_NC; return L.chunks[i + j * UW_NC]; }
+function uwFinish(B, g, mats) {                                     // a piece of land's baked quads: one mesh for each kind of rock
+  for (const A of B.m.values()) { const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(A.p, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(A.u, 2));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(A.c, 3)); geo.setIndex(A.i); geo.computeBoundingSphere(); const m = new THREE.Mesh(geo, mats[A.mat]); m.frustumCulled = false; g.add(m); }
+}
+function uwChestMake() {                                            // a hell cache: a black iron-bound bone chest with a skull on the lid, a red light rising from it
+  const g = new THREE.Group(), iron = new THREE.MeshBasicMaterial({ color: 0x15100e }), bone = new THREE.MeshBasicMaterial({ color: 0x8a7a68 }), glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, .35, .08), toneMapped: false });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, .62, .72), bone); body.position.y = .31; g.add(body);
+  for (const x of [-.45, 0, .45]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.08, .66, .76), iron); b.position.set(x, .32, 0); g.add(b); }
+  const seam = new THREE.Mesh(new THREE.BoxGeometry(1.12, .05, .74), glow); seam.position.y = .62; g.add(seam);
+  const lid = new THREE.Group(); lid.position.set(0, .62, -.36); g.add(lid);
+  const lt = new THREE.Mesh(new THREE.BoxGeometry(1.14, .2, .76), bone); lt.position.set(0, .1, .36); lid.add(lt);
+  for (const x of [-.45, .45]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.08, .23, .8), iron); b.position.set(x, .1, .36); lid.add(b); }
+  const sk = new THREE.Mesh(skullGeo(2), new THREE.MeshBasicMaterial({ vertexColors: true })); sk.scale.setScalar(.32); sk.position.set(0, .3, .42); lid.add(sk);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(.35, .6, 40, 10, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(1, .12, .03), transparent: true, opacity: .22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }));
+  beam.position.y = 20; g.add(beam); g.userData = { lid, seam, beam }; return g;
 }
 function uwMesh(L, B, group) {
-  const n = 124, S = (UW_R + 8) * 2 / n, o = -(UW_R + 8), n1 = n + 1, rnd = mulberry32(seed * 4409 + 77);
-  const hf = new Float32Array(n1 * n1); for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) hf[i + j * n1] = uwH(o + i * S, o + j * S);
-  L.hf = { n, S, o, hf };
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x0 = o + i * S, z0 = o + j * S; if (Math.hypot(x0 + S / 2, z0 + S / 2) > UW_R + 6) continue;
-    const h00 = hf[i + j * n1], h10 = hf[i + 1 + j * n1], h01 = hf[i + (j + 1) * n1], h11 = hf[i + 1 + (j + 1) * n1], nv = new THREE.Vector3(h00 - h10 + h01 - h11, 2 * S, h00 - h01 + h10 - h11).normalize();
-    const steep = nv.y < .8, mat = steep || (h00 + h11) / 2 > 28 ? "char" : "ash";
-    ugQ(B, mat, [x0, h01, z0 + S], [x0 + S, h11, z0 + S], [x0 + S, h10, z0], [x0, h00, z0], [nv.x, nv.y, nv.z], 5, 5); }
-  // the lava: the same moving glow as below the old hell, in every hollow under the lava line
-  const lavaM = new THREE.ShaderMaterial({ uniforms: { uT: { value: 0 } }, side: THREE.DoubleSide,
+  const N = 240, S = UW_PER / N, rnd = mulberry32(seed * 4409 + 77), hf = new Float32Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) hf[i + j * N] = uwH(i * S, j * S);
+  L.hf = { n: N, S, hf }; const at = (i, j) => hf[((i % N) + N) % N + (((j % N) + N) % N) * N];
+  const mats = { ash: ugMat("ash").clone(), char: ugMat("char").clone() }; L.mats.push(mats.ash, mats.char);
+  const per = UW_CH / S;
+  for (let cj = 0; cj < UW_NC; cj++) for (let ci = 0; ci < UW_NC; ci++) {                                   // the land in 200 m pieces
+    const g = new THREE.Group(), deco = new THREE.Group(); g.add(deco); group.add(g);
+    const C = { g, deco, cx: (ci + .5) * UW_CH, cz: (cj + .5) * UW_CH, trees: [], pile: bonePile() }; L.chunks.push(C);
+    const Bc = ugBuilder(L); Bc.one = true;
+    for (let j = cj * per; j < (cj + 1) * per; j++) for (let i = ci * per; i < (ci + 1) * per; i++) { const x0 = i * S, z0 = j * S;
+      const h00 = at(i, j), h10 = at(i + 1, j), h01 = at(i, j + 1), h11 = at(i + 1, j + 1), nv = _v1.set(h00 - h10 + h01 - h11, 2 * S, h00 - h01 + h10 - h11).normalize();
+      const mat = nv.y < .8 || (h00 + h11) / 2 > 40 || uwFlow(x0, z0) > .3 ? "char" : "ash";
+      ugQ(Bc, mat, [x0, h01, z0 + S], [x0 + S, h11, z0 + S], [x0 + S, h10, z0], [x0, h00, z0], [nv.x, nv.y, nv.z], 5, 5); }
+    uwFinish(Bc, g, mats); }
+  // the lava: the low lava follows you (it's everywhere under the lava line); each crater has its own lake
+  const lavaM = new THREE.ShaderMaterial({ uniforms: { uT: { value: 0 }, uFogC: { value: new THREE.Color(L.fogC) }, uFogF: { value: 320 } }, side: THREE.DoubleSide,
     vertexShader: "varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
     fragmentShader: `uniform float uT; varying vec3 vW;
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      uniform vec3 uFogC; uniform float uFogF;
       void main(){ vec2 p = vW.xz * 0.12; float a = n(p + vec2(uT * 0.05, uT * 0.03)) * 0.6 + n(p * 2.3 - vec2(uT * 0.08, -uT * 0.02)) * 0.4;
-        float c = smoothstep(0.3, 0.85, a); vec3 col = mix(vec3(0.35, 0.03, 0.0), vec3(1.5, 0.5, 0.06), c) + vec3(1.4, 1.0, 0.45) * pow(c, 7.0); gl_FragColor = vec4(col, 1.0); }` });
-  const lava = new THREE.Mesh(new THREE.CircleGeometry(UW_R, 64).rotateX(-Math.PI / 2), lavaM); lava.position.y = UW_LAVA; group.add(lava); L.lavaM = lavaM;
-  // the grey dead forest
-  const TV = [0, 1, 2, 3, 4].map(() => uwTreeGeo(rnd)), TL = [[], [], [], [], []];
-  for (let k = 0; k < 6000 && TL.reduce((a, l) => a + l.length, 0) < 460; k++) { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * (UW_R - 78), x = Math.cos(a) * r, z = Math.sin(a) * r;
-    const wood = ugF(x * .02, z * .02, 31); if (wood < .44 && rnd() > .08) continue; if (Math.hypot(x - UW_ARR[0], z - UW_ARR[1]) < 16) continue;
-    const g = uwFloor(L, x, z); if (g < UW_LAVA + 1) continue; if (Math.abs(uwFloor(L, x + 2, z) - g) + Math.abs(uwFloor(L, x, z + 2) - g) > 3) continue; if (uwTreeAt(L, x, z, 2.6)) continue;
-    const v = Math.floor(rnd() * 5), s = .8 + rnd() * .6; TL[v].push([x, g - .3, z, rnd() * 6.28, s]); const key = Math.floor(x / 8) + "," + Math.floor(z / 8); if (!L.tb.has(key)) L.tb.set(key, []); L.tb.get(key).push([x, z, .32 * s]); }
-  const tmat = new THREE.MeshBasicMaterial({ vertexColors: true }); L.mats.push(tmat); L.trees = 0;
-  TL.forEach((l, v) => { if (!l.length) return; const m = new THREE.InstancedMesh(TV[v], tmat, l.length);
-    l.forEach((T, i) => { _bnE.set(0, T[3], 0); _bnQ.setFromEuler(_bnE); _bnS.set(T[4], T[4], T[4]); _bnP.set(T[0], T[1], T[2]); _bnM.compose(_bnP, _bnQ, _bnS); m.setMatrixAt(i, _bnM);
+        float c = smoothstep(0.3, 0.85, a); vec3 col = mix(vec3(0.35, 0.03, 0.0), vec3(1.5, 0.5, 0.06), c) + vec3(1.4, 1.0, 0.45) * pow(c, 7.0);
+        col = mix(col, uFogC, smoothstep(uFogF * 0.5, uFogF * 1.15, length(vW - cameraPosition)));   /* (a glow still, far off, but it fades into the haze) */
+        gl_FragColor = vec4(col, 1.0); }` });
+  const lava = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100).rotateX(-Math.PI / 2), lavaM); lava.position.y = UW_LAVA; lava.frustumCulled = false; group.add(lava); L.lavaM = lavaM; L.lava0 = lava;
+  for (const V of UW_VOL) { const m = new THREE.Mesh(new THREE.CircleGeometry(V.cr * 1.02, 40).rotateX(-Math.PI / 2), lavaM); m.position.set(V.x, V.lava, V.z); uwChunkOf(L, V.x, V.z).g.add(m); }
+  // the grey dead forest (each piece of land has its own trees)
+  const TV = [0, 1, 2, 3, 4].map(() => uwTreeGeo(rnd)); let nt = 0;
+  for (let k = 0; k < 40000 && nt < 1300; k++) { const x = rnd() * UW_PER, z = rnd() * UW_PER;
+    const wood = uwTile(uwWoodN, x, z); if (wood < -.06 && rnd() > .06) continue; if (Math.hypot(uwW(x - UW_ARR[0]), uwW(z - UW_ARR[1])) < 22) continue;
+    const g = uwFloor(L, x, z); if (g < uwLavaAt(x, z) + 1) continue; if (Math.abs(uwFloor(L, x + 2, z) - g) + Math.abs(uwFloor(L, x, z + 2) - g) > 3) continue; if (uwTreeAt(L, x, z, 2.6)) continue;
+    const v = uwVolc(x, z); if (v && v[1] < v[0].R * .45) continue;                                         // (bare up high on the volcanoes)
+    const s = .8 + rnd() * .6; uwChunkOf(L, x, z).trees.push([x, g - .3, z, rnd() * 6.28, s]); nt++;
+    const key = Math.floor(x / 8) % UW_TB + "," + Math.floor(z / 8) % UW_TB; if (!L.tb.has(key)) L.tb.set(key, []); L.tb.get(key).push([x, z, .32 * s]); }
+  const tmat = new THREE.MeshBasicMaterial({ vertexColors: true }); L.mats.push(tmat); L.trees = nt;
+  L.chunks.forEach((C, ci) => { if (!C.trees.length) return; const m = new THREE.InstancedMesh(TV[ci % 5], tmat, C.trees.length);
+    C.trees.forEach((T, i) => { _bnE.set(0, T[3], 0); _bnQ.setFromEuler(_bnE); _bnS.set(T[4], T[4], T[4]); _bnP.set(T[0], T[1], T[2]); _bnM.compose(_bnP, _bnQ, _bnS); m.setMatrixAt(i, _bnM);
       const sh = [0, 0, 0]; L.shade(T[0], T[1] + 1, T[2], 0, 1, 0, sh); m.setColorAt(i, new THREE.Color(.75 + sh[0] * 1.2, .72 + sh[1] * .9, .72 + sh[2])); });
-    m.frustumCulled = false; group.add(m); L.trees += l.length; });
-  // bones everywhere: skulls in the ash, skulls on stakes along the way from the gate
-  const Pl = bonePile();
-  for (let k = 0; k < 260; k++) { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * (UW_R - 80), x = Math.cos(a) * r, z = Math.sin(a) * r, g = uwFloor(L, x, z); if (g < UW_LAVA + .6) continue;
+    m.frustumCulled = false; C.deco.add(m); });
+  // bones everywhere: skulls in the ash, skulls on stakes along the way from where you land
+  for (let k = 0; k < 900; k++) { const x = rnd() * UW_PER, z = rnd() * UW_PER, g = uwFloor(L, x, z); if (g < uwLavaAt(x, z) + .6) continue; const Pl = uwChunkOf(L, x, z).pile;
     if (rnd() < .6) boneSkull(Pl, rnd() < .75 ? 0 : rnd() < .7 ? 1 : 2, x, g + .1, z, rnd() * 6.28, .28 + rnd() * .12, .8, (rnd() - .5) * 1.4, (rnd() - .5) * 1.4);
     else { const b = rnd() * 6.28, l = .3 + rnd() * .3; boneLink(Pl, [x - Math.cos(b) * l, g + .05, z - Math.sin(b) * l], [x + Math.cos(b) * l, g + .08, z + Math.sin(b) * l], .8, 1); } }
-  for (let k = 0; k < 22; k++) { const t = k / 22, side = k % 2 ? 1 : -1, x = UW_ARR[0] + side * (3 + rnd() * 1.5) + Math.sin(t * 5) * 6, z = UW_ARR[1] - 8 - t * 70, g = uwFloor(L, x, z); if (g < UW_LAVA + .6) continue;
+  for (let k = 0; k < 30; k++) { const t = k / 30, side = k % 2 ? 1 : -1, x = UW_ARR[0] + side * (3 + rnd() * 1.5) + Math.sin(t * 5) * 6, z = UW_ARR[1] - 14 - t * 90, g = uwFloor(L, x, z); if (g < uwLavaAt(x, z) + .6) continue; const Pl = uwChunkOf(L, x, z).pile;
     boneLink(Pl, [x, g - .2, z], [x + (rnd() - .5) * .2, g + 2.1, z + (rnd() - .5) * .2], .55, 1.6); boneSkull(Pl, rnd() < .8 ? 0 : 2, x, g + 2.3, z, Math.atan2(UW_ARR[0] - x, UW_ARR[1] - z) + (rnd() - .5), .34, .9, (rnd() - .5) * .3, (rnd() - .5) * .3); }
-  { const D = L.doors[0], zf = D.z + .2, y0 = D.y, ow = 1.15, oh = 3.4;                           // the gate back up: bones round it, the same as below Skull Rock
-    for (const s of [-1, 1]) for (let y = .16; y < oh; y += .3) boneSkull(Pl, 0, s * (ow + .17), y0 + y, zf, Math.PI + (rnd() - .5) * .3, .3, .95, 0, 0);
-    for (let a = 0; a <= Math.PI + .01; a += Math.PI / 12) boneSkull(Pl, 0, Math.cos(a) * (ow + .17), y0 + oh + Math.sin(a) * (ow + .17) * .9, zf, Math.PI, .3, .95, 0, a - Math.PI / 2);
-    for (let a = -.25; a <= Math.PI + .25; a += Math.PI / 12) { const r0 = ow + .5, r1 = r0 + 1 + rnd() * .9; boneLink(Pl, [Math.cos(a) * r0, y0 + oh + Math.sin(a) * r0 * .9, zf], [Math.cos(a) * r1, y0 + oh + Math.sin(a) * r1 * .9, zf + .15], .85, 1.3); }
-    boneSkull(Pl, 2, 0, y0 + oh + 1.8, zf, Math.PI, 1, 1, .15, 0); }
-  const bones = boneBuild(Pl, group, (x, y, z) => { const o = [0, 0, 0]; L.shade(x, y, z, 0, 1, 0, o); return [.55 + o[0], .5 + o[1] * .8, .48 + o[2]]; });
-  for (const m of bones) { m.material = m.material.clone(); L.mats.push(m.material); }
+  { const D = L.doors[0], Pl = uwChunkOf(L, D.x, D.z).pile, zf = D.z + .2, y0 = D.y, ow = 1.15, oh = 3.4, X = D.x;     // the gate back up: bones round it, the same as below Skull Rock
+    for (const s of [-1, 1]) for (let y = .16; y < oh; y += .3) boneSkull(Pl, 0, X + s * (ow + .17), y0 + y, zf, Math.PI + (rnd() - .5) * .3, .3, .95, 0, 0);
+    for (let a = 0; a <= Math.PI + .01; a += Math.PI / 12) boneSkull(Pl, 0, X + Math.cos(a) * (ow + .17), y0 + oh + Math.sin(a) * (ow + .17) * .9, zf, Math.PI, .3, .95, 0, a - Math.PI / 2);
+    for (let a = -.25; a <= Math.PI + .25; a += Math.PI / 12) { const r0 = ow + .5, r1 = r0 + 1 + rnd() * .9; boneLink(Pl, [X + Math.cos(a) * r0, y0 + oh + Math.sin(a) * r0 * .9, zf], [X + Math.cos(a) * r1, y0 + oh + Math.sin(a) * r1 * .9, zf + .15], .85, 1.3); }
+    boneSkull(Pl, 2, X, y0 + oh + 1.8, zf, Math.PI, 1, 1, .15, 0); }
+  const bshade = (x, y, z) => { const o = [0, 0, 0]; L.shade(x, y, z, 0, 1, 0, o); return [.55 + o[0], .5 + o[1] * .8, .48 + o[2]]; };
+  let bm = null; for (const C of L.chunks) for (const m of boneBuild(C.pile, C.deco, bshade)) { if (!bm) { bm = m.material.clone(); L.mats.push(bm); } m.material = bm; }
+  // the hell caches: spread over the square, apart from each other
+  for (let k = 0; k < 5000 && L.caches.length < 14; k++) { const x = 30 + rnd() * (UW_PER - 60), z = 30 + rnd() * (UW_PER - 60), g = uwFloor(L, x, z);
+    if (g < uwLavaAt(x, z) + 1.5 || Math.abs(uwFloor(L, x + 1.5, z) - g) + Math.abs(uwFloor(L, x, z + 1.5) - g) > .9 || uwTreeAt(L, x, z, 2)) continue;
+    if (Math.hypot(uwW(x - UW_ARR[0]), uwW(z - UW_ARR[1])) < 70) continue; const v = uwVolc(x, z); if (v && v[1] < v[0].cr * 1.3) continue;
+    if (L.caches.some(Q => Math.hypot(uwW(x - Q.x), uwW(z - Q.z)) < 150)) continue;
+    const m = uwChestMake(); m.position.set(x, g, z); m.rotation.y = rnd() * 6.28; uwChunkOf(L, x, z).g.add(m); L.caches.push({ x, z, y: g, m, open: false }); }
+  // lava bombs out of the craters
+  const bombM = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.1, .25), toneMapped: false, fog: false });
+  for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1, 1), bombM); m.visible = false; m.frustumCulled = false; group.add(m); L.bombs.push({ m, on: false, p: new THREE.Vector3(), v: new THREE.Vector3() }); }
   // the sky: fire all round, under black storm clouds that roll in and out, lit up by the lightning
   const skyM = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uT: { value: 0 }, uStorm: { value: .3 }, uFlash: { value: 0 } },
     vertexShader: "varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
@@ -8519,7 +8575,81 @@ function uwMesh(L, B, group) {
   // lightning: a jagged bolt, a few flickers, and the thunder after it
   L.bolt = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2, 2.6), side: THREE.DoubleSide, fog: false, toneMapped: false, transparent: true }));
   L.bolt.frustumCulled = false; L.bolt.visible = false; group.add(L.bolt);
-  for (const m of L.blocks || []) { m.material = m.material.clone(); L.mats.push(m.material); }
+}
+function uwWrapTick(L, hx, hz, dt) {                                // each piece of land where its nearest copy is; near ones show their trees and bones
+  const far = L.fog[1] + 150;
+  for (const C of L.chunks) { const ox = UW_PER * Math.round((hx - C.cx) / UW_PER), oz = UW_PER * Math.round((hz - C.cz) / UW_PER), d = Math.hypot(C.cx + ox - hx, C.cz + oz - hz);
+    C.g.position.set(ox, 0, oz); C.g.visible = d < far; C.deco.visible = d < 260; }
+  L.lava0.position.set(Math.round(hx / 50) * 50, UW_LAVA, Math.round(hz / 50) * 50);
+  L.lavaM.uniforms.uFogC.value.copy(scene.fog.color); L.lavaM.uniforms.uFogF.value = L.fog[1];
+  // the volcanoes throw lava bombs (the near ones)
+  if ((L.bombT -= dt) <= 0) { L.bombT = 1.2 + Math.random() * 3; const V = UW_VOL[Math.floor(Math.random() * UW_VOL.length)], vx = hx + uwW(V.x - hx), vz = hz + uwW(V.z - hz);
+    const B = L.bombs.find(b => !b.on); if (B && Math.hypot(vx - hx, vz - hz) < 650) { const a = Math.random() * 6.283, out = 8 + Math.random() * 16;
+      B.on = true; B.p.set(vx + Math.cos(a) * V.cr * .3, V.lava + 1, vz + Math.sin(a) * V.cr * .3); B.v.set(Math.cos(a) * out, 28 + Math.random() * 16, Math.sin(a) * out); B.m.visible = true;
+      const d = Math.hypot(vx - hx, vz - hz), k = Math.max(.08, 1 - d / 700); gunFoley([[d / 340, 55, 1.6, .4 * k], [d / 340 + .05, 120, .8, .2 * k]]); } }
+  for (const B of L.bombs) { if (!B.on) continue; B.v.y -= 9.8 * dt; B.p.addScaledVector(B.v, dt); B.m.position.copy(B.p); B.m.rotation.x += dt * 3;
+    const g = uwFloor(L, B.p.x, B.p.z); if (B.p.y < g + .5 || B.p.y < -20) { B.on = false; B.m.visible = false;
+      const wp = new THREE.Vector3(UG_X + B.p.x, L.Y + g + .3, UG_Z + B.p.z), d = Math.hypot(B.p.x - hx, B.p.z - hz);
+      if (d < 260) { geoPop(wp, 0xff6a20, 26, "splash"); const k = Math.max(.1, 1 - d / 260); gunFoley([[d / 340, 70, 1.2, .5 * k], [d / 340, 900, .2, .2 * k]]); }
+      if (d < 4.5 && !(MP.dead > 0) && Math.abs(P.y - L.Y - g) < 4) { MP.hp -= 35 * (1 - d / 6); MP.hurt = Math.max(MP.hurt || 0, 1); buzz("L", 1, 200); buzz("R", 1, 200); if (MP.hp <= 0) GEO.killedBy = "a lava bomb"; } } }
+  // the hell caches: walk up to one to open it
+  const H = HELL; let best = null, bd = 1e9;
+  for (const Q of L.caches) { const dx = uwW(Q.x - hx), dz = uwW(Q.z - hz), d = Math.hypot(dx, dz);
+    if (Q.open) { const u = Q.m.userData; u.lid.rotation.x = Math.max(-1.9, u.lid.rotation.x - dt * 4); continue; }
+    Q.m.userData.seam.material.color.setRGB(2.4 * (.7 + .3 * Math.sin(performance.now() / 300)), .35, .08);
+    if (d < bd) { bd = d; best = Q; }
+    if (d < 1.9 && Math.abs(P.y - L.Y - Q.y) < 3 && !(MP.dead > 0)) hellCacheOpen(L, Q); }
+  H.aim = best; H.aimD = bd;
+}
+/* ---- (4.61) the hell run: you fall in, start at rank 1, and each hell cache you open puts you up a rank. Your watch's arrow points to the
+   nearest one. Rank 10 is full rank. Each trip down starts over. ---- */
+const HELL = { rank: 1, aim: null, aimD: 0, arrow: null, wind: null };
+function hellSay(t, s = 3.5) { if (vr.on) vrBanner(t, s, 1); else flashHint(t); }
+function hellReset(L) { HELL.rank = 1; HELL.aim = null; for (const Q of L.caches) { Q.open = false; const u = Q.m.userData; u.lid.rotation.x = 0; u.beam.visible = true; u.seam.material.color.setRGB(2.4, .35, .08); } }
+function hellCacheOpen(L, Q) {
+  Q.open = true; const u = Q.m.userData; u.beam.visible = false; u.seam.material.color.setRGB(.2, .05, .02);
+  geoPop(new THREE.Vector3(UG_X + Q.x, L.Y + Q.y + .8, UG_Z + Q.z), 0xff4a18, 40, "splash");
+  gunFoley([[0, 220, .5, .35], [.08, 330, .5, .3], [.16, 440, .7, .3], [0, 60, 1.2, .4]]); buzz("L", .8, 150); buzz("R", .8, 150);
+  if (HELL.rank < 10) HELL.rank++;
+  hellSay(HELL.rank >= 10 ? "Hell cache! Rank 10 of 10: full rank" : "Hell cache! Rank " + HELL.rank + " of 10", 4);
+}
+function hellArrowTick(I) {                                         // the watch's arrow: points flat along the ground to the nearest hell cache
+  const L = UNDER.cur, on = !!(L && L.wrap && UNDER.on && state === "play" && !UNDER.fall && HELL.aim && !VRUI.on);
+  if (!HELL.arrow) { const g = new THREE.Group(), face = new THREE.Mesh(new THREE.CircleGeometry(.028, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x120806, fog: false }));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(.026, .031, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x6a5040, fog: false, side: THREE.DoubleSide }));
+    const am = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, .3, .06), toneMapped: false, fog: false }), sh = new THREE.Shape();
+    sh.moveTo(0, .024); sh.lineTo(.013, -.004); sh.lineTo(.004, -.002); sh.lineTo(.004, -.02); sh.lineTo(-.004, -.02); sh.lineTo(-.004, -.002); sh.lineTo(-.013, -.004); sh.closePath();
+    const arr = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2), am); arr.position.y = .002; g.add(face, ring, arr); g.userData = { arr, am };
+    g.traverse(o => { o.renderOrder = 997; }); scene.add(g); HELL.arrow = g; }
+  const A = HELL.arrow; A.visible = on; if (!on) return;
+  const h = I && I.hands && I.hands.left;
+  if (h && vr.on && !PCX.on) { const p = handPose("left", h); A.position.copy(p.pos).add(_v1.set(-.06, .02, 0).applyQuaternion(p.q)); }
+  else A.position.copy(_v1.set(-.16, -.2, -.45).applyQuaternion(I.headQ).add(I.head));                // (on a PC: low on the left of your view)
+  const [hx, hz] = ugLocal(I.head.x, I.head.z), dx = uwW(HELL.aim.x - hx), dz = uwW(HELL.aim.z - hz);
+  A.rotation.set(0, Math.atan2(-dx, -dz), 0);                       // (the arrow's tip is toward -z)
+  const near = HELL.aimD < 25, t = performance.now() / 1000; A.userData.am.color.setRGB(2.2 * (near ? .6 + .4 * Math.sin(t * 9) : 1), .3, .06);
+}
+function hellWind(on) {                                             // the wind as you fall: it grows and grows
+  const c = SND.ctx; if (!c || !SND.on) return; const t = c.currentTime;
+  if (on && !HELL.wind) { const s = c.createBufferSource(); s.buffer = SND.noise; s.loop = true; const b = c.createBiquadFilter(); b.type = "bandpass"; b.frequency.value = 300; b.Q.value = .7;
+    const g = c.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(.5, t, 1.6); b.frequency.setTargetAtTime(1100, t, 3); s.connect(b); b.connect(g); g.connect(SND.master); s.start(); HELL.wind = { s, g, b }; }
+  if (!on && HELL.wind) { const W = HELL.wind; HELL.wind = null; try { W.g.gain.setTargetAtTime(0, t, .08); W.s.stop(t + .6); } catch (_) {} }
+}
+function uwTreeGeo(rnd) {                                           // a dead tree: a crooked grey trunk, bare twisting branches, burnt black at the foot
+  const parts = [], up = new THREE.Vector3(0, 1, 0), dv = new THREE.Vector3(), q = new THREE.Quaternion();
+  const seg = (a, b, r0, r1) => { dv.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const l = dv.length(); if (l < .05) return; dv.divideScalar(l);
+    const c = new THREE.CylinderGeometry(r1, r0, l, 5, 1, true); q.setFromUnitVectors(up, dv); c.applyQuaternion(q); c.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); parts.push(c); };
+  const H = 6 + rnd() * 6; let p = [0, 0, 0], d = [0, 1, 0]; const trunk = [];
+  for (let i = 0; i < 5; i++) { d = [d[0] + (rnd() - .5) * .45, 1, d[2] + (rnd() - .5) * .45]; const l = Math.hypot(...d), s = H / 5, r = [p[0] + d[0] / l * s, p[1] + d[1] / l * s, p[2] + d[2] / l * s];
+    seg(p, r, .34 * (1 - i / 5) + .05, .34 * (1 - (i + 1) / 5) + .05); trunk.push(r); p = r; }
+  const br = (a, dir, len, w, depth) => { let pp = a; const n = 2 + (depth === 0 ? 1 : 0);
+    for (let i = 0; i < n; i++) { const dd = [dir[0] + (rnd() - .5) * .9, dir[1] + (rnd() - .3) * .6, dir[2] + (rnd() - .5) * .9], l = Math.hypot(...dd) || 1, s = len / n, r = [pp[0] + dd[0] / l * s, pp[1] + dd[1] / l * s, pp[2] + dd[2] / l * s];
+      seg(pp, r, w * (1 - i / n) + .015, w * (1 - (i + 1) / n) + .012); pp = r; }
+    if (depth < 2) for (let k = 0; k < 2; k++) { const a2 = rnd() * 6.283; br(pp, [dir[0] + Math.cos(a2) * .7, .4 + rnd() * .5, dir[2] + Math.sin(a2) * .7], len * .55, w * .55, depth + 1); } };
+  for (let k = 0; k < 5; k++) { const t = trunk[1 + Math.floor(rnd() * 4)], a = rnd() * 6.283; br(t, [Math.cos(a), .25 + rnd() * .6, Math.sin(a)], H * (.25 + rnd() * .2), .13, 0); }
+  for (const c of parts) bonePaint(c, (x, y, z, nx, ny, nz) => { const k = .55 + .45 * Math.max(0, nx * .3 + ny * .6 + nz * .5), burn = smooth(2.2, 0, y), s = skNoise(x * 3, y * 1.5, z * 3, 61);
+    const g = (.33 + .07 * s) * (1 - .75 * burn) * k; return [g * 1.02, g, g * .97]; });
+  return boneMerge(parts);
 }
 function uwBoltMake(L, x, z, I) {                                   // a bolt from the clouds to the ground, a ribbon turned toward you
   const [hx, hz] = ugLocal(I.head.x, I.head.z), g = uwFloor(L, x, z), pts = [];
@@ -8533,6 +8663,7 @@ function uwBoltMake(L, x, z, I) {                                   // a bolt fr
   gunFoley([[dl, 45, 2.6, .55 * v], [dl + .08, 85, 1.9, .35 * v], [dl, 1500, .25, .12 * v], [dl + .5, 38, 3, .3 * v]]);
 }
 function uwldTick(L, I, dt, t) {                                     // each frame in the Underworld: the storm, the rain, the lightning, the sky
+  { const [hx, hz] = ugLocal(I.head.x, I.head.z); uwWrapTick(L, hx, hz, dt); }   // (4.61) the land round you, the lava bombs, the caches
   if ((L.stormT -= dt) <= 0) { L.stormT = 25 + Math.random() * 35; L.stormGo = Math.random() < .3 ? .1 + Math.random() * .25 : .55 + Math.random() * .45; }   // it builds, breaks, builds again
   L.storm += (L.stormGo - L.storm) * Math.min(1, dt / 14); const st = L.storm;
   if (st > .45 && (L.boltT -= dt) <= 0) { L.boltT = 2.5 + Math.random() * 9 * (1.3 - st); const [hx, hz] = ugLocal(I.head.x, I.head.z), a = Math.random() * 6.283, r = 45 + Math.random() * 200; uwBoltMake(L, hx + Math.cos(a) * r, hz + Math.sin(a) * r, I); }
@@ -8577,7 +8708,7 @@ function uwSkel(A) {                                               // a land ani
 }
 function uwSpawn(L, kind, d0, d1, at) {                            // somewhere out of sight, at least d0 away (from you, or from where you're arriving)
   const [px, pz] = at || ugLocal(P.x, P.z); for (let k = 0; k < 60; k++) { const a = Math.random() * 6.283, r = d0 + Math.random() * (d1 - d0), x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r;
-    if (Math.hypot(x, z) > UW_R - 85 || ugBlocked(L, x, z, 1.5) || uwFloor(L, x, z) < UW_LAVA + .8) continue;
+    if (ugBlocked(L, x, z, 1.5) || uwFloor(L, x, z) < uwLavaAt(x, z) + .8) continue;
     const D = UW_KINDS[kind], A = ugBeastMake(kind, L, x, z, D.size); if (!A) return null;
     A.hp = A.hpMax = D.hp; A.uwk = D; A.ugs = { st: "roam", t: 0, goal: null, cd: 0, dir: Math.random() < .5 ? 1 : -1, wait: 5 + Math.random() * 6, backT: 0 };
     if (!D.dino) A.skel = uwSkel(A); ugEyes(A); return A; }
@@ -8593,6 +8724,7 @@ function uwBeastsTick(L, dt) {                                     // more come 
   for (let i = UGB.list.length - 1; i >= 0; i--) { const A = UGB.list[i]; if (A.dead && (A.deadT = (A.deadT || 0) + dt) > 45) { if (animalGroup) animalGroup.remove(A.root); const j = beasts.indexOf(A); if (j >= 0) beasts.splice(j, 1); if (A.eyes) for (const e of A.eyes) scene.remove(e); UGB.list.splice(i, 1); } }
 }
 function uwBeastTick(A, dt) {                                      // stalkers circle you and dart in; brutes come straight on; all of them bite
+  { const [qx, qz] = ugLocal(P.x, P.z); A.ul = [qx - uwW(qx - A.ul[0]), qz - uwW(qz - A.ul[1])]; }   // (4.61) round the loop: it's where its nearest copy is
   const L = UGB.L, K = A.ugs, D = A.uwk, [px, pz] = ugLocal(P.x, P.z), [ax, az] = A.ul, dx = px - ax, dz = pz - az, d = Math.hypot(dx, dz), toP = Math.atan2(dx, dz), alive = !(MP.dead > 0);
   if (!A.skel && !D.dino && A.qd) A.skel = uwSkel(A);
   if (D.dino && A.qd && !A.dark) { A.dark = true; A.qd.wrap.traverse(o => { if (o.isMesh && o.material) { o.material = o.material.clone(); if (o.material.color) o.material.color.multiplyScalar(.28); if (o.material.emissive) o.material.emissive.setHex(0x1a0402); } }); }   // charred
@@ -8613,7 +8745,7 @@ function uwBeastTick(A, dt) {                                      // stalkers c
   else if (K.st === "back") { goal = [ax - dx, az - dz]; sp = D.run * .6; if ((K.backT -= dt) <= 0) { K.st = D.st === "stalk" ? "circle" : "come"; K.t = 0; K.wait = 3 + Math.random() * 5; K.dir = -K.dir; } }
   let h = goal ? Math.atan2(goal[0] - ax, goal[1] - az) : A.yaw, moved = false;
   if (sp > 0 && goal && Math.hypot(goal[0] - ax, goal[1] - az) > .6) for (const da of [0, .45, -.45, .9, -.9, 1.5, -1.5]) { const hh = h + da, nx = ax + Math.sin(hh) * sp * dt, nz = az + Math.cos(hh) * sp * dt;
-    if (!ugBlocked(L, nx, nz, D.dino && A.kind === "trex" ? 1.6 : .6) && uwFloor(L, nx, nz) > UW_LAVA + .3 && Math.hypot(nx, nz) < UW_R - 80) { h = hh; A.ul = [nx, nz]; moved = true; break; } }
+    if (!ugBlocked(L, nx, nz, D.dino && A.kind === "trex" ? 1.6 : .6) && uwFloor(L, nx, nz) > uwLavaAt(nx, nz) + .3) { h = hh; A.ul = [nx, nz]; moved = true; break; } }
   const face = K.st === "circle" || (K.st === "charge" && !moved) ? toP : h;
   A.yaw += Math.max(-dt * 4, Math.min(dt * 4, angDiff(face, A.yaw)));
   A.speed += ((moved ? sp : 0) - A.speed) * Math.min(1, dt * 4); A.mode = A.speed > 4 ? "run" : A.speed > .2 ? "walk" : "idle";
@@ -8625,7 +8757,7 @@ function ugBuild(idx) {
   const L = idx === 1 ? ugBackrooms() : idx === 2 ? ugBunker() : idx === 4 ? ugUnder() : ugHell(), group = new THREE.Group(), B = ugBuilder(L);
   group.position.set(UG_X, L.Y, UG_Z);
   if (L.g) ugGridMesh(L, B); if (idx === 1) ugStairMesh(L, B); if (idx === 3) ugHellMesh(L, B, group); if (idx === 4) uwMesh(L, B, group);
-  ugFinish(B, group); for (const D of L.doors) ugDoorMesh(L, D, group);
+  ugFinish(B, group); for (const D of L.doors) { ugDoorMesh(L, D, group); if (L.wrap) uwChunkOf(L, D.x, D.z).g.add(D.g); }
   if (idx === 4) for (const m of L.blocks) { m.material = m.material.clone(); L.mats.push(m.material); }   // (its own, so the lightning can light it up)
   for (const D of L.doors) if (!L.arrive[D.id]) L.arrive[D.id] = { x: D.x + D.nx * 2.4, z: D.z + D.nz * 2.4, y: D.y, yaw: Math.atan2(-D.nx, -D.nz) };
   if (idx === 3 || idx === 4) { const E = fireMake(180, .14); E.visible = false; group.add(E); E.position.set(-UG_X, -L.Y, -UG_Z); L.emb = E; L.embS = []; for (let i = 0; i < 180; i++) L.embS.push([Math.random() * 6.283, Math.random() * 30, Math.random() * 20, Math.random()]); }
@@ -8639,7 +8771,7 @@ function ugIn(L, x, z) {                                       // what's underfo
 }
 const UG_PROBE = [[1, 0], [-1, 0], [0, 1], [0, -1], [.7, .7], [.7, -.7], [-.7, .7], [-.7, -.7]];
 function ugBlocked(L, x, z, rad = .3, y) {
-  if (L.uw) { if (Math.hypot(x, z) > UW_R - 78) return true; if (uwTreeAt(L, x, z, rad)) return true; if (y !== undefined && uwFloor(L, x, z) - y > 1.25) return true; return false; }   // (4.59) the Underworld: the mountains round it, the dead trees, steep rock
+  if (L.uw) { if (uwTreeAt(L, x, z, rad)) return true; if (y !== undefined && uwFloor(L, x, z) - y > 1.25) return true; return false; }   // (4.59) the Underworld: the mountains round it, the dead trees, steep rock
   if (L.hell) { if (Math.hypot(x, z) > UG_HR - 6.6) return true;
     for (const p of L.pil) if (Math.hypot(x - p.x, z - p.z) < p.r + rad + .4) return true;
     if (y !== undefined && ugHellFloor(L, x, z) - y > 1.25) return true; return false; }
@@ -8651,13 +8783,21 @@ function ugBlocked(L, x, z, rad = .3, y) {
   return false;
 }
 function ugCeilAt(L, x, z, fl) { if (L.hell) return fl + 80; if (L.uw) return fl + 300; const G = L.g, c = ugIn(L, x, z); if (G && c === G) { const k = ugCellOf(G, x, z); return L.fy + (k >= 0 ? G.ceil[k] : 3); } return fl + 3.4; }
-function ugFloor(L, x, z) { if (L.hell) return Math.max(ugHellFloor(L, x, z), UG_LAVA - .8); if (L.uw) return Math.max(uwFloor(L, x, z), UW_LAVA - .8); const c = ugIn(L, x, z); return c && c.f ? c.f(x, z) : L.fy; }
+function ugFloor(L, x, z) { if (L.hell) return Math.max(ugHellFloor(L, x, z), UG_LAVA - .8); if (L.uw) return Math.max(uwFloor(L, x, z), uwLavaAt(x, z) - .8); const c = ugIn(L, x, z); return c && c.f ? c.f(x, z) : L.fy; }
 const ugHB = (x, y, z) => { const L = UNDER.cur; if (!L) return false; const [lx, lz] = ugLocal(x, z); return ugBlocked(L, lx, lz, .12); };
 function ugMove(dt) {                                         // walking underground (instead of the land's own walking)
-  const L = UNDER.cur; if (!L || UNDER.go) { P.vy = 0; return; }
+  const L = UNDER.cur; if (!L || (UNDER.go && !UNDER.fall)) { P.vy = 0; return; }
+  if (UNDER.fall) {                                            // (4.61) falling into Hell: no flying, no steering, down you go
+    const [fx, fz] = ugLocal(P.x, P.z), fl = L.Y + ugFloor(L, fx, fz); UNDER.fall.t += dt;
+    P.vy = Math.max(-50, P.vy - 9.8 * dt); P.y += P.vy * dt; P.onGround = false; P.gliding = false; P.climb = false;
+    if (P.y <= fl) { P.y = fl; P.vy = 0; P.onGround = true; UNDER.fall = null; hellWind(false);
+      gunFoley([[0, 45, 1.4, .7], [0, 110, .6, .5], [.02, 900, .15, .2]]); buzz("L", 1, 250); buzz("R", 1, 250); geoPop(new THREE.Vector3(P.x, fl + .2, P.z), 0x3a2a24, 40, "smoke");
+      hellSay("HELL · Rank 1 of 10 · your watch points to the hell caches", 5); }
+    return;
+  }
   let mx = input.jx, my = input.jy, mag = Math.hypot(mx, my); if (mag > 1) { mx /= mag; my /= mag; mag = 1; }
   const [lx, lz] = ugLocal(P.x, P.z), on = ugIn(L, lx, lz), stair = on && on.stair;
-  const speed = (input.run ? VR_FOOT.run : VR_FOOT.walk) * geoSpeedMul() * mag * (stair ? .55 : 1) * ((L.hell || L.uw) && P.y - L.Y < (L.lava ?? UG_LAVA) - .05 ? .45 : 1);
+  const speed = (input.run ? VR_FOOT.run : VR_FOOT.walk) * geoSpeedMul() * mag * (stair ? .55 : 1) * ((L.hell || L.uw) && P.y - L.Y < (L.uw ? uwLavaAt(lx, lz) : (L.lava ?? UG_LAVA)) - .05 ? .45 : 1);
   if (mag > .02) { const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), dx = (-sy * my + cy * mx) * speed * dt, dz = (-cy * my - sy * mx) * speed * dt, y = P.y - L.Y;
     if (!ugBlocked(L, lx + dx, lz + dz, .3, y)) { P.x += dx; P.z += dz; } else if (!ugBlocked(L, lx + dx, lz, .3, y)) P.x += dx; else if (!ugBlocked(L, lx, lz + dz, .3, y)) P.z += dz;
     P.stepT = (P.stepT || 0) + dt * (input.run ? 2.7 : 2) * Math.min(1, .55 + speed / 9); if (P.stepT >= 1) { P.stepT -= 1; footstep(L.step, 1); } }
@@ -8680,7 +8820,7 @@ function ugSound(kind) {                                      // the hum of each
   else if (kind === "underworld") { noise(90, .26); osc("sine", 29, .07); osc("sawtooth", 41, .006, 160); noise(700, .03); }
   UNDER.snd = L;
 }
-function ugGo(idx, at) { if (UNDER.go) return; UNDER.go = { idx, at, t: 0, did: false };
+function ugGo(idx, at) { if (UNDER.go) return; UNDER.go = { idx, at, t: 0, did: false }; if (at === "fall") { hellWind(true); return; }
   if (idx > (UNDER.idx || 0)) gunFoley(idx === 1 ? [[0, 180, 1.2, .35], [.1, 90, 1.4, .3], [.3, 600, .8, .08]] : [[0, 400, .25, .12]]); else gunFoley([[0, 700, .5, .15], [.1, 1400, .4, .08]]); }
 function ugEnter(idx, at) {
   if (idx === 0) { ugLeave(UNDER.surf); return; }
@@ -8691,13 +8831,14 @@ function ugEnter(idx, at) {
   UNDER.idx = idx; UNDER.cur = L; ugBeastsEnter(L);
   const A = L.arrive[at] || L.arrive.top || Object.values(L.arrive)[0];
   P.x = UG_X + A.x; P.z = UG_Z + A.z; P.y = L.Y + ugFloor(L, A.x, A.z); P.vy = 0; P.onGround = true; P.gliding = false; vr.cl = null; vr.climbing = false;
+  if (L.wrap) { hellReset(L); UNDER.fall = at === "fall" ? { t: 0 } : null; if (UNDER.fall) { P.y += UW_FALL; P.onGround = false; } }   // (4.61) Hell: you fall in, from high above
   const d = A.yaw - P.yaw; vr.yaw += d; P.yaw += d; vr.placeAt = true; vr.goodX = undefined;
   const D = L.doors.find(o => o.id === at); if (D && D.slam) { D.open = 1; D.want = 0; D.slamT = .25; }
   hemi.intensity = .25; hemi.color.setHex(idx === 4 ? 0xff5030 : idx === 3 ? 0xff7040 : idx === 2 ? 0xa0b0c0 : 0xd8c890); hemi.groundColor.setHex(0x101010); sunL.intensity = 0;
   scene.fog.color.setHex(L.fogC); renderer.setClearColor(L.fogC); ugSound(L.name);
 }
 function ugLeave(to) {
-  if (!UNDER.on) return; UNDER.on = false; UNDER.cur = null; UNDER.idx = 0; UNDER.go = null; ugBeastsClear();
+  if (!UNDER.on) return; UNDER.on = false; UNDER.cur = null; UNDER.idx = 0; UNDER.go = null; UNDER.fall = null; hellWind(false); ugBeastsClear();
   for (const o of UNDER.L) if (o) o.group.visible = false;
   if (world) world.visible = true; sky.visible = true; stars.visible = true; const K = UNDER.keep; if (K) { HFOG.uHFog.value.z = K.hf; hemi.intensity = K.hi; hemi.color.copy(K.hc); hemi.groundColor.copy(K.hg); sunL.intensity = K.si; }
   if (ENDLESS) ENDLESS.lightT = 0; ugSound(null); if (UNDER.blk) UNDER.blk.visible = false;
@@ -8705,10 +8846,10 @@ function ugLeave(to) {
 }
 function ugTick(I, dt) {                                      // each frame in Treeocashing: the way in, the fades, the doors, the lamps
   const blk = ugBlack(), G = UNDER.go;
-  if (G) { G.t += dt; const out = .45, inT = .8;
+  if (G) { G.t += dt; const out = .45, hold = G.at === "fall" ? 2.2 : 0, inT = G.at === "fall" ? 1.6 : .8;   // (4.61: into Hell: black a while, the wind growing, then the land below fades in as you fall)
     if (!G.did && G.t >= out) { G.did = true; ugEnter(G.idx, G.at); }
-    const a = G.did ? 1 - (G.t - out) / inT : G.t / out; blk.visible = true; blk.material.opacity = Math.max(0, Math.min(1, a)); blk.position.copy(I.head);
-    if (G.did && G.t > out + inT) { UNDER.go = null; blk.visible = false; } }
+    const a = G.did ? 1 - (G.t - out - hold) / inT : G.t / out; blk.visible = true; blk.material.opacity = Math.max(0, Math.min(1, a)); blk.position.copy(I.head);
+    if (G.did && G.t > out + hold + inT) { UNDER.go = null; blk.visible = false; } }
   if (!UNDER.on) return;
   const L = UNDER.cur, t = performance.now() / 1000, [hx, hz] = ugLocal(I.head.x, I.head.z); scene.fog.color.setHex(L.fogC); renderer.setClearColor(L.fogC);
   for (const m of L.blocks) { const c = m.userData.c; m.visible = Math.hypot(c[0] - hx, c[1] - hz) < 110; }
@@ -8718,10 +8859,10 @@ function ugTick(I, dt) {                                      // each frame in T
     L.embS.forEach((q, i) => { const a = q[0] + t * .05, r = 2 + q[2], yy = ((q[1] + t * (1.2 + q[3] * 2)) % 30) - 4; pa.setXYZ(i, I.head.x + Math.cos(a) * r, I.head.y + yy, I.head.z + Math.sin(a) * r);
       const f = .5 + .5 * Math.sin(t * 3 + q[3] * 9); ca.setXYZ(i, 1 * f, .35 * f, .05 * f); }); pa.needsUpdate = ca.needsUpdate = true; }
   if (L.uw) uwldTick(L, I, dt, t);   // (4.59) the storm, the rain, the lightning, the beasts
-  if (L.hell || L.uw) { const y = P.y - L.Y; if (y < (L.lava ?? UG_LAVA) - .05 && !(MP.dead > 0)) { MP.hp -= 30 * dt; MP.hurt = Math.max(MP.hurt, .6); if ((UNDER.burnT = (UNDER.burnT || 0) - dt) <= 0) { UNDER.burnT = .5; buzz("L", .5, 80); buzz("R", .5, 80); gunFoley([[0, 300, .3, .2]]); if (MP.hp < 0) GEO.killedBy = "The lava"; } } }
+  if (L.hell || L.uw) { const y = P.y - L.Y; if (!UNDER.fall && y < (L.uw ? uwLavaAt(hx, hz) : (L.lava ?? UG_LAVA)) - .05 && !(MP.dead > 0)) { MP.hp -= 30 * dt; MP.hurt = Math.max(MP.hurt, .6); if ((UNDER.burnT = (UNDER.burnT || 0) - dt) <= 0) { UNDER.burnT = .5; buzz("L", .5, 80); buzz("R", .5, 80); gunFoley([[0, 300, .3, .2]]); if (MP.hp < 0) GEO.killedBy = "The lava"; } } }
   if ((L.name === "hell" || L.uw) && (UNDER.roarT = (UNDER.roarT || 6) - dt) <= 0) { UNDER.roarT = 8 + Math.random() * 12; gunFoley([[0, 70, 2.4, .35], [.3, 110, 2, .2], [.5, 50, 2.6, .3]]); }
   for (const D of L.doors) {                                    // doors open as you come up to them; through one and you're on the next level
-    const dx = hx - D.x, dz = hz - D.z, d = Math.hypot(dx, dz), front = dx * D.nx + dz * D.nz;
+    const dx = L.wrap ? uwW(hx - D.x) : hx - D.x, dz = L.wrap ? uwW(hz - D.z) : hz - D.z, d = Math.hypot(dx, dz), front = dx * D.nx + dz * D.nz;
     if (D.haze) { D.haze.material.uniforms.uT.value = t; D.haze.material.uniforms.uOpen.value = .85 + .15 * Math.sin(t * 1.7); }
     else { D.want = d < 2 && front > 0 && !D.slamT ? 1 : 0; if (D.slamT) { D.slamT -= dt; if (D.slamT <= 0) { D.slamT = 0; D.open = 0; gunFoley([[0, 70, .6, .7], [0, 140, .4, .5], [.01, 1100, .12, .25], [.05, 2400, .08, .12]]); buzz("L", .9, 120); buzz("R", .9, 120); } }
       else D.open += (D.want - D.open) * Math.min(1, dt * 5); if (D.hinge) D.hinge.rotation.y = D.open * 1.5;
@@ -8885,7 +9026,7 @@ function ugPortalTick(I, dt) {
 }
 function glabPortal() {                                         // (Gear Lab) a doorway on the nearest tree; underground, the next level down
   if (UNDER.on) { glabSay("You're already down here"); vruiResume(); return; }
-  { UNDER.surf = { x: P.x, z: P.z, y: P.y, yaw: P.yaw }; ugGo(4, "top"); glabSay("Down to the Underworld"); vruiResume(); return; }   // (4.59) straight down, to test it
+  { UNDER.surf = { x: P.x, z: P.z, y: P.y, yaw: P.yaw }; ugGo(4, "fall"); glabSay("Down to the Underworld"); vruiResume(); return; }   // (4.59) straight down, to test it
   let best = null, bd = 60; const c = Math.floor(P.x / 8), cz = Math.floor(P.z / 8);
   for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++) { const l = obstacles.get(obK(c + i, cz + j)); if (l) for (const o of l) if (o.tr > .15 && !o.soft) { const d = Math.hypot(o.x - P.x, o.z - P.z); if (d < bd) { bd = d; best = o; } } }
   if (!best) { glabSay("No tree near you"); return; }
@@ -11940,7 +12081,7 @@ function skullTick(dt) {
     const [lx, lz] = skullLocal(P.x, P.z);
     if (Po.open > .7 && GEO.on && !UNDER.go && !UNDER.on && Math.hypot(lx - Po.x, lz - Po.z) < .95 && Math.abs(P.y - water - Po.P.yR) < 2) {
       const Q = Po.P, [bx, bz] = skRL(Q, 0, Q.R.vc + Q.R.Rr - 5), c = Math.cos(SKULL.yaw), sn = Math.sin(SKULL.yaw), wx = SKULL.x + bx * c + bz * sn, wz = SKULL.z - bx * sn + bz * c;
-      const fx = -(Q.dx * c + Q.dz * sn), fz = -(-Q.dx * sn + Q.dz * c); UNDER.surf = { x: wx, z: wz, y: water + Q.yR, yaw: Math.atan2(-fx, -fz) }; ugGo(4, "top"); } }
+      const fx = -(Q.dx * c + Q.dz * sn), fz = -(-Q.dx * sn + Q.dz * c); UNDER.surf = { x: wx, z: wz, y: water + Q.yR, yaw: Math.atan2(-fx, -fz) }; ugGo(4, "fall"); } }
 }
 function skCaveFog() {                                               // (4.55) in the tunnel: dark, the far end fading to black (just before the picture is drawn)
   if (!scene.fog) return;
@@ -14232,7 +14373,7 @@ function vrAfterMove(dt) {                                // carry the play spac
   vrHudParts();
   if (VRUI.on) { if (vrMap) vrMap.visible = false; mptHide(); if (GEO.globe) GEO.globe.visible = false; return; }   // a menu is open (the game going on behind it): no map, no wrist
   const off = vr.off, main = vr.main;
-  watchTick(I);                                              // the watch (endless land), always on the left wrist
+  watchTick(I); hellArrowTick(I);                            // the watch (endless land), always on the left wrist
   if (off) {
     wrist.visible = false;                                   // the wrist's info lives on the map now; messages float in front of you
     if (vr.lootT > 0 && vr.lootMsg && vr.lootMsg !== vr.banWas) { vr.banWas = vr.lootMsg; vrBanner(vr.lootMsg, Math.min(3.5, vr.lootT), vr.lootT >= 4 ? 1 : 0); }   // pickups and points just buzz and ding; only the big ones (drowned, the giant tree) show

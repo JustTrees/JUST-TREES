@@ -20,7 +20,7 @@ What the game is, where everything lives, how to build and test it, the design d
 
 ---
 
-## 2. The game now (v4.60)
+## 2. The game now (v4.61)
 
 ### Modes
 - **Hiking** (no guns, no fog; **in a headset, solo or online, the map is Island = the 3 km XXXL island, or Endless** — 2.19, `set.hikeMap`, `HIKEMAP`; PC/phone hiking keeps the normal sizes), **Hunting** (animals; VR has loot guns, bow, grenades; Prehistoric switch = dinosaurs), **PvP** (VR: solo against bots, or online with bots filling the room; PC/phone have the old bots version, on hold). **Online works in every mode** (2.00).
@@ -815,6 +815,32 @@ The owner reported freezes again on PC, in Deathmatch and Treeocashing: sometime
 - **No map while riding.** The off-hand trigger is the throttle, so it no longer opens the map.
 - **The low bar (clock, shield, health, kills) is locked to the view.** `VHUD.m.onBeforeRender` places it from the camera actually being drawn, so it no longer trails behind when you move or jump.
 
+### 4.61: Hell, part 1: the fall in, the looping volcano land, hell caches and ranks
+- **The way in.** The gate of bones (and the Gear Lab portal button) call `ugGo(4, "fall")`. The screen stays black for 2.2 s while the wind grows (`hellWind`), then the land fades in below you. You fall from 240 m up (`UNDER.fall` in `ugMove`), with no steering and no flying, and land with a thud by the gate back up. `ugEnter(4, "top")` still drops you straight onto the ground (used by tests).
+- **The land loops.** It's one square, 1200 m across (`UW_PER`), with no wall: walk off one edge and you come in on the other.
+  - The terrain is built once (`uwMesh`: a 240 x 240 height grid, 5 m cells) in 36 pieces of 200 m (`L.chunks`). Each frame `uwWrapTick` puts each piece at its nearest copy to you; trees and bones show within about 260 m.
+  - The player's own coordinates aren't wrapped. Floors, trees and lava are read through the square (`uwM`, `uwW`, `uwFloor`, `uwTreeAt`, `uwLavaAt`).
+  - Beasts are moved to their nearest copy each tick (`uwBeastTick`). Doors move with their piece of land, and the door check uses the wrapped distance.
+- **The land itself** (`uwH`):
+  - three volcanoes (`UW_VOL`), each with a crater, a lava lake and glowing cooled-lava runs down its sides (`uwFlow`);
+  - cliffs in steps, rivers of lava, and a canyon with lava at the bottom;
+  - noise made to join up across the edges (`uwTile`);
+  - 1300 dead trees and bones everywhere.
+  The low lava is a plane that follows you, fading into the haze (`uFogC`/`uFogF`). The volcanoes throw lava bombs (`L.bombs`) that splash and burn you if close.
+- **Hell caches and ranks** (`HELL`, `hellReset`, `hellCacheOpen`).
+  - 14 bone-and-iron chests, each with a red light beam rising from it.
+  - Walk up to one to open it: rank +1, up to 10. Each trip down starts again at rank 1.
+  - The watch's arrow (`hellArrowTick`) points flat along the ground to the nearest unopened cache. It sits on the left wrist in VR, and low on the left of the view on a PC.
+- **Fix:** `enLight` (the hour's light, 10 times a second) no longer runs underground. It was turning the fog grey and washing far hills white.
+- **Test:** `dev/test_underworld.py` now covers:
+  - the fall and the landing;
+  - the edge join, walking over the edge, and land drawn beyond it;
+  - a beast coming round the loop;
+  - the crater lava and the bombs;
+  - opening a cache (rank 2) and the arrow pointing at it;
+  - and, as before, bites, lava, the storm and the way back up.
+- **Next:** hell weapons by rank (club, bone axe, flaming bow, flaming slingshot, demon crossbow, twin hell swords, Hell Gun), ogres and giants, the skull lavafall at full rank, then the sphere at the centre of Hell and the shape-shifting boss.
+
 ## 3. How to build and test
 
 - **Edit with a Python patch script** in the scratchpad that replaces exact strings in a copy of `index.html`, **asserting each old string's count**; bump `VERSION` and `<title>`; build to the scratchpad, copy to `index.html` when tests pass.
@@ -1105,6 +1131,7 @@ The owner reported freezes again on PC, in Deathmatch and Treeocashing: sometime
 - **4.58** Undid the 4.56 coloured-pencil shader changes (suspected cause of the PC freezes).
 - **4.59** Skull Rock: winding ways to a bone catacomb (gate of bones to the new Underworld) and a blue-torch stone tomb; the Underworld (fire sky, storms, black rain, lightning, lava, dead forest, skeleton beasts); old tree portals removed.
 - **4.60** Vehicles drawn without the one-frame lag (no shake or jump in VR); no map while riding; the health bar locked to the view.
+- **4.61** Hell part 1: fall in from 240 m; a 1.2 km looping volcano land (3 volcanoes, lava bombs, canyon, cliffs); 14 hell caches and ranks 1–10 with a watch arrow; fixed grey fog underground.
 - **2.86** **Rule from Ron: new Treeocashing features go into ONLINE Treeocashing (Dev) first** (`geoNet()`), solo public Treeocashing stays as is. Online, the tent (#14) is a **hammock** (`giNm`/`giDesc`, rolled model): hold it, trigger at a trunk (`hamTrunk`: an obstacle with a trunk radius `tr`, hand 0.2–2.6 m up), then a second trunk 3–5 m away (`HAMMOCK`) → `hamMesh` (sagging cloth, ropes, rings). Trigger at it at night (21:00–05:00, `sleepNight`) → `sleepStart`; hold 1.2 s to pack it. **Sleep:** `GEO.sleep` phases settle (fade, lie at the hammock looking up, no forced view tilt for comfort) → blink ×3 → dark → rise (3.2 m out of the body) → ghost. While asleep P stays at the body (AI, chunks, globe, network all use it); your view is `GEO.sleep.view` (`vrTick`/`vrAfterMove` use it), `update` → `sleepMove` (left stick flies where you look 32 m/s, right stick up/down, ≤1.2 km from the body, ≥0.8 m above ground, ≤400 m up). Ghost look: `GEO.ghostK` → desaturated blue grading, fog, stars, brighter exposure at night, a blue multiply sphere, drifting sparkles; hint "B: wake up …". Others see your body at the hammock (`sleepBody` in the "s" message). `sleepTick` checks 4×/s: a hit → wake at once; a predator ≤70 m or any animal ≤12 m or a player ≤60 m → warn (heartbeat, red pulse, 1.4 s) → yanked back, standing beside the hammock. B wakes any time; daylight wakes you. Guns, marks, the pack, fruit etc. are off while asleep; health +0.6/s (test_286).
 - **2.85** Sunset/sunrise no longer snap to blue: `setLighting` used to switch from sun to moon in one frame at sun −4° (sun light colour/direction/intensity, hemisphere fill, leaf glow, soft shadows, the water's highlight) and to switch the plum dusk tint at +2°. Now `sw = smooth(-9, -1, el)` crossfades every one of them (directions blended and normalised), and the dusk tint fades with `smooth(4, 0, el)`. Biggest one-minute change across dusk: 0.85 → 0.026.
 - **2.84** **Gun Lab** (Dev menu; the Dev menu rearranged: Workshop on top, Map Lab · Gear Lab, Gun Lab · Online Treeocashing): a hunting island (medium, sparse trees, gentle, no dinosaurs; your old map settings come back after) with every gun at the chosen stars. `gunLabRange` picks the clearest of 32 directions from where you stand and puts dummies at ~10/25/50/100/200/400 m, each a little to the side (none in front of another) on dry ground, with a yellow pole and a label (distance, shield/health bars, last hit, then "N hits (h head) · t s" when it drops; back up after 2.5 s). Bullets: `gunLabHit` (head sphere .14 at 1.62 m, body cylinder .25) in `bulletStep`, damage via `shotDmg` (so the sniper's distance rule and head × count). Y → "Gun Lab tools" (`gunlab` panel): per gun damage, fire rate (shots a minute), magazine, bullet speed, reach, recoil ×, head shot ×, size ×, auto/semi; stars 1–5; shield on/off; standing/strafing; re-lay the range; reset gun/all. Tweaks saved in "jt-guntune" and only applied inside the Gun Lab (`gunLabApply`; `generate` restores the game's numbers). New gun fields used everywhere with defaults: `W.recoil` (×1), `W.head` (2), `W.size` (1) (test_284).
