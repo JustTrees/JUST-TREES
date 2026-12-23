@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.59";              // Just Trees
+const VERSION = "4.60";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -14190,6 +14190,18 @@ function vrTick(dt) {
   if (off && edge("ymenu", off.b)) { if (!(MP.code && mpOpen().length)) pause(); vruiOpen("pause"); return; }        // tap Y: the game menu (online with others, the game doesn't stop)
   vr.climbing = climbTick(dt, I);
 }
+/* (4.60) The headset draws this frame from where the play space was put LAST frame (a new place only counts from the next frame), so
+   anything that carries you (the jet ski, the boat, a bike or buggy) was drawn one frame ahead of your eyes: it shook, and a slow frame
+   made it jump forward. Now, for drawing only, the vehicle you're on is put where it was against last frame's play space; it goes back
+   right after (the next frame starts from the true spot). */
+const _m4a = new THREE.Matrix4(), _m4b = new THREE.Matrix4(), _UNIT3 = new THREE.Vector3(1, 1, 1), VLAG = { W: null, keep: [], sc: new THREE.Vector3() };
+function vrLagUndo() { for (const k of VLAG.keep) { k[0].position.copy(k[1]); k[0].quaternion.copy(k[2]); k[0].updateMatrixWorld(true); } VLAG.keep.length = 0; }
+function vrLagFix(Wn) {
+  vrLagUndo(); const had = !!VLAG.W; if (!had) { VLAG.W = new THREE.Matrix4(); VLAG.Wp = new THREE.Matrix4(); } const Wp = VLAG.Wp.copy(VLAG.W); VLAG.W.copy(Wn); if (!had) return;
+  const objs = [JET.ride && JET.ride.J.obj, LV.ride && LV.ride.V.obj, BT.ride && BT.ride.V.obj]; if (!objs[0] && !objs[1] && !objs[2]) return;
+  const Dm = _m4b.copy(Wn).invert().premultiply(Wp);                  // last frame's play space against this frame's
+  for (const o of objs) { if (!o) continue; VLAG.keep.push([o, o.position.clone(), o.quaternion.clone()]); o.updateMatrix(); _m4a.multiplyMatrices(Dm, o.matrix); _m4a.decompose(o.position, o.quaternion, VLAG.sc); o.updateMatrixWorld(true); }
+}
 function vrAfterMove(dt) {                                // carry the play space along with this frame's walking and turning
   mpDeadHold();
   const I = vr.I; if (!I) return;
@@ -14214,6 +14226,7 @@ function vrAfterMove(dt) {                                // carry the play spac
   if (vr.base && typeof XRRigidTransform !== "undefined") {
     const q = _q1.setFromAxisAngle(_UPv, -vr.yaw), p = _v1.set(-vr.ox, -vr.oy, -vr.oz).applyQuaternion(q);
     renderer.xr.setReferenceSpace(vr.base.getOffsetReferenceSpace(new XRRigidTransform({ x: p.x, y: p.y, z: p.z, w: 1 }, { x: q.x, y: q.y, z: q.z, w: q.w })));
+    vrLagFix(_m4a.compose(p, q, _UNIT3).invert());
   }
   // wrist, map, mark, comfort vignette
   vrHudParts();
@@ -14224,7 +14237,8 @@ function vrAfterMove(dt) {                                // carry the play spac
     wrist.visible = false;                                   // the wrist's info lives on the map now; messages float in front of you
     if (vr.lootT > 0 && vr.lootMsg && vr.lootMsg !== vr.banWas) { vr.banWas = vr.lootMsg; vrBanner(vr.lootMsg, Math.min(3.5, vr.lootT), vr.lootT >= 4 ? 1 : 0); }   // pickups and points just buzz and ding; only the big ones (drowned, the giant tree) show
     if (vr.lootT <= 0) vr.banWas = null;
-    const mapWas = vrMap.visible; vrMap.visible = off.trig > .6 && !(GEO.on && GEO.held === "rod");   // (holding the rod, that trigger is your finger on the line)
+    const mapWas = vrMap.visible; vrMap.visible = off.trig > .6 && !(GEO.on && GEO.held === "rod") && !JET.ride && !LV.ride && !BT.ride;   // (4.60: riding, the triggers are the throttle: no map in your face)
+      // (holding the rod, that trigger is your finger on the line)
     if (vrMap.visible) { _v2.copy(off.rayPos).sub(I.head); _v2.y = 0; if (_v2.lengthSq() > 1e-6) _v2.normalize(); vrMap.position.copy(off.rayPos).add(_v1.set(0, .235, 0)).addScaledVector(_v2, .07); vrMap.lookAt(I.head);   /* higher and a bit out in front, clear of the hand */
       const geoZ = GEO.on && GLOBE && GLOBE.pic; if (geoZ) geoMapTick(I, main, dt);   // the gun-hand stick zooms out to the whole planet
       const zMoved = geoZ && Math.abs(GEO.mz - (GEO.mzD ?? -1)) > .015;
@@ -20720,12 +20734,11 @@ function pvpHud(I, dt) {
     const cv = document.createElement("canvas"); cv.width = 512; cv.height = 190;
     VHUD.m = new THREE.Mesh(new THREE.PlaneGeometry(.3, .111), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
     VHUD.m.renderOrder = 996; VHUD.m.frustumCulled = false; VHUD.m.userData.cv = cv; scene.add(VHUD.m);
+    VHUD.loc = new THREE.Matrix4().compose(new THREE.Vector3(0, -.27, -.72), new THREE.Quaternion().setFromEuler(new THREE.Euler(.32, 0, 0)), new THREE.Vector3(1, 1, 1));
+    VHUD.m.onBeforeRender = (r, s, cam) => { const C = r.xr.isPresenting ? r.xr.getCamera() : cam; VHUD.m.matrixWorld.multiplyMatrices(C.matrixWorld, VHUD.loc); };   // (4.60) fixed to your view as it's drawn: no lag when you move or jump
   }
   VHUD.m.visible = show; if (!show) { VHUD.init = false; return; }
-  const want = _v1.set(0, -.27, -.72).applyQuaternion(I.headQ).add(I.head);              // follows your head gently, low in your view
-  if (!VHUD.init) { VHUD.p.copy(want); VHUD.q.copy(I.headQ); VHUD.init = true; }
-  VHUD.p.lerp(want, 1 - Math.exp(-dt * 30)); VHUD.q.slerp(I.headQ, 1 - Math.exp(-dt * 30));   // (stays put in your view)
-  VHUD.m.position.copy(VHUD.p); VHUD.m.quaternion.copy(VHUD.q); VHUD.m.rotateX(.32);
+  VHUD.m.position.copy(_v1.set(0, -.27, -.72).applyQuaternion(I.headQ).add(I.head)); VHUD.m.quaternion.copy(I.headQ); VHUD.m.rotateX(.32);   // (low in your view; locked to the view as it's drawn, see onBeforeRender)
   const zs = zoneStatus(), zout = !!(zone && zone.out > .2), key = [Math.ceil(MP.roundLeft || 0), hunt.score, gameMode, Math.round(MP.hp), Math.round(MP.sh), MP.kills, MP.pts, MP.dmg | 0, MP.dead > 0, zs, zout, GEO.on ? Math.round(GEO.food) + "/" + Math.round(GEO.water) + "/" + GEO.found.size : "", MP.code ? 1 : 0].join("|"); if (key === VHUD.key) return; VHUD.key = key;
   const g = VHUD.m.userData.cv.getContext("2d"); g.clearRect(0, 0, 512, 190);
   const bar = (y, v, col, label) => { g.fillStyle = "rgba(255,255,255,.12)"; uiRound(g, 26, y, 460, 26, 9); g.fill(); if (v > 0) { g.fillStyle = col; uiRound(g, 26, y, Math.max(18, 460 * v / 100), 26, 9); g.fill(); }
@@ -24020,7 +24033,7 @@ function cullTiles() {
 const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 let last = performance.now(), infoT = 0, mapT = 0;
 function loop(now) {
-  fpsTick((now - last) / 1000); const pf0 = DEV.ok ? perfT() : 0;
+  vrLagUndo(); fpsTick((now - last) / 1000); const pf0 = DEV.ok ? perfT() : 0;
   const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now;
   if (state === "play" || state === "fly") { if (!UNDER.on) updatePrecip(dt, now); soundTick(dt); }
   if (vr.on && VRUI.root && (VRUI.on || VRUI.fadeV > 0 || VRUI.fadeGo)) vruiTick(dt);
