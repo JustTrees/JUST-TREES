@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.61";              // Just Trees
+const VERSION = "4.62";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -8591,7 +8591,7 @@ function uwWrapTick(L, hx, hz, dt) {                                // each piec
     const g = uwFloor(L, B.p.x, B.p.z); if (B.p.y < g + .5 || B.p.y < -20) { B.on = false; B.m.visible = false;
       const wp = new THREE.Vector3(UG_X + B.p.x, L.Y + g + .3, UG_Z + B.p.z), d = Math.hypot(B.p.x - hx, B.p.z - hz);
       if (d < 260) { geoPop(wp, 0xff6a20, 26, "splash"); const k = Math.max(.1, 1 - d / 260); gunFoley([[d / 340, 70, 1.2, .5 * k], [d / 340, 900, .2, .2 * k]]); }
-      if (d < 4.5 && !(MP.dead > 0) && Math.abs(P.y - L.Y - g) < 4) { MP.hp -= 35 * (1 - d / 6); MP.hurt = Math.max(MP.hurt || 0, 1); buzz("L", 1, 200); buzz("R", 1, 200); if (MP.hp <= 0) GEO.killedBy = "a lava bomb"; } } }
+      if (d < 4.5 && !(MP.dead > 0) && Math.abs(P.y - L.Y - g) < 4) { MP.hp -= 35 * (1 - d / 6) * hellArmor(); MP.hurt = Math.max(MP.hurt || 0, 1); buzz("L", 1, 200); buzz("R", 1, 200); if (MP.hp <= 0) GEO.killedBy = "a lava bomb"; } } }
   // the hell caches: walk up to one to open it
   const H = HELL; let best = null, bd = 1e9;
   for (const Q of L.caches) { const dx = uwW(Q.x - hx), dz = uwW(Q.z - hz), d = Math.hypot(dx, dz);
@@ -8605,13 +8605,12 @@ function uwWrapTick(L, hx, hz, dt) {                                // each piec
    nearest one. Rank 10 is full rank. Each trip down starts over. ---- */
 const HELL = { rank: 1, aim: null, aimD: 0, arrow: null, wind: null };
 function hellSay(t, s = 3.5) { if (vr.on) vrBanner(t, s, 1); else flashHint(t); }
-function hellReset(L) { HELL.rank = 1; HELL.aim = null; for (const Q of L.caches) { Q.open = false; const u = Q.m.userData; u.lid.rotation.x = 0; u.beam.visible = true; u.seam.material.color.setRGB(2.4, .35, .08); } }
+function hellReset(L) { HELL.rank = 1; HELL.aim = null; HELL.weapon = "club"; HELL.owned = new Set(["club"]); HELL.swing = null; for (const S of HELL.shots) { scene.remove(S.m); if (S.fire) scene.remove(S.fire); } HELL.shots = []; for (const Q of L.caches) { Q.open = false; const u = Q.m.userData; u.lid.rotation.x = 0; u.beam.visible = true; u.seam.material.color.setRGB(2.4, .35, .08); } }
 function hellCacheOpen(L, Q) {
   Q.open = true; const u = Q.m.userData; u.beam.visible = false; u.seam.material.color.setRGB(.2, .05, .02);
   geoPop(new THREE.Vector3(UG_X + Q.x, L.Y + Q.y + .8, UG_Z + Q.z), 0xff4a18, 40, "splash");
   gunFoley([[0, 220, .5, .35], [.08, 330, .5, .3], [.16, 440, .7, .3], [0, 60, 1.2, .4]]); buzz("L", .8, 150); buzz("R", .8, 150);
-  if (HELL.rank < 10) HELL.rank++;
-  hellSay(HELL.rank >= 10 ? "Hell cache! Rank 10 of 10: full rank" : "Hell cache! Rank " + HELL.rank + " of 10", 4);
+  if (HELL.rank < 10) { HELL.rank++; const got = hellRankUp(); hellSay((HELL.rank >= 10 ? "Hell cache! Rank 10 of 10: full rank" : "Hell cache! Rank " + HELL.rank + " of 10") + (got ? " · " + got : ""), 4.5); }
 }
 function hellArrowTick(I) {                                         // the watch's arrow: points flat along the ground to the nearest hell cache
   const L = UNDER.cur, on = !!(L && L.wrap && UNDER.on && state === "play" && !UNDER.fall && HELL.aim && !VRUI.on);
@@ -8679,6 +8678,160 @@ function uwldTick(L, I, dt, t) {                                     // each fra
   uwBeastsTick(L, dt);
 }
 const _uwFl = new THREE.Color(.9, .8, 1);
+/* ---- (4.62) Hell's weapons. You come down with a club; each rank can bring a new one: the bone axe, the flaming bow (one hit sets a beast
+   alight: it doesn't fall, it runs off burning and dies), the flaming slingshot (a glowing BB loads itself after every shot: keep firing),
+   the demon crossbow, twin hell swords (one in each hand) and the Hell Gun (slow and dead accurate, three a second, every round sets them
+   alight). Ranks 5, 8 and 9 make you tougher instead. All of them oversized and ugly. In Hell they replace your guns: the gun-hand A
+   button (a PC: F) changes weapon, the trigger swings or shoots; in a headset a real swing hits too. ---- */
+const HW_ORDER = ["club", "axe", "bow", "sling", "xbow", "swords", "gun"];
+const HW = {
+  club:   { name: "Club", rank: 1, melee: 1, dmg: 45, cool: .45, reach: 2.6 },
+  axe:    { name: "Bone axe", rank: 2, melee: 1, dmg: 80, cool: .55, reach: 2.9 },
+  bow:    { name: "Flaming bow", rank: 3, shot: "arrow", dmg: 40, cool: .75, sp: 62, g: .45, ignite: 1 },
+  sling:  { name: "Flaming slingshot", rank: 4, shot: "bb", dmg: 30, cool: .22, sp: 48, g: .6 },
+  xbow:   { name: "Demon crossbow", rank: 6, shot: "bolt", dmg: 230, cool: 1.1, sp: 95, g: .15 },
+  swords: { name: "Twin hell swords", rank: 7, melee: 1, dual: 1, dmg: 85, cool: .28, reach: 2.7 },
+  gun:    { name: "Hell Gun", rank: 10, shot: "round", dmg: 70, cool: 1 / 3, sp: 170, g: 0, ignite: 1 } };
+const HW_TOUGH = [5, 8, 9];
+Object.assign(HELL, { weapon: "club", owned: new Set(["club"]), cool: 0, coolOff: 0, swing: null, models: {}, shots: [], prevTip: {}, pcAlt: 0 });
+function hellOn() { const L = UNDER.cur; return !!(UNDER.on && L && (L.wrap || L.sph)); }
+function hellArmor() { return 1 - .15 * HW_TOUGH.filter(r => HELL.rank >= r).length; }
+function hellDmgMul() { return 1 + .1 * (HELL.rank - 1); }
+function hellRankUp() {                                             // a new rank: a new weapon, or tougher skin
+  const k = HW_ORDER.find(w => HW[w].rank === HELL.rank);
+  if (k) { HELL.owned.add(k); HELL.weapon = k; return "New weapon: " + HW[k].name; }
+  if (HW_TOUGH.includes(HELL.rank)) return "Tougher: you take less damage";
+  return "";
+}
+const HWM = {};
+function hwMats() {
+  if (HWM.v) return HWM; HWM.v = new THREE.MeshBasicMaterial({ vertexColors: true }); HWM.iron = HWM.v;
+  HWM.glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, .5, .1), toneMapped: false }); HWM.hot = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.4, .35), toneMapped: false });
+  HWM.line = new THREE.LineBasicMaterial({ color: 0x3a1a10 }); return HWM;
+}
+const hwLit = (base, sp) => (x, y, z, nx, ny, nz) => { const k = .5 + .5 * Math.max(0, nx * .3 + ny * .75 + nz * .45), n = sp ? skNoise(x * 30, y * 30, z * 30, 17) * sp : 0; return [base[0] * k * (1 + n), base[1] * k * (1 + n), base[2] * k * (1 + n)]; };
+const HW_BONE = [.82, .74, .6], HW_IRON = [.55, .48, .45], HW_DARK = [.25, .16, .13], HW_BLOOD = [.45, .08, .05];
+function hwPart(geo, col, sp) { return bonePaint(geo.index ? geo.toNonIndexed() : geo, hwLit(col, sp)); }
+function hwMesh(parts, mat) { return new THREE.Mesh(boneMerge(parts), mat); }
+function hwCyl(r0, r1, len, z0, z1, seg = 8) { const g = new THREE.CylinderGeometry(r1, r0, len, seg); g.rotateX(-Math.PI / 2); g.translate(0, 0, (z0 + z1) / 2); return g; }   // along -z from z0 to z1
+function hwSpikes(parts, n, r, z0, z1, len, col) { for (let i = 0; i < n; i++) { const a = i * 2.39996, z = z0 + (z1 - z0) * ((i * .618) % 1), c = new THREE.ConeGeometry(.025 * len / .14, len, 5); c.translate(0, len / 2, 0); c.rotateZ(-a); c.translate(Math.sin(a) * r, Math.cos(a) * r, z); parts.push(hwPart(c, col)); } }
+function hwModel(k) {                                               // forward is -z, the hand at the origin
+  const M = hwMats(), g = new THREE.Group(), P = [], I = [], G = []; g.userData = { tip: new THREE.Vector3(0, 0, -1), muzzle: new THREE.Vector3(0, 0, -.5) };
+  if (k === "club") { P.push(hwPart(hwCyl(.035, .04, .45, .1, -.35), HW_DARK, .3), hwPart(hwCyl(.06, .14, .8, -.35, -1.15, 9), HW_BONE, .35));
+    hwSpikes(I, 14, .11, -.55, -1.1, .14, HW_IRON); const sk = skullGeo(0); sk.scale(.22, .22, .22); sk.translate(0, 0, -1.2); P.push(hwPart(sk, HW_BONE, .4)); g.userData.tip.set(0, 0, -1.2); }
+  if (k === "axe") { P.push(hwPart(hwCyl(.032, .028, 1.05, .2, -.85), HW_BONE, .4)); for (const z of [.2, -.85]) { const s = new THREE.SphereGeometry(.055, 8, 6); s.translate(0, 0, z); P.push(hwPart(s, HW_BONE, .4)); }
+    const sh = new THREE.Shape(); sh.moveTo(0, -.12); sh.quadraticCurveTo(.28, -.3, .5, -.32); sh.lineTo(.42, -.12); sh.lineTo(.56, 0); sh.lineTo(.42, .12); sh.lineTo(.5, .32); sh.quadraticCurveTo(.28, .3, 0, .12); sh.closePath();
+    const b = new THREE.ExtrudeGeometry(sh, { depth: .045, bevelEnabled: false }); b.rotateY(Math.PI / 2); b.rotateZ(Math.PI / 2); b.translate(0, 0, -.62); b.rotateZ(0); I.push(hwPart(b, HW_IRON, .5));
+    const e = new THREE.BoxGeometry(.05, .018, .6); e.translate(.53, 0, -.62); G.push(e); hwSpikes(I, 4, .04, -.5, -.8, .1, HW_IRON); g.userData.tip.set(.5, 0, -.62); }
+  if (k === "bow") { const R = .62, t = new THREE.TorusGeometry(R, .035, 6, 28, 2.3); t.rotateZ(-1.15); t.rotateY(Math.PI / 2); t.translate(0, 0, R); P.push(hwPart(t, HW_BONE, .5));
+    const tip = [0, R * Math.sin(1.15), R - R * Math.cos(1.15)]; for (const s of [1, -1]) { const c = new THREE.ConeGeometry(.04, .22, 5); c.translate(0, s * (tip[1] + .1), tip[2]); if (s < 0) c.rotateX(0); I.push(hwPart(c, HW_IRON)); }
+    hwSpikes(I, 6, .04, -.1, .1, .08, HW_IRON); const sg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, tip[1], tip[2]), new THREE.Vector3(0, -tip[1], tip[2])]); g.add(new THREE.Line(sg, M.line));
+    const ar = new THREE.Group(), sh = new THREE.Mesh(hwCyl(.012, .012, .9, tip[2], tip[2] - .9, 5), new THREE.MeshBasicMaterial({ color: 0x2a1a12 })), hd = new THREE.Mesh(new THREE.ConeGeometry(.03, .1, 5).rotateX(-Math.PI / 2).translate(0, 0, tip[2] - .95), M.hot);
+    ar.add(sh, hd); g.add(ar); g.userData.ammo = ar; g.userData.flames = [new THREE.Vector3(0, tip[1] + .2, tip[2]), new THREE.Vector3(0, -tip[1] - .2, tip[2]), new THREE.Vector3(0, 0, tip[2] - .95)]; g.userData.muzzle.set(0, 0, -.4); }
+  if (k === "sling") { const s = 1.6; P.push(hwPart(hwCyl(.03 * s, .028 * s, .2 * s, .05, -.27, 7).rotateX(Math.PI / 2).translate(0, -.08 * s, -.08), HW_BONE, .4));
+    for (const sx of [-1, 1]) { const a = new THREE.CylinderGeometry(.018 * s, .022 * s, .26 * s, 6); a.translate(0, .13 * s, 0); a.rotateZ(-sx * .45); a.translate(0, .02, -.08); P.push(hwPart(a, HW_BONE, .4)); }
+    const fy = .02 + .23 * s * Math.cos(.45), fx = .23 * s * Math.sin(.45); hwSpikes(I, 5, .03, -.06, -.1, .07, HW_IRON);
+    for (const sx of [-1, 1]) { const l = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(sx * fx, fy, -.08), new THREE.Vector3(0, fy - .02, .2)]); g.add(new THREE.Line(l, M.line)); }
+    const bb = new THREE.Mesh(new THREE.SphereGeometry(.035, 10, 8), M.hot); bb.position.set(0, fy - .02, .2); g.add(bb); g.userData.ammo = bb; g.userData.muzzle.set(0, fy, -.12); g.userData.flames = [new THREE.Vector3(fx, fy, -.08), new THREE.Vector3(-fx, fy, -.08)]; }
+  if (k === "xbow") { const st = new THREE.BoxGeometry(.09, .11, .85); st.translate(0, 0, -.25); P.push(hwPart(st, HW_DARK, .4)); const bt = new THREE.BoxGeometry(.11, .16, .2); bt.translate(0, -.04, .2); P.push(hwPart(bt, HW_BONE, .4));
+    const pr = new THREE.TorusGeometry(.42, .03, 6, 22, 2.2); pr.rotateZ(-1.1 - Math.PI / 2); pr.rotateX(Math.PI / 2); pr.translate(0, .04, -.62 + .42 * .45 + .1); I.push(hwPart(pr, HW_IRON, .5));
+    for (const sx of [-1, 1]) { const h = new THREE.ConeGeometry(.035, .28, 6); h.rotateX(-.9); h.rotateZ(sx * .5); h.translate(sx * .07, .14, -.55); P.push(hwPart(h, HW_BONE, .3)); }
+    const sk = skullGeo(2); sk.scale(.16, .16, .16); sk.translate(0, .06, -.7); P.push(hwPart(sk, HW_BONE, .4));
+    const bo = new THREE.Mesh(hwCyl(.014, .014, .6, .05, -.55, 5), M.glow); bo.position.y = .07; g.add(bo); g.userData.ammo = bo; g.userData.muzzle.set(0, .07, -.72); }
+  if (k === "swords") { const sh = new THREE.Shape(); sh.moveTo(-.055, 0); sh.lineTo(-.06, .7); sh.lineTo(-.09, .78); sh.lineTo(-.04, .9); sh.lineTo(0, 1.18); sh.lineTo(.04, .9); sh.lineTo(.09, .78); sh.lineTo(.06, .7); sh.lineTo(.055, 0); sh.closePath();
+    const b = new THREE.ExtrudeGeometry(sh, { depth: .022, bevelEnabled: true, bevelThickness: .008, bevelSize: .012, bevelSegments: 1 }); b.translate(0, 0, -.011); b.rotateX(-Math.PI / 2); b.translate(0, 0, -.12); I.push(hwPart(b, HW_IRON, .6));
+    const r = new THREE.BoxGeometry(.012, .03, .85); r.translate(0, 0, -.55); G.push(r);
+    const gd = new THREE.BoxGeometry(.32, .05, .06); gd.translate(0, 0, -.1); I.push(hwPart(gd, HW_DARK)); for (const sx of [-1, 1]) { const c = new THREE.ConeGeometry(.025, .16, 5); c.rotateZ(-sx * Math.PI / 2 - sx * .5); c.translate(sx * .2, .04, -.1); I.push(hwPart(c, HW_IRON)); }
+    P.push(hwPart(hwCyl(.028, .03, .22, .12, -.1, 7), HW_BLOOD, .4)); const pm = new THREE.SphereGeometry(.045, 8, 6); pm.translate(0, 0, .14); P.push(hwPart(pm, HW_BONE)); g.userData.tip.set(0, 0, -1.25); }
+  if (k === "gun") { const bd = new THREE.BoxGeometry(.13, .17, .62); bd.translate(0, .03, -.3); I.push(hwPart(bd, HW_DARK, .5)); I.push(hwPart(hwCyl(.045, .04, .6, -.58, -1.18, 10).translate(0, .05, 0), HW_IRON, .5));
+    const sr = hwCyl(.075, .07, .3, -.6, -.9, 8); sr.translate(0, .05, 0); I.push(hwPart(sr, HW_IRON, .3)); for (let i = 0; i < 4; i++) { const v = new THREE.BoxGeometry(.16, .012, .03); v.translate(0, .05, -.64 - i * .07); G.push(v); }
+    const dr = new THREE.CylinderGeometry(.11, .11, .1, 14); dr.rotateZ(Math.PI / 2); dr.translate(0, -.12, -.35); I.push(hwPart(dr, HW_IRON, .4)); const gr = new THREE.BoxGeometry(.05, .16, .07); gr.translate(0, -.1, -.02); P.push(hwPart(gr, HW_BONE, .4));
+    const sk = new THREE.BoxGeometry(.09, .13, .32); sk.translate(0, -.01, .16); P.push(hwPart(sk, HW_BONE, .5)); for (const sx of [-1, 1]) { const h = new THREE.ConeGeometry(.03, .22, 6); h.rotateX(-1.1); h.rotateZ(sx * .6); h.translate(sx * .06, .16, -.15); P.push(hwPart(h, HW_BONE, .3)); }
+    const sk2 = skullGeo(2); sk2.scale(.12, .12, .12); sk2.translate(0, .14, -.38); P.push(hwPart(sk2, HW_BONE, .4)); g.userData.muzzle.set(0, .05, -1.2); }
+  if (P.length) g.add(hwMesh(P, M.v)); if (I.length) g.add(hwMesh(I, M.iron)); if (G.length) g.add(new THREE.Mesh(boneMerge(G.map(x => bonePaint(x.index ? x.toNonIndexed() : x, () => [1, 1, 1]))), M.glow));
+  if (g.userData.flames) { const f = fireMake(g.userData.flames.length * 6, .09); f.frustumCulled = false; scene.remove(f); g.add(f); g.userData.fire = f; }
+  g.traverse(o => { o.frustumCulled = false; }); g.visible = false; scene.add(g); return g;
+}
+function hwGet(k, side) { const key = k + (side || ""); return HELL.models[key] || (HELL.models[key] = hwModel(k)); }
+function hwHideAll() { for (const m of Object.values(HELL.models)) m.visible = false; }
+function hwBeastC(A, out) { const hb = A.hb || (A.hb = hwBox(A)); return out.set(A.x, (A.y || 0) + hb.h * .55, A.z); }
+function hwBox(A) { try { A.root.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(A.root), s = b.getSize(new THREE.Vector3()); if (s.y > .3 && s.y < 40) return { h: s.y, r: Math.max(.5, (s.x + s.z) * .25) }; } catch (_) {} return { h: 1.4, r: .8 }; }
+const _hw1 = new THREE.Vector3(), _hw2 = new THREE.Vector3(), _hw3 = new THREE.Vector3(), _hwQ = new THREE.Quaternion();
+function hellTargets() { const out = []; for (const A of UGB.list) if (!A.dead && !A.gone) out.push(A); if (HELL.boss && HELL.boss.alive) out.push(HELL.boss.tgt); return out; }
+function hellHit(A, dmg, ign, from) {                               // a weapon of yours lands on a beast (or the boss)
+  if (A.isBoss) { bossHurt(A, dmg * hellDmgMul()); return; }
+  hitAnimal(A, from ? from.distanceTo(_hw3.set(A.x, A.y, A.z)) : 5, dmg * hellDmgMul(), false, null, 0);
+  if (ign && !A.dead) hellIgnite(A);
+}
+function hellIgnite(A) {                                            // on fire: it doesn't fall; it runs, burning, and burns out
+  if (A.dead || A.hellBurn > 0) return; A.hellBurn = A.uwk && A.uwk.big ? 5 : 4;
+  for (let i = 0; i < 3; i++) fireSpot(_hw3.set(A.x + (Math.random() - .5) * .6, (A.y || 0) + (A.hb ? A.hb.h * (.3 + i * .2) : .8), A.z + (Math.random() - .5) * .6), A, A.hellBurn + .4, 0);
+  gunFoley([[0, 300, .6, .25], [.05, 900, .4, .1]]);
+}
+function hellMelee(from, dir, W, tipP) {                            // a swing: everything in front of you in reach (or at the blade's tip)
+  let n = 0;
+  for (const A of hellTargets()) { const c = A.isBoss ? A.c : hwBeastC(A, _hw1), r = A.isBoss ? A.r : A.hb.r;
+    let hit = false; if (tipP) hit = tipP.distanceTo(c) < r + .45;
+    if (!hit) { _hw2.copy(c).sub(from); const d = _hw2.length(); if (d < W.reach + r) { _hw2.y *= .4; if (_hw2.normalize().dot(_hw3.copy(dir).setY(dir.y * .4).normalize()) > .55) hit = true; } }
+    if (hit) { hellHit(A, W.dmg, W.ignite, from); n++; } }
+  gunFoley(n ? [[0, 90, .25, .55], [0, 220, .15, .35], [.01, 1400, .05, .12]] : [[0, 500, .18, .08], [0, 260, .2, .06]]);   // a meaty thunk, or a whoosh
+  if (n) { buzz(set.hand === "right" ? "R" : "L", 1, 90); }
+  return n;
+}
+function hellShoot(k, from, dir) {                                  // something leaves your hand: an arrow, a BB, a bolt, a round
+  const W = HW[k], M = hwMats(); let m;
+  if (k === "bow") { m = new THREE.Group(); m.add(new THREE.Mesh(hwCyl(.012, .012, .9, .45, -.45, 5), new THREE.MeshBasicMaterial({ color: 0x2a1a12 })), new THREE.Mesh(new THREE.ConeGeometry(.03, .1, 5).rotateX(-Math.PI / 2).translate(0, 0, -.5), M.hot)); }
+  else if (k === "sling") m = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), M.hot);
+  else if (k === "xbow") m = new THREE.Mesh(hwCyl(.016, .016, .65, .3, -.35, 5), M.glow);
+  else m = new THREE.Mesh(hwCyl(.03, .03, .5, .25, -.25, 6), M.hot);
+  m.frustumCulled = false; scene.add(m); const fire = W.ignite || k === "sling" ? fireMake(10, .12) : null;
+  HELL.shots.push({ m, k, W, p: from.clone(), v: dir.clone().multiplyScalar(W.sp), t: 0, fire, fs: [] });
+  gunFoley(k === "gun" ? [[0, 70, .35, .5], [0, 160, .2, .4], [0, 2200, .04, .2]] : k === "xbow" ? [[0, 160, .25, .4], [.02, 600, .1, .2]] : k === "bow" ? [[0, 240, .25, .3], [.02, 900, .08, .12]] : [[0, 520, .1, .22], [.01, 1600, .04, .1]]);
+}
+function hellShotsTick(dt) {
+  const L = UNDER.cur;
+  for (let i = HELL.shots.length - 1; i >= 0; i--) { const S = HELL.shots[i]; S.t += dt; const p0 = _hw2.copy(S.p);
+    S.v.y -= 9.8 * S.W.g * dt * (L && L.sph ? 0 : 1); S.p.addScaledVector(S.v, dt); S.m.position.copy(S.p); S.m.quaternion.setFromUnitVectors(_hw3.set(0, 0, -1), _hw1.copy(S.v).normalize());
+    if (S.fire) { const pa = S.fire.geometry.attributes.position, ca = S.fire.geometry.attributes.color; S.fs.unshift(S.p.clone()); S.fs.length = Math.min(S.fs.length, 10);
+      for (let k = 0; k < 10; k++) { const q = S.fs[k] || S.p, f = 1 - k / 10; pa.setXYZ(k, q.x + (Math.random() - .5) * .1, q.y + (Math.random() - .5) * .1, q.z + (Math.random() - .5) * .1); ca.setXYZ(k, f, f * .4, f * .08); } pa.needsUpdate = ca.needsUpdate = true; }
+    let done = S.t > 4, hitA = null; const seg = _hw1.copy(S.p).sub(p0), sl = seg.length() || 1e-4;
+    if (!done) for (const A of hellTargets()) {
+      if (A.isBoss) { const c = A.c, t = Math.max(0, Math.min(1, _hw3.copy(c).sub(p0).dot(seg) / (sl * sl))); if (p0.clone().addScaledVector(seg, t).distanceTo(c) < A.r) { hitA = A; break; } continue; }
+      const hb = A.hb || (A.hb = hwBox(A)), n = Math.ceil(sl / .25), y0 = A.y || 0;                                           // its body: an upright column
+      for (let s2 = 0; s2 <= n; s2++) { const u = s2 / n, qx = p0.x + seg.x * u, qy = p0.y + seg.y * u, qz = p0.z + seg.z * u; if (qy > y0 - .1 && qy < y0 + hb.h && Math.hypot(qx - A.x, qz - A.z) < hb.r + .2) { hitA = A; break; } }
+      if (hitA) break; }
+    if (hitA) { hellHit(hitA, S.W.dmg, S.W.ignite, null); done = true; geoPop(S.p, 0xff5020, 10, "splash"); }
+    else if (!done && L && hellBelowGround(L, S.p)) { done = true; geoPop(S.p, 0xff7a30, 6, "splash"); }
+    if (done) { scene.remove(S.m); if (S.fire) { scene.remove(S.fire); S.fire.geometry.dispose(); } HELL.shots.splice(i, 1); } }
+}
+function hellBelowGround(L, p) { if (L.sph) return sphBelow(L, p); const [lx, lz] = ugLocal(p.x, p.z); return p.y < L.Y + ugFloor(L, lx, lz); }
+function hellWeaponTick(I, main, off, dt) {                         // (instead of the gun, while you're in Hell)
+  const k = HELL.weapon, W = HW[k]; HELL.cool -= dt; HELL.coolOff -= dt; hellShotsTick(dt);
+  if (main && edge("hwA", main.a)) { const own = HW_ORDER.filter(w => HELL.owned.has(w)); if (own.length > 1) { HELL.weapon = own[(own.indexOf(k) + 1) % own.length]; gunFoley([[0, 300, .12, .15], [.06, 200, .12, .12]]); vrBanner(HW[HELL.weapon].name, 1.5, 1); } }
+  hwHideAll(); if (!main || MP.dead > 0) return;
+  const sides = W.dual ? [["", main, set.hand === "right" ? "R" : "L"], ["o", off, set.hand === "right" ? "L" : "R"]] : [["", main, set.hand === "right" ? "R" : "L"]], t = performance.now() / 1000;
+  for (const [sd, h, bz] of sides) { if (!h) continue; const m = hwGet(k, sd); m.visible = true;
+    m.position.copy(h.rayPos); m.quaternion.copy(h.rayQ); if (PCX.on) { m.position.add(_hw1.set(sd ? -.22 : .2, -.12, -.05).applyQuaternion(h.rayQ)); }
+    const sw = HELL.swing && HELL.swing.sd === sd ? HELL.swing : null;                                   // the swing: up and over, down through
+    if (sw) { sw.t += dt; const u = sw.t / .26; m.rotateX(1.1 - 2.2 * smooth(0, 1, u)); if (!sw.did && u > .45) { sw.did = true; m.updateMatrixWorld(true); hellMelee(I.head, _hw2.set(0, 0, -1).applyQuaternion(h.rayQ), W, m.localToWorld(_hw1.copy(m.userData.tip))); } if (u >= 1) HELL.swing = null; }
+    else if (W.melee) m.rotateX(.35);
+    m.updateMatrixWorld(true);
+    if (W.melee && !PCX.on) { const tp = m.localToWorld(_hw1.copy(m.userData.tip)), pv = HELL.prevTip[sd]; HELL.prevTip[sd] = tp.clone();   // a real swing in the headset
+      const cd = sd ? HELL.coolOff : HELL.cool; if (pv && cd <= 0 && tp.distanceTo(pv) / Math.max(dt, 1e-3) > 3.4) { if (hellMelee(I.head, _hw2.copy(tp).sub(pv).normalize(), W, tp)) { if (sd) HELL.coolOff = W.cool; else HELL.cool = W.cool; } } }
+    const trig = PCX.on && W.dual ? (sd ? 0 : h.trig) : h.trig, cd = sd ? HELL.coolOff : HELL.cool;
+    if (trig > .6 && cd <= 0) {
+      if (W.melee) { if (!HELL.swing) { let s2 = sd; if (PCX.on && W.dual) { s2 = HELL.pcAlt ? "o" : ""; HELL.pcAlt ^= 1; } HELL.swing = { sd: s2, t: 0, did: false }; if (s2) HELL.coolOff = W.cool; else HELL.cool = W.cool; } }
+      else if (edge("hwT" + sd, trig) || k === "sling" || k === "gun") { HELL.cool = W.cool; const from = m.localToWorld(_hw1.copy(m.userData.muzzle)).clone(), dir = _hw2.set(0, 0, -1).applyQuaternion(h.rayQ).clone();
+        if (PCX.on) { dir.set(0, 0, -1).applyQuaternion(I.headQ); }
+        hellShoot(k, from, dir); buzz(bz, k === "gun" ? .9 : .5, 60); if (m.userData.ammo) m.userData.ammo.visible = false; }
+    } else if (trig <= .6) edge("hwT" + sd, trig);
+    if (m.userData.ammo && !m.userData.ammo.visible && HELL.cool < W.cool * .5) m.userData.ammo.visible = true;   // reloaded (it loads itself)
+    const F = m.userData.fire; if (F) { const pa = F.geometry.attributes.position, ca = F.geometry.attributes.color, fl = m.userData.flames;
+      for (let i = 0; i < pa.count; i++) { const q = fl[i % fl.length], u = (t * 1.7 + i * .37) % 1; pa.setXYZ(i, q.x + Math.sin(i * 7 + t * 9) * .02, q.y + u * .12, q.z + Math.cos(i * 5 + t * 8) * .02); const f = 1 - u; ca.setXYZ(i, f, f * .45, f * .1); } pa.needsUpdate = ca.needsUpdate = true; }
+  }
+}
+function sphBelow(L, p) { return false; }                           // (the centre of Hell: in the next part)
+function bossHurt(T, dmg) {}
 /* ---- the Underworld's beasts: skeletons of the land's animals, and charred raptors and a T. rex. Everything hunts you. ---- */
 const UW_KINDS = {
   wolf:    { st: "stalk", hp: 170, dmg: 16, walk: 2.4, run: 10.5, reach: 2.2, sense: 85, orb: 15, size: 1.1 },
@@ -8690,7 +8843,9 @@ const UW_KINDS = {
   elk:     { st: "brute", hp: 320, dmg: 26, walk: 1.8, run: 8.5, reach: 2.8, sense: 60 },
   gator:   { st: "brute", hp: 300, dmg: 30, walk: 1.2, run: 6.5, reach: 2.6, sense: 30 },
   raptor:  { st: "stalk", hp: 300, dmg: 24, walk: 3, run: 12.5, reach: 2.4, sense: 120, orb: 20, dino: 1, size: 1 },
-  trex:    { st: "brute", hp: 900, dmg: 45, walk: 1.7, run: 7, reach: 5.5, sense: 95, dino: 1 } };
+  trex:    { st: "brute", hp: 900, dmg: 45, walk: 1.7, run: 7, reach: 5.5, sense: 95, dino: 1 },
+  ogre:    { st: "brute", hp: 750, dmg: 40, walk: 1.7, run: 6.5, reach: 3.6, sense: 75, model: "bigfoot", size: 1.75, flesh: [.42, .5, .32] },   // (4.62) from rank 4
+  giant:   { st: "brute", hp: 2000, dmg: 65, walk: 1.5, run: 5, reach: 7, sense: 120, model: "yeti", size: 2.6, flesh: [.4, .32, .3], big: 1 } };   // (4.62) from rank 7
 function uwSkel(A) {                                               // a land animal turned to bone: bone-white, the ribs open to the dark, eyes that burn
   const tgt = A.qd ? A.qd.wrap : A.root; if (!tgt) return false;
   tgt.traverse(o => { if (!o.isMesh || !o.geometry) return; const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const bb = g.boundingBox, sx = bb.max.x - bb.min.x, sz = bb.max.z - bb.min.z, ax = sx > sz ? 0 : 2;
@@ -8709,28 +8864,31 @@ function uwSkel(A) {                                               // a land ani
 function uwSpawn(L, kind, d0, d1, at) {                            // somewhere out of sight, at least d0 away (from you, or from where you're arriving)
   const [px, pz] = at || ugLocal(P.x, P.z); for (let k = 0; k < 60; k++) { const a = Math.random() * 6.283, r = d0 + Math.random() * (d1 - d0), x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r;
     if (ugBlocked(L, x, z, 1.5) || uwFloor(L, x, z) < uwLavaAt(x, z) + .8) continue;
-    const D = UW_KINDS[kind], A = ugBeastMake(kind, L, x, z, D.size); if (!A) return null;
+    const D = UW_KINDS[kind], A = ugBeastMake(D.model || kind, L, x, z, D.size); if (!A) return null; A.uwKind = kind;
     A.hp = A.hpMax = D.hp; A.uwk = D; A.ugs = { st: "roam", t: 0, goal: null, cd: 0, dir: Math.random() < .5 ? 1 : -1, wait: 5 + Math.random() * 6, backT: 0 };
-    if (!D.dino) A.skel = uwSkel(A); ugEyes(A); return A; }
+    if (!D.dino && !D.flesh) A.skel = uwSkel(A); ugEyes(A); return A; }
   return null;
 }
 function uwBeastsEnter(L) {
-  UGB.uwT = 20; const at = [UW_ARR[0], UW_ARR[1]]; for (const k of ["wolf", "wolf", "bear", "boar", "elk", "panther", "moose"]) uwSpawn(L, k, 45, 150, at);   // (you're not down here yet: round where you'll arrive)
-  for (let i = 0; i < 3; i++) uwSpawn(L, "raptor", 110, 170, at); uwSpawn(L, "trex", 120, 190, at);
+  UGB.uwT = 20; const at = [UW_ARR[0], UW_ARR[1] - 6]; for (const k of ["wolf", "wolf", "bear", "boar", "elk", "panther", "moose"]) uwSpawn(L, k, 45, 150, at);   // (you're not down here yet: round where you'll land; rank 1: the skeletons only)
 }
+function uwPool() { const r = HELL.rank, k = ["wolf", "bear", "boar", "elk", "panther", "moose", "lion"]; if (r >= 3) k.push("raptor", "raptor"); if (r >= 4) k.push("ogre", "ogre"); if (r >= 6) k.push("trex"); if (r >= 7) k.push("giant", "ogre", "giant"); return k; }   // (4.62) worse the higher your rank
 function uwBeastsTick(L, dt) {                                     // more come while you're here; the dead are cleared away
   if ((UGB.uwT -= dt) <= 0) { UGB.uwT = 22 + Math.random() * 20; const live = UGB.list.filter(A => !A.dead).length;
-    if (live < 12) { const ks = Object.keys(UW_KINDS).filter(k => k !== "trex" || !UGB.list.some(A => A.kind === "trex" && !A.dead)); uwSpawn(L, ks[Math.floor(Math.random() * ks.length)], 90, 160); } }
+    if (live < 10 + HELL.rank) { const ks = uwPool().filter(k => k !== "trex" || !UGB.list.some(A => A.kind === "trex" && !A.dead)); uwSpawn(L, ks[Math.floor(Math.random() * ks.length)], 90, 160); }
+    UGB.uwT = Math.max(7, 22 - HELL.rank * 1.5) + Math.random() * 12; }
   for (let i = UGB.list.length - 1; i >= 0; i--) { const A = UGB.list[i]; if (A.dead && (A.deadT = (A.deadT || 0) + dt) > 45) { if (animalGroup) animalGroup.remove(A.root); const j = beasts.indexOf(A); if (j >= 0) beasts.splice(j, 1); if (A.eyes) for (const e of A.eyes) scene.remove(e); UGB.list.splice(i, 1); } }
 }
 function uwBeastTick(A, dt) {                                      // stalkers circle you and dart in; brutes come straight on; all of them bite
   { const [qx, qz] = ugLocal(P.x, P.z); A.ul = [qx - uwW(qx - A.ul[0]), qz - uwW(qz - A.ul[1])]; }   // (4.61) round the loop: it's where its nearest copy is
   const L = UGB.L, K = A.ugs, D = A.uwk, [px, pz] = ugLocal(P.x, P.z), [ax, az] = A.ul, dx = px - ax, dz = pz - az, d = Math.hypot(dx, dz), toP = Math.atan2(dx, dz), alive = !(MP.dead > 0);
-  if (!A.skel && !D.dino && A.qd) A.skel = uwSkel(A);
+  if (!A.skel && !D.dino && !D.flesh && A.qd) A.skel = uwSkel(A);
+  if (D.flesh && !A.tinted && A.qd) { A.tinted = true; A.root.traverse(o => { if (o.isMesh && o.material && o.material.color) { o.material = o.material.clone(); o.material.color.multiply(_hw1.set(...D.flesh)); } }); }   // (4.62) ogres green-grey, giants ash
   if (D.dino && A.qd && !A.dark) { A.dark = true; A.qd.wrap.traverse(o => { if (o.isMesh && o.material) { o.material = o.material.clone(); if (o.material.color) o.material.color.multiplyScalar(.28); if (o.material.emissive) o.material.emissive.setHex(0x1a0402); } }); }   // charred
   K.t += dt; K.cd -= dt;
-  if (A.flinch > .5 && K.st !== "back") { K.st = "back"; K.backT = 1 + Math.random(); } if (A.flinch) A.flinch = Math.max(0, A.flinch - dt * 2);
-  if (!alive || d > D.sense * 1.8) { if (K.st !== "roam") { K.st = "roam"; K.goal = null; } }
+  if (A.hellBurn > 0) { A.hellBurn -= dt; K.st = "flee"; if (A.hellBurn <= 0) { K.st = "roam"; hitAnimal(A, 10, D.big ? A.hpMax * .45 : A.hpMax * 3, false, null, 0); if (A.dead) return; } }   // (4.62) on fire: it runs, and burns out
+  if (A.flinch > .5 && K.st !== "back" && K.st !== "flee") { K.st = "back"; K.backT = 1 + Math.random(); } if (A.flinch) A.flinch = Math.max(0, A.flinch - dt * 2);
+  if (K.st !== "flee" && (!alive || d > D.sense * 1.8)) { if (K.st !== "roam") { K.st = "roam"; K.goal = null; } }
   let goal = null, sp = 0;
   if (K.st === "roam") { if (alive && d < D.sense) { K.st = D.st === "stalk" ? "circle" : "come"; K.t = 0; K.wait = 4 + Math.random() * 7; if (D.dino) dinoCall(A, "charge"); else predSay(A, false); }
     if (!K.goal || Math.hypot(K.goal[0] - ax, K.goal[1] - az) < 2 || K.t > 20) { K.t = 0; K.goal = [ax + (Math.random() - .5) * 40, az + (Math.random() - .5) * 40]; }
@@ -8739,10 +8897,11 @@ function uwBeastTick(A, dt) {                                      // stalkers c
     if (K.t > K.wait) { K.st = "charge"; K.t = 0; if (D.dino) dinoCall(A, "charge"); else predSay(A, true); } }
   else if (K.st === "come") { goal = [px, pz]; sp = D.walk * 1.6; if (d < 24) { K.st = "charge"; K.t = 0; if (D.dino) dinoCall(A, "charge"); else predSay(A, true); } }
   else if (K.st === "charge") { const w = Math.sin(K.t * 3.1) * Math.min(1, d / 15) * 5; goal = [px + Math.cos(toP) * w, pz - Math.sin(toP) * w]; sp = D.run;
-    if (d < D.reach && K.cd <= 0 && alive) { K.cd = 1.4; MP.hp -= D.dmg; MP.hurt = Math.max(MP.hurt || 0, .9); buzz("L", 1, 180); buzz("R", 1, 180); gunFoley([[0, 95, .35, .5], [.02, 300, .2, .3]]); if (MP.hp <= 0) GEO.killedBy = "the Underworld";
+    if (d < D.reach && K.cd <= 0 && alive) { K.cd = 1.4; MP.hp -= D.dmg * hellArmor(); MP.hurt = Math.max(MP.hurt || 0, .9); buzz("L", 1, 180); buzz("R", 1, 180); gunFoley([[0, 95, .35, .5], [.02, 300, .2, .3]]); if (MP.hp <= 0) GEO.killedBy = "the Underworld";
       K.st = "back"; K.backT = 1.2 + Math.random(); }
     if (K.t > 9) { K.st = D.st === "stalk" ? "circle" : "come"; K.t = 0; } }
   else if (K.st === "back") { goal = [ax - dx, az - dz]; sp = D.run * .6; if ((K.backT -= dt) <= 0) { K.st = D.st === "stalk" ? "circle" : "come"; K.t = 0; K.wait = 3 + Math.random() * 5; K.dir = -K.dir; } }
+  else if (K.st === "flee") { goal = [ax - dx * 2, az - dz * 2]; sp = D.run * 1.05; }
   let h = goal ? Math.atan2(goal[0] - ax, goal[1] - az) : A.yaw, moved = false;
   if (sp > 0 && goal && Math.hypot(goal[0] - ax, goal[1] - az) > .6) for (const da of [0, .45, -.45, .9, -.9, 1.5, -1.5]) { const hh = h + da, nx = ax + Math.sin(hh) * sp * dt, nz = az + Math.cos(hh) * sp * dt;
     if (!ugBlocked(L, nx, nz, D.dino && A.kind === "trex" ? 1.6 : .6) && uwFloor(L, nx, nz) > uwLavaAt(nx, nz) + .3) { h = hh; A.ul = [nx, nz]; moved = true; break; } }
@@ -8838,7 +8997,7 @@ function ugEnter(idx, at) {
   scene.fog.color.setHex(L.fogC); renderer.setClearColor(L.fogC); ugSound(L.name);
 }
 function ugLeave(to) {
-  if (!UNDER.on) return; UNDER.on = false; UNDER.cur = null; UNDER.idx = 0; UNDER.go = null; UNDER.fall = null; hellWind(false); ugBeastsClear();
+  if (!UNDER.on) return; UNDER.on = false; UNDER.cur = null; UNDER.idx = 0; UNDER.go = null; UNDER.fall = null; hellWind(false); ugBeastsClear(); if (typeof hwHideAll === "function") hwHideAll();
   for (const o of UNDER.L) if (o) o.group.visible = false;
   if (world) world.visible = true; sky.visible = true; stars.visible = true; const K = UNDER.keep; if (K) { HFOG.uHFog.value.z = K.hf; hemi.intensity = K.hi; hemi.color.copy(K.hc); hemi.groundColor.copy(K.hg); sunL.intensity = K.si; }
   if (ENDLESS) ENDLESS.lightT = 0; ugSound(null); if (UNDER.blk) UNDER.blk.visible = false;
@@ -8859,7 +9018,7 @@ function ugTick(I, dt) {                                      // each frame in T
     L.embS.forEach((q, i) => { const a = q[0] + t * .05, r = 2 + q[2], yy = ((q[1] + t * (1.2 + q[3] * 2)) % 30) - 4; pa.setXYZ(i, I.head.x + Math.cos(a) * r, I.head.y + yy, I.head.z + Math.sin(a) * r);
       const f = .5 + .5 * Math.sin(t * 3 + q[3] * 9); ca.setXYZ(i, 1 * f, .35 * f, .05 * f); }); pa.needsUpdate = ca.needsUpdate = true; }
   if (L.uw) uwldTick(L, I, dt, t);   // (4.59) the storm, the rain, the lightning, the beasts
-  if (L.hell || L.uw) { const y = P.y - L.Y; if (!UNDER.fall && y < (L.uw ? uwLavaAt(hx, hz) : (L.lava ?? UG_LAVA)) - .05 && !(MP.dead > 0)) { MP.hp -= 30 * dt; MP.hurt = Math.max(MP.hurt, .6); if ((UNDER.burnT = (UNDER.burnT || 0) - dt) <= 0) { UNDER.burnT = .5; buzz("L", .5, 80); buzz("R", .5, 80); gunFoley([[0, 300, .3, .2]]); if (MP.hp < 0) GEO.killedBy = "The lava"; } } }
+  if (L.hell || L.uw) { const y = P.y - L.Y; if (!UNDER.fall && y < (L.uw ? uwLavaAt(hx, hz) : (L.lava ?? UG_LAVA)) - .05 && !(MP.dead > 0)) { MP.hp -= 30 * dt * (L.uw ? hellArmor() : 1); MP.hurt = Math.max(MP.hurt, .6); if ((UNDER.burnT = (UNDER.burnT || 0) - dt) <= 0) { UNDER.burnT = .5; buzz("L", .5, 80); buzz("R", .5, 80); gunFoley([[0, 300, .3, .2]]); if (MP.hp < 0) GEO.killedBy = "The lava"; } } }
   if ((L.name === "hell" || L.uw) && (UNDER.roarT = (UNDER.roarT || 6) - dt) <= 0) { UNDER.roarT = 8 + Math.random() * 12; gunFoley([[0, 70, 2.4, .35], [.3, 110, 2, .2], [.5, 50, 2.6, .3]]); }
   for (const D of L.doors) {                                    // doors open as you come up to them; through one and you're on the next level
     const dx = L.wrap ? uwW(hx - D.x) : hx - D.x, dz = L.wrap ? uwW(hz - D.z) : hz - D.z, d = Math.hypot(dx, dz), front = dx * D.nx + dz * D.nz;
@@ -14218,7 +14377,8 @@ function vrTick(dt) {
   }
   vr.pendTurn = turn;
   // buttons: gun-hand A toggles the gun, B marks (Hunting: tap B marks, hold B opens the gun wheel), trigger fires; off-hand trigger shows the map
-  const canGun = gameMode !== "hike", huntV = ARMED();
+  const hellW = hellOn(), canGun = gameMode !== "hike" && !hellW, huntV = ARMED() && !hellW;   // (4.62: in Hell, Hell's own weapons)
+  if (hellW) hellWeaponTick(I, main, off, dt); else if (HELL.models.club || HELL.shots.length) { hwHideAll(); if (HELL.shots.length) hellShotsTick(dt); }
   const mainSide = set.hand === "right" ? "R" : "L", offSide = mainSide === "R" ? "L" : "R", hanging = vr.cl ? vr.cl.hold : null;
   if (main && canGun && !huntV && edge("a", main.a)) vr.gunOut = !vr.gunOut;
   if (main && huntV && edge("bmark", main.b) && !GEO.sleep) markFromHand(main);                 // Hunting: tap B marks; A is tap for the gun, hold for the wheel (in wheelTick)
@@ -14378,7 +14538,7 @@ function vrAfterMove(dt) {                                // carry the play spac
     wrist.visible = false;                                   // the wrist's info lives on the map now; messages float in front of you
     if (vr.lootT > 0 && vr.lootMsg && vr.lootMsg !== vr.banWas) { vr.banWas = vr.lootMsg; vrBanner(vr.lootMsg, Math.min(3.5, vr.lootT), vr.lootT >= 4 ? 1 : 0); }   // pickups and points just buzz and ding; only the big ones (drowned, the giant tree) show
     if (vr.lootT <= 0) vr.banWas = null;
-    const mapWas = vrMap.visible; vrMap.visible = off.trig > .6 && !(GEO.on && GEO.held === "rod") && !JET.ride && !LV.ride && !BT.ride;   // (4.60: riding, the triggers are the throttle: no map in your face)
+    const mapWas = vrMap.visible; vrMap.visible = off.trig > .6 && !(GEO.on && GEO.held === "rod") && !JET.ride && !LV.ride && !BT.ride && !hellOn();   // (4.60: riding, the triggers are the throttle: no map in your face)
       // (holding the rod, that trigger is your finger on the line)
     if (vrMap.visible) { _v2.copy(off.rayPos).sub(I.head); _v2.y = 0; if (_v2.lengthSq() > 1e-6) _v2.normalize(); vrMap.position.copy(off.rayPos).add(_v1.set(0, .235, 0)).addScaledVector(_v2, .07); vrMap.lookAt(I.head);   /* higher and a bit out in front, clear of the hand */
       const geoZ = GEO.on && GLOBE && GLOBE.pic; if (geoZ) geoMapTick(I, main, dt);   // the gun-hand stick zooms out to the whole planet

@@ -63,7 +63,7 @@ async def main():
         await pg.evaluate(SETUP, 4242); await pg.evaluate(PC); r = await pg.evaluate(RUN)
         print(json.dumps(r))
         ok = r["idx"] == 4 and 200 < r["fallH"] < 260 and 0 < r["landT"] < 420 and r["steer"] < .05 and abs(r["arriveY"] - 9) < .3 and r["trees"] > 800 and r["chunks"] == 36 and r["caches"] >= 10 \
-             and r["beasts"] >= 10 and "raptor" in r["kinds"] and "trex" in r["kinds"] and r["skel"] == r["notDino"] and r["eyes"] == r["beasts"] \
+             and r["beasts"] >= 7 and "trex" not in r["kinds"] and r["skel"] == r["notDino"] and r["eyes"] == r["beasts"] \
              and r["walked"] > 20 and r["offGround"] < .05 and r["seamGap"] < 1 and r["seamZ"] is not None and r["crossX"] > 1205 and r["crossOff"] < .05 and r["overEdge"] and abs(r["beastWrap"] - 100) < 1 \
              and all(c > 40 for c in r["craterLava"]) and r["bombs"] >= 1 and r["bombLanded"] and r["arrow"] and r["aimed"] and r["cacheOpen"] and r["rank"] == 2 \
              and r["treeBlocks"] and r.get("lavaHp", 0) < 100 and r.get("bitten") and r["flash"] > .5 and r["rainFrames"] > 100 and r["back"] and r["backD"] < .5 and abs(r["backY"]) < .3 and r["cave"]
