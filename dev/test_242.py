@@ -1,4 +1,4 @@
-"""2.42: VR bodies: top half from the headset, legs step the way you move (sideways, backward), ducking crouches the whole body.\n(2.39) in VR your own body is your character: it stands under your eyes (head, hair and eyes left out, so you never see inside them), its arms
+"""2.42 (4.64: sideways the legs turn ~40°, not 75°): VR bodies: top half from the headset, legs step the way you move (sideways, backward), ducking crouches the whole body.\n(2.39) in VR your own body is your character: it stands under your eyes (head, hair and eyes left out, so you never see inside them), its arms
 reach your gloves, its legs walk/crouch with you, it changes when you change your look, and it hides in the menus. Pictures: looking down, from the side.
 Usage: python3 dev/test_239.py dbg.html [outdir]   (served over http)"""
 import os, sys, asyncio, json, subprocess, time, shutil, tempfile, base64
@@ -58,7 +58,7 @@ async def main():
             for k, u in imgs.items(): open(os.path.join(OUT, f"t242_{k}.jpg"), "wb").write(base64.b64decode(u.split(",")[1]))
         print(json.dumps(r))
         ok = all(abs(v) < .16 for k in ("stand", "duck", "crouch", "lowcrouch", "bend") for v in r[k]["feetY"]) and all(min(r[k]["feetY"]) < .25 for k in ("forward", "sideways", "backward", "diagonal")) \
-             and r["backward"]["ts"] < 0 and abs(r["sideways"]["legTurn"]) > 40 and all(.05 < r[k]["neckBelow"] < .4 for k in ("stand", "crouch", "lowcrouch", "bend")) \
+             and r["backward"]["ts"] < 0 and abs(r["sideways"]["legTurn"]) >= 35 and all(.05 < r[k]["neckBelow"] < .4 for k in ("stand", "crouch", "lowcrouch", "bend")) \
              and r["lowcrouch"]["pelvisUp"] < r["stand"]["pelvisUp"] - .3 and not errs
         print("errors", errs[:5] or "none"); print("PASS" if ok else "FAIL"); await b.close(); return ok
 try: res = asyncio.run(main())

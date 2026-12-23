@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.63";              // Just Trees
+const VERSION = "4.64";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -9226,7 +9226,8 @@ function ugTick(I, dt) {                                      // each frame in T
   if (L.emb) { const pa = L.emb.geometry.attributes.position, ca = L.emb.geometry.attributes.color;   // embers rising round you
     L.embS.forEach((q, i) => { const a = q[0] + t * .05, r = 2 + q[2], yy = ((q[1] + t * (1.2 + q[3] * 2)) % 30) - 4; pa.setXYZ(i, I.head.x + Math.cos(a) * r, I.head.y + yy, I.head.z + Math.sin(a) * r);
       const f = .5 + .5 * Math.sin(t * 3 + q[3] * 9); ca.setXYZ(i, 1 * f, .35 * f, .05 * f); }); pa.needsUpdate = ca.needsUpdate = true; }
-  if (L.uw) uwldTick(L, I, dt, t); if (L.sph) sphTick(L, I, dt, t);   // (4.59) the storm, the rain, the lightning, the beasts
+  if (L.uw) uwldTick(L, I, dt, t); if (L.sph) sphTick(L, I, dt, t);
+  if ((L.uw || L.sph) && MP.hp <= 0 && !(UW.drown > 0) && !L.won) { GEO.killedBy = GEO.killedBy || "Hell"; UW.drown = .001; UW.red = 1; vrBanner("Hell took you", 3, 3); buzz("L", 1, 300); buzz("R", 1, 300); }   // (4.64) dead in Hell: straight away, and you wake somewhere random on Earth (geoRespawn)   // (4.59) the storm, the rain, the lightning, the beasts
   if (L.hell || L.uw) { const y = P.y - L.Y; if (!UNDER.fall && y < (L.uw ? uwLavaAt(hx, hz) : (L.lava ?? UG_LAVA)) - .05 && !(MP.dead > 0)) { MP.hp -= 30 * dt * (L.uw ? hellArmor() : 1); MP.hurt = Math.max(MP.hurt, .6); if ((UNDER.burnT = (UNDER.burnT || 0) - dt) <= 0) { UNDER.burnT = .5; buzz("L", .5, 80); buzz("R", .5, 80); gunFoley([[0, 300, .3, .2]]); if (MP.hp < 0) GEO.killedBy = "The lava"; } } }
   if ((L.name === "hell" || L.uw) && (UNDER.roarT = (UNDER.roarT || 6) - dt) <= 0) { UNDER.roarT = 8 + Math.random() * 12; gunFoley([[0, 70, 2.4, .35], [.3, 110, 2, .2], [.5, 50, 2.6, .3]]); }
   for (const D of L.doors) {                                    // doors open as you come up to them; through one and you're on the next level
@@ -14712,6 +14713,12 @@ function vrLagFix(Wn) {
   const Dm = _m4b.copy(Wn).invert().premultiply(Wp);                  // last frame's play space against this frame's
   for (const o of objs) { if (!o) continue; VLAG.keep.push([o, o.position.clone(), o.quaternion.clone()]); o.updateMatrix(); _m4a.multiplyMatrices(Dm, o.matrix); _m4a.decompose(o.position, o.quaternion, VLAG.sc); o.updateMatrixWorld(true); }
 }
+function rideDash(I) {                                         // (4.64) riding: a spot on the dash, between the grips, a little up and forward, for the map
+  let a = null, b = null;
+  if (JET.ride) { a = jetGripAt("L"); b = jetGripAt("R"); } else if (LV.ride) { a = lvGripAt("L"); b = lvGripAt("R"); } else if (BT.ride && BT.ride.grab) { a = btWheelGrip("L"); b = btWheelGrip("R"); }
+  if (!a || !b || !I) return null; const m = a.add(b).multiplyScalar(.5), f = _v2.copy(m).sub(I.head); f.y = 0; if (f.lengthSq() < 1e-6) return null; f.normalize();
+  return m.addScaledVector(f, .12).add(_v1.set(0, .16, 0));
+}
 function vrAfterMove(dt) {                                // carry the play space along with this frame's walking and turning
   mpDeadHold();
   const I = vr.I; if (!I) return;
@@ -14747,9 +14754,10 @@ function vrAfterMove(dt) {                                // carry the play spac
     wrist.visible = false;                                   // the wrist's info lives on the map now; messages float in front of you
     if (vr.lootT > 0 && vr.lootMsg && vr.lootMsg !== vr.banWas) { vr.banWas = vr.lootMsg; vrBanner(vr.lootMsg, Math.min(3.5, vr.lootT), vr.lootT >= 4 ? 1 : 0); }   // pickups and points just buzz and ding; only the big ones (drowned, the giant tree) show
     if (vr.lootT <= 0) vr.banWas = null;
-    const mapWas = vrMap.visible; vrMap.visible = off.trig > .6 && !(GEO.on && GEO.held === "rod") && !JET.ride && !LV.ride && !BT.ride && !hellOn();   // (4.60: riding, the triggers are the throttle: no map in your face)
+    const mapWas = vrMap.visible, dash = rideDash(I); vrMap.visible = (dash || (off.trig > .6 && !(GEO.on && GEO.held === "rod"))) && !hellOn();   // (4.64: riding, the map sits on the dash, always there, out of your face; the triggers are the throttle)
       // (holding the rod, that trigger is your finger on the line)
-    if (vrMap.visible) { _v2.copy(off.rayPos).sub(I.head); _v2.y = 0; if (_v2.lengthSq() > 1e-6) _v2.normalize(); vrMap.position.copy(off.rayPos).add(_v1.set(0, .235, 0)).addScaledVector(_v2, .07); vrMap.lookAt(I.head);   /* higher and a bit out in front, clear of the hand */
+    if (vrMap.visible && dash) { vrMap.position.copy(dash); vrMap.lookAt(I.head); vrMap.scale.setScalar(.8); }
+    else if (vrMap.visible) { vrMap.scale.setScalar(1); _v2.copy(off.rayPos).sub(I.head); _v2.y = 0; if (_v2.lengthSq() > 1e-6) _v2.normalize(); vrMap.position.copy(off.rayPos).add(_v1.set(0, .235, 0)).addScaledVector(_v2, .07); vrMap.lookAt(I.head);   /* higher and a bit out in front, clear of the hand */
       const geoZ = GEO.on && GLOBE && GLOBE.pic; if (geoZ) geoMapTick(I, main, dt);   // the gun-hand stick zooms out to the whole planet
       const zMoved = geoZ && Math.abs(GEO.mz - (GEO.mzD ?? -1)) > .015;
       if ((vr.fpsT = (vr.fpsT || 0) - dt) <= 0 || !mapWas || zMoved) { vr.fpsT = teamsOn() ? .33 : 1; if (geoZ && GEO.mz > .03) { GEO.mzD = GEO.mz; if (GEO.mz < .97) geoMapDraw(vrMapCv); } else { GEO.mzD = GEO.mz; drawMap(vrMapCv); } mapDirty = true; }
@@ -22305,7 +22313,7 @@ function mpRevealEnd() {                                    // into the real map
 function mpSendStart() { MP.roundLeft = set.geoNet || set.bwNet ? 0 : MP.roundLeft || (set.roundMin || 10) * 60; for (const L of mpOpen()) mpSendStartTo(L); MP.hp = 100; MP.sh = 0; MP.dead = 0; }
 function mpSendStartTo(L) {                                 // straight into a game that's already going
   const others = [[P.x, P.z]]; for (const q of MP.links.values()) if (q !== L && q.R && q.R.cur) others.push([q.R.head.x, q.R.head.z]);
-  mpSendTo(L, { t: "start", seed, set: mpSet(), pub: MP.pub ? 1 : 0, hx: P.x, hz: P.z, others, left: MP.roundLeft, hr: hourNow, u: GLOBE ? GLOBE.utc : undefined });
+  mpSendTo(L, { t: "start", seed, set: mpSet(), pub: MP.pub ? 1 : 0, hx: P.x, hz: P.z, others, left: MP.roundLeft, hr: hourNow, u: GLOBE ? GLOBE.utc : undefined, gp: GLOBE ? glToSphere(P.x, P.z, [0, 0, 0]).map(v => +v.toFixed(9)) : undefined });   // (4.64 gp: where I am on the planet, so a partner can start by me)
 }
 let GLB_JOIN = null;                                          // a guest's start on the planet, read when the world is made
 function mpGuestStart(o) {
@@ -22323,7 +22331,10 @@ function mpGuestStart(o) {
     { const as = arenaSpawnFar(far); if (as) { P.x = as[0]; P.z = as[1]; P.y = groundAt(P.x, P.z); } }   // an arena: your side's start point
     if (GLOBE && GLOBE.folKey && GLOBE.folKey === (o.gf || []).join()) {   // a hike or hunt on the planet: made in the host's layout (GLB_JOIN): start next to them, wherever they've got to
       const s2 = enSpawnNear(o.hx, o.hz, set.spawnD || 0, MP.idx); P.x = s2[0]; P.z = s2[1]; P.y = groundAt(P.x, P.z); }
-    else if (GLOBE && geoNet()) { geoTeleport(geoRandomSpot()); }
+    else if (GLOBE && geoNet()) {                                  // (4.64) online Treeocashing: next to the host (Together), or as far off as chosen; random only if we don't know where they are
+      if (Array.isArray(o.gp) && o.gp.length === 3 && o.gp.every(isFinite)) { geoTeleport(glNorm(o.gp)); const d = Math.max(4, set.spawnD || 0);
+        for (let k = 0; k < 60; k++) { const a = Math.random() * 6.283, x = P.x + Math.cos(a) * d, z = P.z + Math.sin(a) * d; if (H(x, z) > water + .5) { P.x = x; P.z = z; P.y = groundAt(x, z); break; } } }
+      else geoTeleport(geoRandomSpot()); }
     else if (GLOBE && bwNet()) { geoTeleport(geoRandomSpot(0)); }   // (4.42) a bird planet: anywhere on it   // online Treeocashing: you join somewhere random on the planet
     else if (GLOBE) { const a = Math.random() * 6.283, r = 20 + Math.random() * 60; for (let k = 0; k < 30; k++) { const x = Math.cos(a + k) * r, z = Math.sin(a + k) * r; if (H(x, z) > water + .5) { P.x = x; P.z = z; P.y = groundAt(x, z); break; } } }   // the planet's start, a little apart
     else if (ENDLESS) { const s2 = enSpawnNear(o.hx, o.hz, set.spawnD || 0, MP.idx); P.x = s2[0]; P.z = s2[1]; P.y = H(P.x, P.z); }   // joining endless land: near the host (as far as chosen)
@@ -23548,10 +23559,10 @@ function charVR(C, st) {
   const hy0 = Math.hypot(wx, wz) > 1e-4 ? Math.atan2(-wx, -wz) : (C.chestY ?? 0);
   if (C.chestY === undefined) C.chestY = hy0;
   if (st.ride) { C.chestY = st.ride.yaw + Math.max(-1.4, Math.min(1.4, angDiff(hy0, st.ride.yaw))); C.hx0 = st.head.x; C.hz0 = st.head.z; C.hsp = 0; }   // (4.44) the chest turns with you on the horse, the hips stay facing its way
-  else { const d = angDiff(hy0, C.chestY), lim = 1.5;                                       // the body keeps its facing: the head turns up to ~90 degrees either way first
+  else { const pvp = gameMode === "pvp", d = angDiff(hy0, C.chestY), lim = pvp ? .6 : 1.1;   // (4.64: less of a twist at the neck; in Deathmatch the chest stays with your aim)                                       // the body keeps its facing: the head turns up to ~90 degrees either way first
     if (Math.abs(d) > lim) C.chestY = hy0 - Math.sign(d) * lim;
     if (C.hx0 !== undefined) { const v = Math.hypot(st.head.x - C.hx0, st.head.z - C.hz0) / Math.max(dt, 1e-3); C.hsp = (C.hsp || 0) + (Math.min(9, v) - (C.hsp || 0)) * Math.min(1, dt * 5); } C.hx0 = st.head.x; C.hz0 = st.head.z;
-    if ((C.hsp || 0) > .6) C.chestY += angDiff(hy0, C.chestY) * Math.min(1, dt * 2.5); }   // (walking it comes round to face the way you look; just turning your head doesn't)
+    if ((C.hsp || 0) > .6 || pvp) C.chestY += angDiff(hy0, C.chestY) * Math.min(1, dt * (pvp ? 6 : 2.5)); }   // (walking it comes round to face the way you look; just turning your head doesn't)
   const hy = C.chestY, hfx = -Math.sin(hy0), hfz = -Math.cos(hy0);
   // where the neck is: just behind and below the eyes, turning with the head
   _vrN.set(0, -(R.eye - R.neck) * sc, (st.back || .1) * sc).applyQuaternion(st.headQ).add(st.head);
@@ -23565,12 +23576,12 @@ function charVR(C, st) {
   let want = C.legYaw, dir = 1;
   if (st.air || st.fly) want = hy;                                                 // (4.32) in the air or flying: the legs line up under the chest (they used to stay turned the way you last walked)
   else if (sp > .35) { const ty = Math.atan2(-C.vx, -C.vz), rel = angDiff(ty, hy);
-    if (Math.abs(rel) <= 1.92) want = hy + Math.max(-1.31, Math.min(1.31, rel));
-    else { dir = -1; want = hy + Math.max(-1.31, Math.min(1.31, angDiff(ty + Math.PI, hy))); } }
+    if (Math.abs(rel) <= 1.92) want = hy + Math.max(-.7, Math.min(.7, rel));                  // (4.64: the legs turn at most ~40° off the chest, not 75°: sideways steps no longer wring the body)
+    else { dir = -1; want = hy + Math.max(-.7, Math.min(.7, angDiff(ty + Math.PI, hy))); } }
   else if (Math.abs(angDiff(hy, C.legYaw)) > .5) C.turning = true;                  // standing still: the feet shuffle round once the head turns far enough
   if (sp <= .35 && C.turning) { want = hy; if (Math.abs(angDiff(hy, C.legYaw)) < .08) C.turning = false; }
   C.legYaw += angDiff(want, C.legYaw) * Math.min(1, dt * (sp > .35 || st.air ? 7 : 5)); C.dirK += (dir - C.dirK) * Math.min(1, dt * 8);
-  { const lr = angDiff(C.legYaw, hy); if (Math.abs(lr) > 1.6) C.legYaw = hy + Math.sign(lr) * 1.6; }   // (4.32) a fast turn never leaves the legs behind the back (they'd wind round the long way)
+  { const lr = angDiff(C.legYaw, hy); if (Math.abs(lr) > .9) C.legYaw = hy + Math.sign(lr) * .9; }   // (4.32) a fast turn never leaves the legs behind the back (they'd wind round the long way)
   const back = C.dirK < 0, lfx = -Math.sin(C.legYaw), lfz = -Math.cos(C.legYaw);
   // the legs' steps (no crouch moves: crouching is the body bending, below)
   const ts = (n, v) => Math.max(.55, Math.min(1.5, sp / v)) * (back ? -1 : 1);
