@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.67";              // Just Trees
+const VERSION = "4.68";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -20274,6 +20274,7 @@ function archClear() {
 function archStart() {                                               // the first frame of an archery game: the bow in your hand, and off you go
   archClear(); ARCH.inited = true; ARCH.kind = ARCH.want === "ride" ? "ride" : "field"; ARCH.want = ""; ARCH.on = true; ARCH.score = 0; ARCH.t = 0; ARCH.kills = 0; ARCH.phase = "play";
   ARCH.ringN = ARCH.tgtN = ARCH.killPts = 0; ARCH.k0 = hunt.kills;
+  LVL.glass = ""; try { localStorage.setItem("jt-lvglass", ""); } catch (_) {}   // (4.68) glasses off at the start of every archery game
   clearLoot(); vr.own.bow = Math.max(vr.own.bow || 0, 3); vr.bowMode = true; vr.gunOut = false;
   const a = archOpenDir(); ARCH.yaw = a; ARCH.x0 = P.x; ARCH.z0 = P.z;
   if (ARCH.kind === "field") { for (const A of beasts.slice()) enAnimDrop(A); ARCH.nextB = 2; ARCH.nextT = 0; ARCH.cells = new Map(); archFieldSync();
@@ -20447,10 +20448,18 @@ function archHud(I) {                                                // a little
     g.textAlign = "center"; g.fillStyle = "#ffd23a"; g.font = "bold 30px sans-serif"; g.fillText(ARCH_NAME[K] + "  ·  best " + best, 320, 44); g.fillStyle = "#fff"; g.font = "bold 36px sans-serif"; g.fillText(line, 320, 92); ARCH.hud.material.map.needsUpdate = true; }
   ARCH.hud.visible = true; const q = I.headQ; ARCH.hud.position.copy(I.head).add(new THREE.Vector3(0, -.2, -.55).applyQuaternion(q)); ARCH.hud.quaternion.copy(q);
 }
+function archGlassTick() {                                           // (4.68) with glasses on, the targets' rings and the balloons drawn over the glasses' look, in their own colours
+  const any = glassLook() > 0 || (GEO.thK || 0) > .01 || (GEO.mvK || 0) > .01 || (GEO.hlK || 0) > .01 || (GEO.bbK || 0) > .05;
+  if (!ARCH.ovFaceM) ARCH.ovFaceM = new THREE.MeshBasicMaterial({ map: archTargetTex(), transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  for (const T of ARCH.tg) { if (!T.ov) { T.ov = new THREE.Mesh(ARCH.faceG, ARCH.ovFaceM); T.ov.position.copy(T.face.position); T.ov.position.z += .004; T.ov.scale.copy(T.face.scale); T.ov.renderOrder = 995; T.g.add(T.ov); } T.ov.visible = any; }
+  for (const B of ARCH.bl) { if (B.dead) continue; if (!B.ov) { const b = B.g.children[0], m = ARCH_MAT["ov" + B.col] || (ARCH_MAT["ov" + B.col] = new THREE.MeshBasicMaterial({ color: B.col, transparent: true, depthWrite: false, fog: false }));
+      B.ov = new THREE.Mesh(ARCH.balG, m); B.ov.scale.copy(b.scale).multiplyScalar(1.01); B.ov.renderOrder = 995; B.g.add(B.ov); } B.ov.visible = any; }
+}
 function archTick(I, dt) {                                           // (from pvpHud, every frame)
   if (ARCH.want && state === "play" && !ARCH.inited) { if (gameMode === "hunt") archStart(); else ARCH.want = ""; }
   if (!ARCH.on || state !== "play") { if (ARCH.hud) ARCH.hud.visible = false; return; }
   vr.bowMode = true; vr.gunOut = false; vr.nadeMode = vr.flareMode = vr.gpsMode = false;
+  archGlassTick();
   if (!GEO.on) geoPopTick(dt);
   for (let i = ARCH.pops.length - 1; i >= 0; i--) { const Q = ARCH.pops[i]; Q.t += dt; Q.m.position.y += dt * .5; Q.m.material.opacity = Math.max(0, 1 - Q.t / 1.4); if (Q.t > 1.4) { scene.remove(Q.m); ARCH.pops.splice(i, 1); } }
   ARCH.t += dt; const K = ARCH.kind;
