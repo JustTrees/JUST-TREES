@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.68";              // Just Trees
+const VERSION = "4.69";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -14675,6 +14675,7 @@ function vrTick(dt) {
   vr.pendTurn = turn;
   // buttons: gun-hand A toggles the gun, B marks (Hunting: tap B marks, hold B opens the gun wheel), trigger fires; off-hand trigger shows the map
   const hellW = hellOn(), canGun = gameMode !== "hike" && !hellW, huntV = ARMED() && !hellW;   // (4.62: in Hell, Hell's own weapons)
+  if (GOLF.on) golfClubTick(I, main, dt);   // (4.69) a golf club in your hand
   if (hellW) hellWeaponTick(I, main, off, dt); else if (HELL.models.club || HELL.shots.length) { hwHideAll(); if (HELL.shots.length) hellShotsTick(dt); }
   const mainSide = set.hand === "right" ? "R" : "L", offSide = mainSide === "R" ? "L" : "R", hanging = vr.cl ? vr.cl.hold : null;
   if (main && canGun && !huntV && edge("a", main.a)) vr.gunOut = !vr.gunOut;
@@ -17718,7 +17719,7 @@ function vruiOpen(stage) {
   if (stage === "mode" && !VRUI.classic) { if (MP.code) mpLeave(); stage = "home"; }   // 3.40: the home screen is the first menu for everyone
   if ((stage === "mode" || stage === "home") && !rulesOk()) stage = "rules";       // the rules come first, once
   if (stage !== "tag") VRUI.keyFor = null;
-  if (stage === "home" || stage === "mode" || (stage === "setup" && !(VRUI.stage === "preview" && (ARCH.want || BW.want))) || stage === "lobby") try { if (ARCH.on || ARCH.want) archOff(); if (BW.on || BW.want) bwOff(); BW.want = false; } catch (_) {}   // (the menus: out of the new modes)
+  if (stage === "home" || stage === "mode" || (stage === "setup" && !(VRUI.stage === "preview" && (ARCH.want || BW.want))) || stage === "lobby") try { if (GOLF.on || GOLF.want) golfOff(); if (ARCH.on || ARCH.want) archOff(); if (BW.on || BW.want) bwOff(); BW.want = false; } catch (_) {}   // (the menus: out of the new modes)
   if (LAB.on && stage !== "lab" && stage !== "tag" && stage !== "pause" && stage !== "height") labLeave();   // out of Map Lab // the keyboard types a gamer tag unless it was opened for the dev key or a creature's name
   if (stage === "mode" && MP.code) mpLeave();                    // back to the main menu leaves an online game
   if (stage === "mode" || stage === "home" || stage === "mp" || stage === "rooms") { verCheck(); qdPreload(); }   // (4.47: the animals load while you're in the menus)
@@ -20448,6 +20449,168 @@ function archHud(I) {                                                // a little
     g.textAlign = "center"; g.fillStyle = "#ffd23a"; g.font = "bold 30px sans-serif"; g.fillText(ARCH_NAME[K] + "  ·  best " + best, 320, 44); g.fillStyle = "#fff"; g.font = "bold 36px sans-serif"; g.fillText(line, 320, 92); ARCH.hud.material.map.needsUpdate = true; }
   ARCH.hud.visible = true; const q = I.headQ; ARCH.hud.position.copy(I.head).add(new THREE.Vector3(0, -.2, -.55).applyQuaternion(q)); ARCH.hud.quaternion.copy(q);
 }
+/* ---- (4.69) Golf (beta): nine holes on a new sunny island each time. The course is laid out from where you start: each hole a tee, a
+   fairway with the trees cleared and a green with a flag; par 3, 4 or 5 by its length. Four clubs: driver, iron, wedge and putter (the
+   right one is picked for each shot; A, or F on a PC, changes it). In a headset, swing: a fast swing anywhere through the ball hits it,
+   and the flight is helped along (it goes where you face, as far as the swing was fast and the club goes); the putter goes where you
+   swing it, as hard as you swing it. On a PC, hold the trigger (mouse) to fill the power bar and let go. The ball bounces and rolls over
+   the ground for real: fast on the green, slower on the fairway, slow in the rough; in the water it's a penalty stroke from where it was.
+   When it stops you're put beside it, facing the flag. Hole it and you're on the next tee. ---- */
+const GOLF = { on: false, want: false, holes: [], i: 0, strokes: 0, card: [], club: "driver", st: "idle", ball: null, hud: null, models: {}, prev: null, charge: 0, chDir: 1, stopT: 0, nextT: 0, last: null };
+const GOLF_CLUBS = { driver: { name: "Driver", loft: .26, max: 255 }, iron: { name: "Iron", loft: .4, max: 165 }, wedge: { name: "Wedge", loft: .82, max: 90 }, putter: { name: "Putter", loft: 0, max: 0 } };
+const GOLF_ORDER = ["driver", "iron", "wedge", "putter"];
+const GOLF_BR = .045;                                                 // (the ball's drawn bigger than a real one: easier to see in a headset)
+function golfGo() {                                                  // a new sunny island, a new course
+  GOLF.want = true; ARCH.want = ""; BW.want = false; set.geoNet = false; set.comp = false; set.arena = null; setMode("hike"); set.hikeMap = "island"; set.huntMap = "island"; set.dino = false;
+  Object.assign(set, { env: "climate", land: "natural", lat: 30 + Math.random() * 12, hemi: 1, month: 5 + Math.floor(Math.random() * 3), hour: 9.5 + Math.random() * 6, weather: "clear", density: .45 + Math.random() * .25, rough: .25 + Math.random() * .2, size: "large" });
+  mapRules(); renderSetup(); startNew();
+}
+function golfOff() { GOLF.want = false; if (!GOLF.on) return; GOLF.on = false; if (GOLF.g) scene.remove(GOLF.g); GOLF.g = null; for (const m of Object.values(GOLF.models)) m.visible = false; if (GOLF.hud) GOLF.hud.visible = false; if (GOLF.ball) GOLF.ball.m.visible = false; }
+const golfDry = (x, z) => H(x, z) > water + .6;
+function golfLay(x0, z0, yaw0) {                                      // the nine holes, one after another from where you stand
+  const holes = []; let tx = x0, tz = z0, hd = yaw0; const LEN = [140, 175, 210, 300, 340, 380, 410, 450, 160];
+  for (let n = 0; n < 9; n++) { let best = null; const want = LEN[Math.floor(Math.random() * LEN.length)];
+    for (let tries = 0; tries < 3 && !best; tries++) { const L = want * (1 - tries * .25);
+      for (let k = 0; k < 28; k++) { const a = hd + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .22, dx = -Math.sin(a), dz = -Math.cos(a); let bad = 0, lo = 1e9, hi = -1e9;
+        for (let s = 0; s <= L + 20; s += 6) { const x = tx + dx * s, z = tz + dz * s; if (!golfDry(x, z)) { bad += 5; } const h = H(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+        for (const Q of holes) { const mx = tx + dx * L, mz = tz + dz * L; if (Math.hypot(mx - Q.gx, mz - Q.gz) < 60 || Math.hypot(mx - Q.tx, mz - Q.tz) < 60) bad += 3; }
+        const score = bad * 10 + Math.max(0, hi - lo - 25) + Math.abs(k) * .3; if (bad < 2 && (!best || score < best.score)) best = { a, dx, dz, L, score }; } }
+    if (!best) { const a = hd + Math.PI * (n % 2 ? .6 : -.6); best = { a, dx: -Math.sin(a), dz: -Math.cos(a), L: 120, score: 0 }; }
+    const gx = tx + best.dx * best.L, gz = tz + best.dz * best.L, ca = Math.random() * 6.283, cr = Math.random() * 4.5;
+    holes.push({ n: n + 1, tx, tz, gx, gz, cx: gx + Math.cos(ca) * cr, cz: gz + Math.sin(ca) * cr, L: Math.round(best.L), par: best.L < 220 ? 3 : best.L < 390 ? 4 : 5, dx: best.dx, dz: best.dz, gr: 11 });
+    tx = gx + best.dx * 22 + best.dz * 14; tz = gz + best.dz * 22 - best.dx * 14; hd = best.a + (Math.random() - .5) * 1.2; }
+  return holes;
+}
+function golfRibbon(pts, w, col, lift) {                             // a strip of colour lying on the ground along a line
+  const pos = [], idx = [], N = 6; for (let i = 0; i < pts.length; i++) { const [x, z] = pts[i], [x2, z2] = pts[Math.min(pts.length - 1, i + 1)], [x1, z1] = pts[Math.max(0, i - 1)], dx = x2 - x1, dz = z2 - z1, l = Math.hypot(dx, dz) || 1, px = -dz / l, pz = dx / l;
+    for (let k = 0; k <= N; k++) { const u = (k / N - .5) * w, X = x + px * u, Z = z + pz * u; pos.push(X, groundAt(X, Z) + lift, Z); }
+    if (i) for (let k = 0; k < N; k++) { const a = (i - 1) * (N + 1) + k, b = a + N + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: col, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+}
+function golfDisc(x, z, r, col, lift) {                               // a round patch lying on the ground
+  const pos = [x, groundAt(x, z) + lift, z], idx = [], R = 6, S = 28;
+  for (let i = 1; i <= R; i++) for (let s = 0; s < S; s++) { const a = s / S * 6.283, rr = r * i / R, X = x + Math.cos(a) * rr * (1 + .08 * Math.sin(a * 3)), Z = z + Math.sin(a) * rr; pos.push(X, groundAt(X, Z) + lift, Z); }
+  for (let s = 0; s < S; s++) idx.push(0, 1 + (s + 1) % S, 1 + s);
+  for (let i = 1; i < R; i++) for (let s = 0; s < S; s++) { const a = 1 + (i - 1) * S + s, b = 1 + (i - 1) * S + (s + 1) % S, c = a + S, d = b + S; idx.push(a, b, c, b, d, c); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: col, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
+}
+function golfBuild() {
+  const G = GOLF, g = new THREE.Group(); G.g = g; scene.add(g);
+  for (const Q of G.holes) {
+    for (let s = 0; s <= Q.L + 14; s += 5) archClearAt(Q.tx + Q.dx * s, Q.tz + Q.dz * s, s < 8 ? 8 : 14);              // the trees cleared: tee, fairway, green
+    archClearAt(Q.gx, Q.gz, 22);
+    const pts = []; for (let s = 12; s <= Q.L - 8; s += 4) pts.push([Q.tx + Q.dx * s, Q.tz + Q.dz * s]); if (pts.length > 1) g.add(golfRibbon(pts, 24, 0x62b544, .07));
+    g.add(golfDisc(Q.gx, Q.gz, Q.gr, 0x46d25a, .09)); g.add(golfDisc(Q.tx, Q.tz, 4, 0x70c855, .08));
+    const cy = groundAt(Q.cx, Q.cz), cup = new THREE.Mesh(new THREE.CircleGeometry(.16, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x050505, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
+    cup.position.set(Q.cx, cy + .1, Q.cz); g.add(cup);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(.015, .015, 2.6, 6), new THREE.MeshLambertMaterial({ color: 0xf4f4f4 })); pole.position.set(Q.cx, cy + 1.3, Q.cz); g.add(pole);
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(.6, .4, 6, 1).translate(.3, 0, 0), new THREE.MeshLambertMaterial({ color: Q.n === 9 ? 0xffd23a : 0xe0302a, side: THREE.DoubleSide })); fl.position.set(Q.cx, cy + 2.35, Q.cz); g.add(fl); Q.flag = fl;
+    for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.SphereGeometry(.12, 8, 6), new THREE.MeshLambertMaterial({ color: Q.n % 2 ? 0x2a6fd0 : 0xd0d0d0 })); m.position.set(Q.tx - Q.dz * s * 2.2, groundAt(Q.tx - Q.dz * s * 2.2, Q.tz + Q.dx * s * 2.2) + .12, Q.tz + Q.dx * s * 2.2); g.add(m); }   // tee markers
+    const cv = document.createElement("canvas"); cv.width = 256; cv.height = 160; const c = cv.getContext("2d"); c.fillStyle = "#1e3a22"; uiRound(c, 4, 4, 248, 152, 18); c.fill(); c.fillStyle = "#fff"; c.textAlign = "center";
+    c.font = "bold 54px sans-serif"; c.fillText("Hole " + Q.n, 128, 64); c.font = "bold 34px sans-serif"; c.fillStyle = "#ffd23a"; c.fillText("Par " + Q.par + " · " + Q.L + " m", 128, 120);
+    const sg = new THREE.Mesh(new THREE.PlaneGeometry(1, .62), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) })), sx = Q.tx - Q.dz * 3.5 - Q.dx * 1.5, sz = Q.tz + Q.dx * 3.5 - Q.dz * 1.5;
+    sg.position.set(sx, groundAt(sx, sz) + 1.2, sz); sg.rotation.y = Math.atan2(-Q.dx, -Q.dz) + Math.PI; g.add(sg); }
+  const bm = new THREE.Mesh(new THREE.SphereGeometry(GOLF_BR, 14, 10), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x333333 }));
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, 12, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .45, depthWrite: false })); beam.position.y = 6; bm.add(beam);
+  bm.frustumCulled = false; scene.add(bm); G.ball = { m: bm, beam, p: new THREE.Vector3(), v: new THREE.Vector3(), st: "rest", lie: "tee" };
+}
+function golfStart() {
+  const G = GOLF; G.want = false; G.on = true; G.i = 0; G.card = []; vr.gunOut = false; vr.bowMode = false;
+  G.holes = golfLay(P.x, P.z, P.yaw || 0); golfBuild(); golfTee(0);
+  vrBanner("Golf (beta): nine holes. Swing through the ball; the putter goes as hard as you swing. A changes club.", 6, 2);
+}
+function golfTee(i) {                                                // onto hole i's tee
+  const G = GOLF, Q = G.holes[i]; G.i = i; G.strokes = 0; golfPlaceAt(Q.tx, Q.tz, "tee");
+}
+function golfLie(x, z) { const Q = GOLF.holes[GOLF.i]; if (Math.hypot(x - Q.gx, z - Q.gz) < Q.gr) return "green";
+  const s = (x - Q.tx) * Q.dx + (z - Q.tz) * Q.dz, off = Math.abs((x - Q.tx) * Q.dz - (z - Q.tz) * Q.dx); if (s > 0 && s < Q.L && off < 12) return "fairway"; if (Math.hypot(x - Q.tx, z - Q.tz) < 4) return "tee"; return "rough"; }
+function golfPlaceAt(x, z, lie) {                                     // the ball here; you beside it, facing the flag; the club that fits
+  const G = GOLF, Q = G.holes[G.i], B = G.ball, dx = Q.cx - x, dz = Q.cz - z, d = Math.hypot(dx, dz) || 1, fx = dx / d, fz = dz / d;
+  B.p.set(x, groundAt(x, z) + GOLF_BR, z); B.v.set(0, 0, 0); B.st = "rest"; B.bounced = false; B.lie = lie || golfLie(x, z); G.last = { x, z };
+  const px = x - fx * .1 - fz * .45, pz = z - fz * .1 + fx * .45;                                                        // (stand just to the side of it, as a golfer does)
+  P.x = px; P.z = pz; P.y = groundAt(px, pz); P.vy = 0; P.onGround = true; P.yaw = Math.atan2(-fx, -fz) + Math.PI / 2 * 0; vr.ox = P.x; vr.oz = P.z; vr.goodX = undefined; vr.lastL = null;
+  G.club = B.lie === "green" || d < 18 ? "putter" : d > 185 ? "driver" : d > 95 ? "iron" : "wedge"; G.prev = null;
+}
+function golfHit(speed, dir) {                                       // the club meets the ball: how fast the head went, which way
+  const G = GOLF, B = G.ball, C = GOLF_CLUBS[G.club], Q = G.holes[G.i]; if (B.st !== "rest") return; G.strokes++;
+  const toCup = _v1.set(Q.cx - B.p.x, 0, Q.cz - B.p.z).normalize(), h = _v2.set(dir.x, 0, dir.z); if (h.lengthSq() < 1e-6) h.copy(toCup); h.normalize();
+  if (G.club === "putter") { const ang = Math.acos(Math.max(-1, Math.min(1, h.dot(toCup)))); if (ang < .26) h.lerp(toCup, .35).normalize();   // (a putt: where you swing it, a touch of help)
+    B.v.copy(h).multiplyScalar(Math.min(14, speed * 1.05)); B.st = "roll"; }
+  else { const f = Math.max(0, Math.min(1.1, (speed - 2.5) / 15)), carry = Math.max(6, C.max * Math.pow(f, .85) * (B.lie === "rough" ? .8 : 1)), v = Math.sqrt(carry * 9.8 / Math.sin(2 * C.loft));
+    B.v.copy(h).multiplyScalar(v * Math.cos(C.loft)); B.v.y = v * Math.sin(C.loft); B.st = "fly"; }
+  gunFoley(G.club === "putter" ? [[0, 1400, .04, Math.min(.3, speed * .05)]] : [[0, 2200, .03, .4], [0, 600, .06, .3]]); buzz(set.hand === "right" ? "R" : "L", G.club === "putter" ? .4 : 1, 60);
+  G.stopT = 0;
+}
+function golfBallTick(dt) {
+  const G = GOLF, B = G.ball, Q = G.holes[G.i]; if (!B) return; const p = B.p, v = B.v;
+  if (B.st === "fly") { const n = Math.ceil(dt / .01); for (let k = 0; k < n; k++) { const h = dt / n; v.y -= 9.8 * h; p.addScaledVector(v, h);
+      const g = groundAt(p.x, p.z) + GOLF_BR; if (p.y <= g) { p.y = g; if (!golfDry(p.x, p.z)) { golfWater(); return; } const lie = golfLie(p.x, p.z), e = lie === "green" ? .25 : lie === "fairway" ? .32 : .18;
+        if (-v.y > 2.5) { const first = !B.bounced; B.bounced = true; v.y = -v.y * e; v.x *= first ? .42 : .6; v.z *= first ? .42 : .6; } else { v.y = 0; B.st = "roll"; break; } } } }
+  else if (B.st === "roll") {
+    const lie = golfLie(p.x, p.z), dec = lie === "green" ? .75 : lie === "fairway" ? 2.4 : 5.5, e = lie === "green" ? 2.5 : .6, gx = (groundAt(p.x + e, p.z) - groundAt(p.x - e, p.z)) / (2 * e), gz = (groundAt(p.x, p.z + e) - groundAt(p.x, p.z - e)) / (2 * e);
+    const sk = lie === "green" ? .12 : .5; v.x -= gx * 9.8 * sk * dt; v.z -= gz * 9.8 * sk * dt; const sp = Math.hypot(v.x, v.z), ns = Math.max(0, sp - dec * dt); if (sp > 1e-6) { v.x *= ns / sp; v.z *= ns / sp; }
+    p.x += v.x * dt; p.z += v.z * dt; p.y = groundAt(p.x, p.z) + GOLF_BR; v.y = 0; if (!golfDry(p.x, p.z)) { golfWater(); return; }
+    const dc = Math.hypot(p.x - Q.cx, p.z - Q.cz); if (dc < .16 && ns < 1.9) { golfHoled(); return; }
+    if (dc < .5 && ns < 1.6 && ns > .02) { const k = (1 - dc / .5) * 2.2 * dt; v.x += (Q.cx - p.x) / dc * k; v.z += (Q.cz - p.z) / dc * k; }   // (close to the cup it's drawn in a little: forgiving)
+    if (ns < .06 && Math.hypot(gx, gz) * 9.8 * sk < dec) { v.set(0, 0, 0); B.st = "stop"; G.stopT = 0; } }
+  else if (B.st === "stop") { if ((G.stopT += dt) > 1.2) { if (G.strokes >= 10) { golfHoled(true); return; } golfPlaceAt(p.x, p.z); } }
+  B.m.position.copy(p); B.beam.visible = B.st !== "rest" || p.distanceTo(camera.position) > 25;
+}
+function golfWater() { const G = GOLF; G.strokes++; vrBanner("In the water: a penalty stroke", 2.5, 2); gunFoley([[0, 300, .3, .3], [.05, 120, .5, .2]]); golfPlaceAt(G.last.x, G.last.z); }
+function golfHoled(pickedUp) {                                       // in the cup (or picked up at ten)
+  const G = GOLF, Q = G.holes[G.i], d = G.strokes - Q.par, B = G.ball; B.st = "in"; B.m.position.set(Q.cx, groundAt(Q.cx, Q.cz) - .05, Q.cz);
+  const name = pickedUp ? "Picked up at 10" : G.strokes === 1 ? "HOLE IN ONE!" : d <= -3 ? "Albatross!" : d === -2 ? "Eagle!" : d === -1 ? "Birdie!" : d === 0 ? "Par" : d === 1 ? "Bogey" : d === 2 ? "Double bogey" : "+" + d;
+  G.card.push({ n: Q.n, par: Q.par, s: G.strokes }); vrBanner(name + "  ·  hole " + Q.n + " in " + G.strokes, 3.5, d < 0 ? 3 : 1);
+  gunFoley(d < 0 ? [[0, 523, .4, .25], [.12, 659, .4, .25], [.24, 784, .7, .28]] : [[0, 330, .25, .25], [.02, 180, .3, .2]]);
+  G.nextT = 3;
+}
+function golfClubModel(k) {
+  const g = new THREE.Group(), L = k === "putter" ? .86 : k === "driver" ? 1.1 : 1.0, metal = new THREE.MeshLambertMaterial({ color: 0xb8bcc4 }), dark = new THREE.MeshLambertMaterial({ color: 0x1a1a1e });
+  const sh = new THREE.Mesh(new THREE.CylinderGeometry(.0055, .0075, L, 6).rotateX(-Math.PI / 2), metal); sh.position.z = -L / 2 + .08; g.add(sh);
+  const gr = new THREE.Mesh(new THREE.CylinderGeometry(.013, .011, .26, 8).rotateX(-Math.PI / 2), dark); gr.position.z = .02; g.add(gr);
+  const head = k === "driver" ? new THREE.Mesh(new THREE.SphereGeometry(.06, 12, 8).scale(1.15, .55, .9), dark) : k === "putter" ? new THREE.Mesh(new THREE.BoxGeometry(.12, .025, .035), metal) : new THREE.Mesh(new THREE.BoxGeometry(.085, .055, .014), metal);
+  head.position.set(.035, 0, -L + .08); if (k === "wedge") head.rotation.x = .5; g.add(head); g.userData = { tip: new THREE.Vector3(.035, 0, -L + .08) };
+  g.traverse(o => { o.frustumCulled = false; }); g.visible = false; scene.add(g); return g;
+}
+function golfClubTick(I, main, dt) {                                 // (instead of the gun, while you golf)
+  const G = GOLF; for (const m of Object.values(G.models)) m.visible = false; if (!main || !G.ball) return;
+  if (edge("golfA", main.a)) { G.club = GOLF_ORDER[(GOLF_ORDER.indexOf(G.club) + 1) % 4]; vrBanner(GOLF_CLUBS[G.club].name, 1.2, 1); }
+  const m = G.models[G.club] || (G.models[G.club] = golfClubModel(G.club)); m.visible = true; m.position.copy(main.rayPos); m.quaternion.copy(main.rayQ);
+  if (PCX.on) { m.position.add(_v1.set(.25, -.3, -.2).applyQuaternion(main.rayQ)); m.rotateX(-.9 + (G.charge > 0 ? -G.charge * 1.4 : 0)); }
+  m.updateMatrixWorld(true); const B = G.ball;
+  if (PCX.on) {                                                      // a PC: hold to fill the power bar, let go to swing
+    if (main.trig > .5 && B.st === "rest") { G.charge += G.chDir * dt / 1.3; if (G.charge >= 1) { G.charge = 1; G.chDir = -1; } if (G.charge <= 0) { G.charge = 0; G.chDir = 1; } G.charging = true; }
+    else if (G.charging) { G.charging = false; const f = G.charge; G.charge = 0; G.chDir = 1; const d = _v2.set(0, 0, -1).applyQuaternion(I.headQ); golfHit(G.club === "putter" ? .4 + f * 7 : 2.5 + f * 16.5, d.clone()); }
+    return; }
+  const tip = m.localToWorld(_v3g.copy(m.userData.tip)), pv = G.prev; G.prev = tip.clone(); if (!pv || B.st !== "rest") return;
+  const seg = _v1.copy(tip).sub(pv), sl = seg.length(), sp = sl / Math.max(dt, 1e-3); if (sp < (G.club === "putter" ? .3 : 2.5)) return;
+  const t = Math.max(0, Math.min(1, _v2.copy(B.p).sub(pv).dot(seg) / (sl * sl))), q = pv.clone().addScaledVector(seg, t);
+  if (q.distanceTo(B.p) < .11 + GOLF_BR) golfHit(sp, seg.clone().normalize());
+}
+const _v3g = new THREE.Vector3();
+function golfHud(I) {
+  const G = GOLF, Q = G.holes[G.i]; if (!G.hud) { const cv = document.createElement("canvas"); cv.width = 640; cv.height = 150; G.hud = new THREE.Mesh(new THREE.PlaneGeometry(.32, .075), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false, fog: false, toneMapped: false })); G.hud.userData.cv = cv; G.hud.renderOrder = 995; scene.add(G.hud); }
+  const tot = G.card.reduce((a, c) => a + c.s, 0), par = G.card.reduce((a, c) => a + c.par, 0), dist = Q ? Math.round(Math.hypot(G.ball.p.x - Q.cx, G.ball.p.z - Q.cz)) : 0;
+  const line1 = Q ? "Hole " + Q.n + "/9 · Par " + Q.par + " · stroke " + (G.strokes + (G.ball.st === "rest" ? 1 : 0)) : "Round done", line2 = Q ? dist + " m to the pin · " + GOLF_CLUBS[G.club].name + (tot ? " · round " + tot + " (" + (tot - par >= 0 ? "+" : "") + (tot - par) + ")" : "") : "";
+  const key = line1 + line2 + Math.round(G.charge * 40);
+  if (key !== G.hudKey) { G.hudKey = key; const g = G.hud.userData.cv.getContext("2d"); g.clearRect(0, 0, 640, 150); g.fillStyle = "rgba(20,40,24,.75)"; uiRound(g, 4, 4, 632, 142, 22); g.fill();
+    g.textAlign = "center"; g.fillStyle = "#ffd23a"; g.font = "bold 32px sans-serif"; g.fillText(line1, 320, 46); g.fillStyle = "#fff"; g.font = "bold 28px sans-serif"; g.fillText(line2, 320, 90);
+    if (PCX.on) { g.fillStyle = "rgba(255,255,255,.2)"; g.fillRect(40, 110, 560, 20); g.fillStyle = G.charge > .9 ? "#ff6a3a" : "#7fe07a"; g.fillRect(40, 110, 560 * G.charge, 20); }
+    G.hud.material.map.needsUpdate = true; }
+  G.hud.visible = true; const q = I.headQ; G.hud.position.copy(I.head).add(_v1.set(0, -.22, -.55).applyQuaternion(q)); G.hud.quaternion.copy(q);
+}
+function golfTick(I, dt) {                                           // (from pvpHud, every frame)
+  if (GOLF.want && state === "play" && !GOLF.on) golfStart();
+  if (!GOLF.on || state !== "play") { if (GOLF.hud) GOLF.hud.visible = false; return; }
+  vr.gunOut = false; vr.bowMode = false; vr.nadeMode = vr.flareMode = vr.gpsMode = false;
+  const G = GOLF; golfBallTick(dt); golfHud(I);
+  const t = performance.now() / 1000; for (const Q of G.holes) if (Q.flag) Q.flag.rotation.y = Math.sin(t * 2 + Q.n) * .4;
+  if (G.nextT > 0 && (G.nextT -= dt) <= 0) {
+    if (G.i < 8) golfTee(G.i + 1);
+    else { const tot = G.card.reduce((a, c) => a + c.s, 0), par = G.card.reduce((a, c) => a + c.par, 0); vrBanner("Round done: " + tot + " (" + (tot - par >= 0 ? "+" : "") + (tot - par) + "). Pause → New map for a new course.", 8, 3); G.i = 9; G.ball.st = "in"; } }
+}
 function archGlassTick() {                                           // (4.68) with glasses on, the targets' rings and the balloons drawn over the glasses' look, in their own colours
   const any = glassLook() > 0 || (GEO.thK || 0) > .01 || (GEO.mvK || 0) > .01 || (GEO.hlK || 0) > .01 || (GEO.bbK || 0) > .05;
   if (!ARCH.ovFaceM) ARCH.ovFaceM = new THREE.MeshBasicMaterial({ map: archTargetTex(), transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
@@ -21353,7 +21516,7 @@ function bwBookPanel() {
 }
 function pvpHud(I, dt) {
   dmgNumTick(dt);                                                        // (4.48) your damage numbers
-  archTick(I, dt); bwTick(I, dt);
+  archTick(I, dt); golfTick(I, dt); bwTick(I, dt);
   ufoTick(I, dt); blTick(dt);
   const show = (gameMode === "pvp" || gameMode === "hunt" || !!MP.code) && vr.on && state === "play" && !VRUI.on && !ARCH.on;   // always there (not hiking alone)
   if (!VHUD.m) {
@@ -22044,7 +22207,8 @@ const HOME_MODES = [   // (4.42) Hunting is gone (Treeocashing has the hunting n
   ["pvp", "Solo Deathmatch", "You against bots", "Straight into a battle against bots. To fight your friends, host a room."],
   ["join", "Host/Join a room", "Open lobbies, a code, or host", "See the open lobbies and join one, type a friend's room code, or host your own room: Deathmatch or Team deathmatch, open to everyone or closed to friends."],
   ["arch", "Solo Archery", "Targets, balloons, horseback", "Bow only. Targets: walk anywhere among targets, balloons rising round you. Horseback: gallop down a road through the woods, shoot through rings, hit targets, hunt the game."],
-  ["birds", "Bird watching", "Photograph birds for your bird book", "Drops you on a public bird planet with room (up to 8), or starts a new one: everyone sees the same birds. Raise your binoculars, zoom in and take a bird's picture. 100 kinds, common to legendary. Photo points raise your bird level and your camera."]];
+  ["birds", "Bird watching", "Photograph birds for your bird book", "Drops you on a public bird planet with room (up to 8), or starts a new one: everyone sees the same birds. Raise your binoculars, zoom in and take a bird's picture. 100 kinds, common to legendary. Photo points raise your bird level and your camera."],
+  ["golf", "Golf · beta", "9 holes, a new course each time", "A new sunny island and a new nine-hole course every time. Swing through the ball; the flight is helped along. The putter goes as hard as you swing it. A (or F) changes club. Still being worked on: tell Claude what to change."]];   // (4.69)
 const homeParty = () => !!MP.code && mpOpen().length > 0;
 function roomHostGo() {                                       // (4.42) the Host button: your room, its game, open or closed, then the lobby
   MP.status = ""; set.geoNet = false; set.comp = false; compStop(); BW.want = false; mpHost(); setMode("pvp"); set.teams = HOME.hostMode === "team" ? "teams" : "solo";
@@ -22055,9 +22219,10 @@ async function homePlay(custom) {
   const k = HOME.sel, party = homeParty(), sync = () => { mapRules(); renderSetup(); mpHostSetSync(); mpLobSync(true); };
   if (mpGuest()) return;
   if (k === "join") { MP.rooms = null; MP.roomPg = 0; MP.roomsT = 0; MP.entry = ""; vruiOpen("rooms"); return; }
-  if (k === "arch" || k === "birds") {                         // (4.08) on your own: a new place each time, then the mode
+  if (k === "arch" || k === "birds" || k === "golf") {                         // (4.08) on your own: a new place each time, then the mode
     if (set.geoNet || set.comp) { const was = !!set.geoNet; set.geoNet = false; set.comp = false; compStop(); if (MP.host) roomsSetPublic(was ? !!MP.pubWas : false); }
     const dn = set.dino; $("randomBtn").click(); set.dino = dn;
+    if (k === "golf") { golfGo(); return; }   // (4.69)
     if (k === "arch") archGo(HOME.arch); else bwNetGo(); return;   // (4.42) bird watching: a public bird planet
   }
   if (k === "geo") {
@@ -22134,7 +22299,7 @@ function homePanels() {
     if (note) uiWrap(g, note, px + 10, 716, 680, 36);
     if (VRUI.newVer) { g.textAlign = "center"; g.font = "bold 26px sans-serif"; g.fillStyle = UIC.sun; g.fillText("Version " + VRUI.newVer + " is out: exit VR and refresh the page to update.", 700, 978); }
   };
-  const rowsB = HOME_MODES.map((m, i) => uiBtn(Pl, 50, 136 + i * 134, 540, 122, m[1], () => { HOME.sel = m[0]; uiDraw(Pl); }, { sub: m[2], fs: 46, active: () => HOME.sel === m[0], hide: () => ((m[0] === "arch" || m[0] === "birds") && homeParty()) }));   // (Competitive: Dev for now) (archery and birds: on your own)
+  const rowsB = HOME_MODES.map((m, i) => uiBtn(Pl, 50, 136 + i * 134, 540, 122, m[1], () => { HOME.sel = m[0]; uiDraw(Pl); }, { sub: m[2], fs: 46, active: () => HOME.sel === m[0], hide: () => ((m[0] === "arch" || m[0] === "birds" || m[0] === "golf") && homeParty()) }));   // (Competitive: Dev for now) (archery and birds: on your own)
   uiBtn(Pl, 300, 20, 800, 110, "", () => devTitleTap(), { ghost: true });
   const opt = k => () => HOME.sel !== k || guest();
   COMP_SIZES.forEach(([k, l], i) => uiBtn(Pl, px + 10 + i * 108, 512, 100, 70, l, () => { HOME.comp = k; uiDraw(Pl); }, { active: () => HOME.comp === k, hide: opt("comp"), fs: 30 }));
@@ -22149,7 +22314,7 @@ function homePanels() {
   [["field", "Targets"], ["ride", "Horseback"]].forEach(([k, l], i) => uiBtn(Pl, px + 10 + i * 345, 512, 335, 70, l, () => { HOME.arch = k; uiDraw(Pl); }, { active: () => HOME.arch === k, hide: opt("arch"), fs: 32 }));   // (4.08)
   uiBtn(Pl, px + 10, 600, 335, 70, "Bird book", () => vruiOpen("birdbook"), { hide: opt("birds"), fs: 30, labelFn: () => "Bird book · " + Object.keys(BW.book).length + "/" + BW_SP.length });
   uiBtn(Pl, px + 355, 600, 335, 70, "Camera roll", () => { BW.rollSel = null; BW.rollAll = null; vruiOpen("camroll"); }, { hide: opt("birds"), fs: 30 });
-  uiBtn(Pl, px + 470, 790, 220, 130, "Custom", () => homePlay(true), { fs: 36, hide: () => guest() || HOME.sel === "join" || HOME.sel === "geo" || HOME.sel === "arch" || HOME.sel === "birds" || (HOME.sel === "comp" && !homeParty()) || homeParty() });
+  uiBtn(Pl, px + 470, 790, 220, 130, "Custom", () => homePlay(true), { fs: 36, hide: () => guest() || HOME.sel === "join" || HOME.sel === "geo" || HOME.sel === "arch" || HOME.sel === "birds" || HOME.sel === "golf" || (HOME.sel === "comp" && !homeParty()) || homeParty() });
   uiBtn(Pl, px + 10, 790, 440, 130, "Back to the lobby", () => vruiOpen("lobby"), { fs: 44, hide: () => !guest() });
   // ---- right: your friends ----
   const Fr = uiPanel("hfr", 1080, 1170, 2.1, HSIDE_ARC, 1.4, -HSIDE_YAW), RY = i => 232 + i * 118, PER = 7;
