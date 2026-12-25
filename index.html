@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.66";              // Just Trees
+const VERSION = "4.67";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -7632,6 +7632,17 @@ const GUNLAB = { on: false, want: false, tune: {}, gun: "ar", tier: 5, shield: t
 try { const o = JSON.parse(localStorage.getItem("jt-guntune") || "null"); if (o && typeof o === "object") { GUNLAB.tune = o.t || {}; GUNLAB.tier = o.tier || 5; } } catch (_) {}
 const GL_ROWS = [["dmg", "Damage", 1], ["cool", "Fire rate (shots a minute)", 0], ["mag", "Magazine", 1], ["spd", "Bullet speed (m/s)", 25], ["reach", "Reach (m)", 25], ["recoil", "Recoil ×", .1], ["head", "Head shot ×", .25], ["size", "Gun size ×", .1]];
 const glVal = (k, f) => { const t = GUNLAB.tune[k]; return t && t[f] !== undefined ? t[f] : GUN_DEF[k][f]; };
+const GUNSETS = (() => { try { return JSON.parse(localStorage.getItem("jt-gunsets") || "[]") || []; } catch (_) { return []; } })();
+function gunCode(tune, tier) {                                     // (4.67) a short readable code of what's changed from the game's own (d dmg, r rate, m mag, v speed, x reach, k recoil, h head, z size, a auto)
+  const L = { dmg: "d", cool: "r", mag: "m", spd: "v", reach: "x", recoil: "k", head: "h", size: "z", auto: "a" }, N = { hunt: "S", ar: "A", smg: "M", pistol: "P" }, parts = [];
+  for (const k of GUNLAB_K) { const t = tune[k]; if (!t) continue; const bits = [];
+    for (const f in L) if (t[f] !== undefined && Math.abs((+t[f]) - (+GUN_DEF[k][f])) > 1e-9) bits.push(L[f] + (f === "cool" ? Math.round(60 / t[f]) : f === "auto" ? (t[f] ? 1 : 0) : +(+t[f]).toFixed(2)));
+    if (bits.length) parts.push(N[k] + " " + bits.join(" ")); }
+  return tier + "★ " + (parts.length ? parts.join("; ") : "no changes");
+}
+function gunSetSave() { const n = (GUNSETS.length ? GUNSETS[GUNSETS.length - 1].n : 0) + 1, o = { n, tier: GUNLAB.tier, t: JSON.parse(JSON.stringify(GUNLAB.tune)) }; GUNSETS.push(o); try { localStorage.setItem("jt-gunsets", JSON.stringify(GUNSETS)); } catch (_) {} GUNLAB.shown = o; return o; }
+function gunSetLoad() { if (!GUNSETS.length) return; const i = GUNLAB.shown ? (GUNSETS.indexOf(GUNSETS.find(o => o.n === GUNLAB.shown.n)) + 1) % GUNSETS.length : GUNSETS.length - 1, o = GUNSETS[i];
+  GUNLAB.tune = JSON.parse(JSON.stringify(o.t)); GUNLAB.tier = o.tier; GUNLAB.shown = o; LAB_DIRTY.v = true; gunLabApply(true); gunLabArm(); }
 function gunLabSave() { try { localStorage.setItem("jt-guntune", JSON.stringify({ t: GUNLAB.tune, tier: GUNLAB.tier })); } catch (_) {} }
 function gunLabApply(on) {                                       // the tuned numbers in the Gun Lab; the game's own everywhere else
   for (const k of GUNLAB_K) { const W = WEAP[k]; for (const f in GUN_DEF[k]) W[f] = on ? glVal(k, f) : GUN_DEF[k][f]; }
@@ -7656,7 +7667,7 @@ function gunLabRange() {                                          // the cleares
   for (let i = 0; i < 32; i++) { const a = i / 32 * 6.283, dx = -Math.sin(a), dz = -Math.cos(a); let bad = 0;
     for (let r = 6; r <= 410; r += 4) { const x = P.x + dx * r, z = P.z + dz * r, h = H(x, z); if (h < water + .2) bad += 3; const line = eye + (groundAt(P.x + dx * 400, P.z + dz * 400) + 1 - eye) * r / 400; if (h > line - .5) bad += 2; if (nearObstacle(x, z, .6)) bad += 1; if (outMap(x, z)) bad += 50; }
     if (!best || bad < best.bad) best = { a, dx, dz, bad }; }
-  GUNLAB.lane = best; for (const D of GUNLAB.dummies) scene.remove(D.g, D.pole, D.lab); GUNLAB.dummies = [];
+  GUNLAB.lane = best; for (const D of GUNLAB.dummies) { scene.remove(D.g, D.pole, D.lab); if (D.C) scene.remove(D.C.top); } GUNLAB.dummies = []; if (GUNLAB.anim) gunLabAnimals();
   GL_DIST.forEach((r, i) => { const px = -best.dz, pz = best.dx; let bx = 0, bz = 0;   // (each a little to the side, so none stands in front of another; on dry ground)
     for (let k = 0; k < 40; k++) { const side = (i % 2 ? 1 : -1) * (1.5 + r * .06) + (k ? (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 3 : 0); bx = P.x + best.dx * r + px * side; bz = P.z + best.dz * r + pz * side; if (H(bx, bz) > water + .3 && !nearObstacle(bx, bz, .5)) break; }
     const D = { i, r, bx, bz, px, pz, x: bx, z: bz, y: groundAt(bx, bz), hp: 100, sh: 0, alive: true, t0: 0, hits: 0, heads: 0, last: "", downT: 0, lastHitT: 0 };
@@ -7694,12 +7705,26 @@ function gunLabHit(a, d, maxT) {                                  // a bullet's 
 }
 function gunLabDamage(D, dmg, head) {
   const now = performance.now() / 1000; if (!D.t0 || now - D.lastHitT > 3) { D.t0 = now; D.hits = 0; D.heads = 0; }
-  D.lastHitT = now; D.hits++; if (head) D.heads++; const s = Math.min(D.sh, dmg); D.sh -= s; D.hp -= dmg - s; D.last = "-" + dmg + (head ? " head" : "") + " · " + D.hits + " hits";
+  D.lastHitT = now; D.hits++; if (head) D.heads++; const s = Math.min(D.sh, dmg); D.sh -= s; D.hp -= dmg - s; dmgNum(new THREE.Vector3(D.x, D.y + 1.95, D.z), Math.round(dmg), "gl" + D.i, D.hp <= 0 ? 2 : head ? 1 : 0); D.last = "-" + dmg + (head ? " head" : "") + " · " + D.hits + " hits";
   if (D.hp <= 0) { D.alive = false; D.downT = 2.5; D.last = D.hits + " hits" + (D.heads ? " (" + D.heads + " head)" : "") + " · " + (now - D.t0).toFixed(2) + " s"; D.g.rotation.x = -1.45; downChime(dmg); }
   gunLabDraw(D);
 }
+const GL_ANIM = [["deer", 15], ["boar", 30], ["wolf", 50], ["bear", 80], ["elk", 120], ["moose", 200]];   // (4.67) animals posted along the range's other side
+function gunLabAnimals() {
+  for (const Q of GUNLAB.anim || []) if (Q.A && !Q.A.dead) { Q.A.posed = null; killAnimal(Q.A, 1); } GUNLAB.anim = []; const L = GUNLAB.lane; if (!L || !animalGroup) return;
+  const px = -L.dz, pz = L.dx;
+  GL_ANIM.forEach(([k, r], i) => { let x = 0, z = 0; for (let n = 0; n < 40; n++) { const side = -(3 + r * .08) - n * 2.5; x = P.x + L.dx * r + px * side; z = P.z + L.dz * r + pz * side; if (H(x, z) > water + .3 && !nearObstacle(x, z, 1.5)) break; }
+    GUNLAB.anim.push({ k, r, x, z, A: null, t: 0 }); });
+}
 function gunLabTick(dt) {
   if (!GUNLAB.on) return; const t = performance.now() / 1000, L = GUNLAB.lane;
+  if (GUNLAB.range2 && L) {                                          // (4.67) players (your own look) where the dummies stand; animals posted on the other side
+    for (const D of GUNLAB.dummies) { if (!D.C && charReady(MP.look)) { D.C = charMake(MP.look, UNIFORMS[(D.i % 4) + 1] || "green"); if (D.C) { scene.add(D.C.top); charPlay(D.C, "idle"); } }
+      if (D.C) { D.g.visible = false; const C = D.C; C.top.position.set(D.x, D.y, D.z); C.top.rotation.set(D.alive ? 0 : -1.45, Math.atan2(-L.dx, -L.dz) + Math.PI, 0); C.mixer.update(dt); } }
+    if (!GUNLAB.anim) gunLabAnimals();
+    for (const Q of GUNLAB.anim) { const yaw = Math.atan2(P.x - Q.x, P.z - Q.z);
+      if (!Q.A || (Q.A.dead && (Q.t += dt) > 3)) { if (Q.A) { Q.A.posed = null; } Q.A = addGround(Q.k, Q.x, Q.z); Q.t = 0; if (Q.A) Q.A.posed = [Q.x, Q.z, yaw]; Q.was = false; }
+      else if (Q.A.dead && !Q.was) { Q.was = true; downChime(100); } } }
   for (const D of GUNLAB.dummies) {
     if (GUNLAB.move && D.alive) { const s = Math.sin(t * .8 + D.i) * 4; D.x = D.bx + D.px * s; D.z = D.bz + D.pz * s; D.y = groundAt(D.x, D.z); } else if (!GUNLAB.move) { D.x = D.bx; D.z = D.bz; D.y = groundAt(D.x, D.z); }
     D.g.position.set(D.x, D.y, D.z); if (L) D.g.rotation.y = Math.atan2(-L.dx, -L.dz);
@@ -7707,9 +7732,9 @@ function gunLabTick(dt) {
     if (!D.alive && (D.downT -= dt) <= 0) gunLabReset(D);
   }
 }
-function gunLabClear() { for (const D of GUNLAB.dummies) scene.remove(D.g, D.pole, D.lab); GUNLAB.dummies = []; GUNLAB.on = false; }
+function gunLabClear() { for (const D of GUNLAB.dummies) { scene.remove(D.g, D.pole, D.lab); if (D.C) scene.remove(D.C.top); } GUNLAB.dummies = []; GUNLAB.on = false; for (const Q of GUNLAB.anim || []) if (Q.A) Q.A.posed = null; GUNLAB.anim = null; GUNLAB.range2 = false; }
 function gunLabStart() {                                           // after the map is built (startFly): the range, the guns
-  if (!GUNLAB.want) return; GUNLAB.want = false; GUNLAB.on = true; gunLabApply(true); gunLabArm(); vr.weapon = GUNLAB.gun; vr.gunInit = false; vr.gunOut = true; gunLabRange();
+  if (!GUNLAB.want) return; GUNLAB.want = false; GUNLAB.on = true; GUNLAB.range2 = !!GUNLAB.want2; GUNLAB.want2 = false; gunLabApply(true); gunLabArm(); vr.weapon = GUNLAB.gun; vr.gunInit = false; vr.gunOut = true; gunLabRange();
   vrBanner("Gun Lab: the range is where the yellow poles are. Y → Gun Lab tools", 6, 3);
 }
 function gunLabPanel() {
@@ -7719,6 +7744,7 @@ function gunLabPanel() {
     const k = GUNLAB.gun; GL_ROWS.forEach(([f, name], i) => { const y = 300 + i * 82, ch = Math.abs(glVal(k, f) - GUN_DEF[k][f]) > 1e-9;
       g.font = "bold 28px sans-serif"; g.fillStyle = ch ? UIC.sun : UIC.text; g.fillText(name, x0, y); g.font = "26px sans-serif"; g.fillStyle = ch ? UIC.sun : UIC.dim; g.fillText(glFmt(k, f) + (ch ? "   (was " + glFmtD(k, f) + ")" : ""), x0, y + 32); });
     g.font = "bold 28px sans-serif"; g.fillStyle = UIC.text; g.fillText("Stars", 860, 300); g.fillText("The dummies", 860, 520);
+    const sh = GUNLAB.shown; g.font = "22px sans-serif"; g.fillStyle = UIC.sun; uiWrap(g, sh ? "Setting #" + sh.n + ": " + gunCode(sh.t, sh.tier) : "Now: " + gunCode(GUNLAB.tune, GUNLAB.tier), 700, 1088, 1280, 26);   // (4.67) send Claude the number and this code
   };
   const B = (x, y, w, l, f, o) => uiBtn(Pn, x, y, w, 70, l, () => { f(); uiDraw(Pn); }, Object.assign({ fs: 28, personal: true }, o || {}));
   GUNLAB_K.forEach((k, i) => B(x0 + i * 300, 130, 290, names[k], () => { GUNLAB.gun = k; pickGun(k); }, { active: () => GUNLAB.gun === k }));
@@ -7733,6 +7759,8 @@ function gunLabPanel() {
   B(860, 840, 480, "Reset all guns", () => { GUNLAB.tune = {}; LAB_DIRTY.v = true; gunLabApply(true); gunLabArm(); });
   labTabs(Pn, B, "guns");
   B(x0, 1000, 300, "Back to it", () => vruiResume(), { primary: true }); B(x0 + 320, 1000, 300, "Main menu", () => vruiOpen("mode"));
+  B(860, 920, 230, "", () => { gunSetSave(); }, { labelFn: () => "Save as #" + ((GUNSETS.length ? GUNSETS[GUNSETS.length - 1].n : 0) + 1), fs: 26 });   // (4.67)
+  B(1100, 920, 240, "", () => gunSetLoad(), { labelFn: () => GUNSETS.length ? "Load a saved one" : "Nothing saved", fs: 24 });
 }
 /* ---- online Treeocashing (Dev): the hammock instead of the tent, and dreaming. Take it out of the backpack, touch a tree trunk
    (trigger), then a second trunk 3–5 m away (trigger): it hangs between them. At night (9 pm – 5 am) pull the trigger at it to lie down:
@@ -12475,6 +12503,11 @@ function* skullBuildGen(S) {                                        // (built a 
 }
 function skullTick(dt) {
   const G = GLOBE, S = G && G.skull; WATER_U.uCaveB.value.w = 0; SKULL.cave = SKULL.dry = false;
+  if (SKULL.devGo && S && state === "play" && G.c && dt > 0 && (SKULL.devT = (SKULL.devT || 0) + dt) > .5) {                 // (4.67) Dev → Skull Rock: to the rock, then onto the beach inside it
+    if (SKULL.devGo === 1) { SKULL.devGo = 2; SKULL.devT = 0; STZ.off = true; geoTeleport(S.c); return; }
+    if (SKULL.on && SKULL.C && SKULL.C.tg) { SKULL.devGo = 0; const C = SKULL.C, c = Math.cos(SKULL.yaw), sn = Math.sin(SKULL.yaw), lz = -.62 * C.R;
+      P.x = SKULL.x + lz * sn; P.z = SKULL.z + lz * c; P.y = water + skBeachH(C, 0, lz) + .05; P.vy = 0; P.onGround = true; P.yaw = SKULL.yaw + Math.PI;
+      vr.ox = P.x; vr.oz = P.z; vr.goodX = undefined; vr.lastL = null; vrBanner("Skull Rock: the way in is behind you, along the torches", 5, 3); } }
   if (!S || state === "setup" || !G.c) { if (SKULL.g) SKULL.g.visible = false; SKULL.on = false; return; }
   const o = glFromSphere(S.c, SKULL.o), o2 = glFromSphere(S.c2, SKULL.o2), d = Math.min(Math.hypot(o[0] - camera.position.x, o[1] - camera.position.z), Math.hypot(o[0] - P.x, o[1] - P.z));   // (4.59: P too: just back from the Underworld the camera is still down there)
   if (d > 7500) { if (SKULL.g) SKULL.g.visible = false; SKULL.on = false; return; }
@@ -13796,6 +13829,7 @@ function updateAnimals(dt) {
   deadFade(dt);
   for (const A of beasts) {
     if (A.faded) continue;
+    if (A.posed && !A.dead) { A.x = A.posed[0]; A.z = A.posed[1]; A.yaw = A.posed[2]; A.vx = A.vz = 0; A.speed = 0; A.flee = 0; A.spook = 0; }   // (4.67) the weapons range: standing still where they're put
     // (3.38) the further off, the less often it's updated (its time adds up meanwhile): every frame close by, every 2nd past 80 m, 3rd past 220 m, 5th past 500 m
     A.lodAcc = (A.lodAcc || 0) + dt0; const dB = Math.abs(A.x - cx0) + Math.abs(A.z - cz0), every = !A.lodSeen || A.hunter || A.pred || A.spook || A.swerve || A.kind === "trex" || A.ptero || A.noticeT > 0 || A.boltIn > 0 ? 1 : dB < 110 ? 1 : dB < 300 ? 2 : dB < 680 ? 3 : 5;
     if (every > 1 && (ANIM_N + (A.lodK || (A.lodK = 1 + Math.floor(Math.random() * 97)))) % every) continue;
@@ -16135,7 +16169,7 @@ function uiDraw(P) {
       if (act && !w.primary) { g.strokeStyle = UIC.sun; g.lineWidth = 4; uiRound(g, w.x + 2, w.y + 2, w.w - 4, w.h - 4, 11); g.stroke(); }
       if (hov && !dis) { g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = 3; uiRound(g, w.x + 1.5, w.y + 1.5, w.w - 3, w.h - 3, 11); g.stroke(); }
       g.fillStyle = dis ? "rgba(255,255,255,.45)" : w.textCol || (w.primary ? "#13241B" : UIC.text); g.textAlign = "center"; g.textBaseline = "middle";
-      if (w.sub) { g.font = "bold " + (w.fs || 46) + "px sans-serif"; g.fillText(w.labelFn ? w.labelFn() : w.label, w.x + w.w / 2, w.y + w.h * .36); g.font = "30px sans-serif"; g.fillStyle = dis ? "rgba(157,179,165,.5)" : UIC.dim; uiWrap(g, w.sub, w.x + w.w / 2, w.y + w.h * .68, w.w - 60, 36); }
+      if (w.sub || w.subFn) { g.font = "bold " + (w.fs || 46) + "px sans-serif"; g.fillText(w.labelFn ? w.labelFn() : w.label, w.x + w.w / 2, w.y + w.h * .36); g.font = "30px sans-serif"; g.fillStyle = dis ? "rgba(157,179,165,.5)" : UIC.dim; uiWrap(g, w.subFn ? w.subFn() : w.sub, w.x + w.w / 2, w.y + w.h * .68, w.w - 60, 36); }
       else { g.font = "bold " + (w.fs || 34) + "px sans-serif"; g.fillText(w.labelFn ? w.labelFn() : w.label, w.x + w.w / 2, w.y + w.h / 2 + 1); }
       if (w.after) w.after(g, w, hov);                       // (extra drawing on the button, e.g. a room's details)
     }
@@ -16314,7 +16348,7 @@ function vruiParts() {
   uiBtn(M, 670, 660, 380, 150, "Set height", () => vrHeightCheck("mode"), { sub: "Standing or sitting", fs: 46, personal: true });
   uiBtn(M, 1070, 660, 240, 150, "Rules", () => { VRUI.rulesOk = false; try { localStorage.removeItem("jt-rules"); } catch (_) {} vruiOpen("rules"); }, { fs: 40, personal: true });   // read them again
   uiBtn(M, 90, 850, 380, 90, "Exit VR", () => { vrExit(); }, { fs: 34, personal: true });
-  uiBtn(M, 1070, 850, 240, 90, "Dev", () => vruiOpen("dev"), { fs: 36, hide: () => !DEV.ok, paintCol: "#3a4a6a" });
+  uiBtn(M, 1070, 850, 240, 90, "Dev", () => vruiOpen("dev"), { fs: 36, hide: () => !DEV.ok && !DEV.key, paintCol: "#3a4a6a" });
   uiBtn(M, 300, 20, 800, 110, "", () => devTitleTap(), { ghost: true });
   bwBookPanel(); bwRollPanel(); bwBirdPanel();                        // (4.08) the bird book (4.11: the camera roll, a bird's page)
   devPanels(); glabPanel(); gunLabPanel(); geoHostPanel(); labPanel(); arenasPanel(); vbPanel();
@@ -16761,6 +16795,11 @@ function devTitleTap() {                                       // five quick tap
   const t = performance.now(); DEV.taps = DEV.taps.filter(x => t - x < 4000); DEV.taps.push(t);
   if (DEV.taps.length >= 5) { DEV.taps = []; DEV.msg = ""; VRUI.keyFor = "dev"; vruiOpen("tag"); }
 }
+function devSwitch() {                                         // (4.67) Dev mode on/off (the key stays: the Dev button stays on the main menu)
+  DEV.ok = !DEV.ok; DEV.full = DEV.ok; try { localStorage.setItem("jt-dev-ok", DEV.ok ? "1" : "0"); localStorage.setItem("jt-dev-full", DEV.full ? "1" : "0"); } catch (_) {}
+}
+function devWeapons() { GEO.labWant = true; GUNLAB.want = true; GUNLAB.want2 = true; set.geoNet = false; setMode("hunt"); set.huntMap = "globe"; renderSetup(); startNew(); }   // (4.67) the Test Lab, straight to the range
+function devSkull() { SKULL.devT = 0; GEO.labWant = false; GUNLAB.want = false; set.geoNet = false; set.comp = false; MP.code = ""; setMode("hunt"); set.huntMap = "globe"; mapRules(); renderSetup(); SKULL.devGo = 1; startNew(); }
 function devLock() { DEV.ok = false; DEV.key = ""; try { localStorage.removeItem("jt-dev"); localStorage.removeItem("jt-dev-ok"); } catch (_) {} vruiOpen("mode"); }
 
 // ---- a creature from a model and a recipe: each part stretched / thickened / resized in the model's own pose, every bone moved to match, the moves kept
@@ -17069,20 +17108,27 @@ function wsLoad(name) { WS.status = "Loading " + name + "…"; fetch((DEV.url ||
     uiDraw(VRUI.panels.work); }).catch(() => { WS.status = "Can't reach the online server"; uiDraw(VRUI.panels.work); }); }
 function devPanels() {
   // ---- the Dev menu
-  const Dv = uiPanel("dev", 1400, 900, 2.0, 74, 1.45);
-  Dv.paint = (g, P) => { uiBg(g, P, "DEV MODE"); g.textAlign = "center"; g.font = "30px sans-serif"; g.fillStyle = UIC.dim; g.fillText("Tools for making the game. Only this headset has them.", 700, 150);
+  // ---- (4.67) the Dev screen: Dev mode on or off; under it the shortcuts; the rest of the tools one page further
+  const Dm = uiPanel("dev", 1400, 900, 2.0, 74, 1.45);
+  Dm.paint = (g, P) => { uiBg(g, P, "DEV"); if (DEV.msg && performance.now() - DEV.msgT < 15000) { g.textAlign = "center"; g.font = "bold 26px sans-serif"; g.fillStyle = UIC.sun; g.fillText(DEV.msg, 700, 150); } };
+  uiBtn(Dm, 90, 170, 1220, 150, "", () => { devSwitch(); uiDraw(Dm); }, { labelFn: () => "Dev mode: " + (DEV.ok ? "ON" : "OFF"), subFn: () => DEV.ok ? "Every game at full level, and the dev tools" : "The game as everyone else plays it", fs: 56, active: () => !!DEV.ok, paintCol: "#3a4a6a" });
+  uiBtn(Dm, 90, 350, 590, 210, "Weapons test", () => devWeapons(), { sub: "A range of players and animals; tune every gun and save it", fs: 50, hide: () => !DEV.ok });
+  uiBtn(Dm, 720, 350, 590, 210, "Skull Rock", () => devSkull(), { sub: "Treeocashing, on the beach inside Skull Rock", fs: 50, hide: () => !DEV.ok, paintCol: "#6a5a2a" });
+  uiBtn(Dm, 90, 590, 1220, 120, "More tools", () => vruiOpen("devmore"), { sub: "Creature Workshop · Map Lab · Test Lab · Online Treeocashing · Photos · UFOs", fs: 40, hide: () => !DEV.ok });
+  uiBtn(Dm, 90, 780, 380, 90, "Main menu", () => vruiOpen("mode"), { fs: 34 });
+  const Dv = uiPanel("devmore", 1400, 900, 2.0, 74, 1.45);
+  Dv.paint = (g, P) => { uiBg(g, P, "MORE DEV TOOLS"); g.textAlign = "center"; g.font = "30px sans-serif"; g.fillStyle = UIC.dim; g.fillText("Tools for making the game. Only this headset has them.", 700, 150);
     if (DEV.msg && performance.now() - DEV.msgT < 15000) { g.font = "bold 26px sans-serif"; g.fillStyle = UIC.sun; g.fillText(DEV.msg, 700, 182); } };
   uiBtn(Dv, 90, 190, 1220, 150, "Creature Workshop", () => vruiOpen("work"), { sub: "Shape animals and dinosaurs on a turntable: stretch, thicken, add horns and sails, recolour, save.", fs: 50 });
   uiBtn(Dv, 90, 360, 590, 140, "Map Lab", () => labOpen(), { sub: "Build arenas: land, trees, rocks, loot", fs: 44 });
   uiBtn(Dv, 720, 360, 590, 140, "Test Lab", () => { GEO.labWant = true; GUNLAB.want = true; setMode("hunt"); set.huntMap = "globe"; renderSetup(); startNew(); }, { sub: "Every item and gun: tweak, save", fs: 44 });   // (the Gear and Gun Labs in one)
   uiBtn(Dv, 720, 520, 590, 140, "Online Treeocashing", () => geoNetGo(), { sub: "A shared planet for up to 8", fs: 42, paintCol: "#6a5a2a" });
-  uiBtn(Dv, 90, 520, 590, 140, "", () => { DEV.full = !DEV.full; try { localStorage.setItem("jt-dev-full", DEV.full ? "1" : "0"); } catch (_) {} uiDraw(Dv); },
-    { labelFn: () => "Full level: " + (DEV.full ? "ON" : "off"), sub: "Every mode at the top: red guns, thermal, all gear", fs: 40, active: () => !!DEV.full, paintCol: "#3a4a6a" });
+
   if (0) uiBtn(Dv, 90, 640, 1220, 120, "Geocaching (testing)", () => { setMode("hunt"); set.huntMap = "globe"; renderSetup(); vruiOpen("setup"); }, { sub: "The little planet: caches, gear, food and water. Not public yet.", fs: 46, paintCol: "#6a5a2a" });
   uiBtn(Dv, 710, 680, 295, 84, "UFO", () => { if (ufoMode()) { ufoStart("light", true); vruiResume(); } }, { fs: 30, paintCol: "#2a3a4a" });   // (3.75: call one up)
   uiBtn(Dv, 1015, 680, 295, 84, "Close encounter", () => { if (ufoMode()) { ufoStart("close", true); vruiResume(); } }, { fs: 26, paintCol: "#2a3a4a" });
   uiBtn(Dv, 90, 680, 600, 84, "Photos", () => { PHOTO.sel = -1; vruiOpen("photos"); photoRefresh(); }, { fs: 38, labelFn: () => "Photos" + (PHOTO.list.length ? " (" + PHOTO.list.length + ")" : "") });
-  uiBtn(Dv, 90, 780, 380, 90, "Main menu", () => vruiOpen("mode"), { fs: 34 });
+  uiBtn(Dv, 90, 780, 380, 90, "Back", () => vruiOpen("dev"), { fs: 34 });
   // ---- the Photos page (Dev): a page of six, or one big
   const Ph = uiPanel("photos", 1400, 900, 2.0, 74, 1.45), TW = 380, TH = 214, tx = i => 90 + (i % 3) * (TW + 30), ty = i => 150 + Math.floor(i / 3) * (TH + 70);
   const one = () => PHOTO.sel >= 0 && PHOTO.list[PHOTO.sel], fmt = ph => { const d = new Date(ph.id); return d.toLocaleDateString() + " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + (ph.at ? " · " + ph.at[0].toFixed(2) + ", " + ph.at[1].toFixed(2) : ""); };
@@ -22053,7 +22099,7 @@ function homePanels() {
   uiBtn(Me, x0 + 282, 622, 268, 76, "Rules", () => { VRUI.rulesOk = false; try { localStorage.removeItem("jt-rules"); } catch (_) {} vruiOpen("rules"); }, { fs: 32 });
   uiBtn(Me, x0, 710, 268, 76, "Leave party", () => { mpLeave(); vruiOpen("home"); }, { fs: 32, hide: () => !MP.code, paintCol: "#8a3a32" });
   uiBtn(Me, x0 + 282, 710, 268, 76, "Exit VR", exitVR, { fs: 32 });
-  uiBtn(Me, x0, 798, 268, 64, "Dev", () => vruiOpen("dev"), { fs: 30, paintCol: "#3a4a6a", hide: () => !DEV.ok });
+  uiBtn(Me, x0, 798, 268, 64, "Dev", () => vruiOpen("dev"), { fs: 30, paintCol: "#3a4a6a", hide: () => !DEV.ok && !DEV.key });
   uiBtn(Me, x0 + 282, 798, 268, 64, "Old menu", () => { VRUI.classic = true; vruiOpen("mode"); }, { fs: 30, hide: () => !DEV.ok });
   for (let i = 0; i < 8; i++) uiBtn(Me, 40 + (i % 2) * 505, 928 + Math.floor(i / 2) * 52, 495, 46, "", () => { const r = party()[i]; if (!r || r.me || !MP.host || rows2() < 2) return;
       if (HOME.ask !== r.id) { HOME.ask = r.id; uiDraw(Me); return; } HOME.ask = ""; mpGiveHost(r.id); },

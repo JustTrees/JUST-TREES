@@ -20,7 +20,7 @@ What the game is, where everything lives, how to build and test it, the design d
 
 ---
 
-## 2. The game now (v4.66)
+## 2. The game now (v4.67)
 
 ### Modes
 - **Hiking** (no guns, no fog; **in a headset, solo or online, the map is Island = the 3 km XXXL island, or Endless** — 2.19, `set.hikeMap`, `HIKEMAP`; PC/phone hiking keeps the normal sizes), **Hunting** (animals; VR has loot guns, bow, grenades; Prehistoric switch = dinosaurs), **PvP** (VR: solo against bots, or online with bots filling the room; PC/phone have the old bots version, on hold). **Online works in every mode** (2.00).
@@ -902,6 +902,22 @@ The owner reported freezes again on PC, in Deathmatch and Treeocashing: sometime
 - **Test:** `dev/test_calls.py` (two pretend players).
 - `test_272` and `test_274` were already failing before this version.
 
+### 4.67: The Dev screen simplified, Weapons test, Skull Rock shortcut
+- **Dev screen (`dev` panel):**
+  - A big Dev mode ON/OFF switch (`devSwitch`). `DEV.ok` is now that switch, and `DEV.full` follows it, so with it on every game is at full level.
+  - With the key in (`DEV.key`), the main menus show the Dev button whether the switch is on or off.
+  - Under the switch: **Weapons test** (`devWeapons`), **Skull Rock** (`devSkull`) and **More tools**, the old dev panel, now `devmore`, without its Full level button.
+  - The pause menu still shows only "Speed check" in Dev.
+- **Skull Rock:** an offline Treeocashing planet. `SKULL.devGo` teleports you to the rock once the world is up (after 0.5 s), then onto the beach inside it, facing the tunnel.
+- **Weapons test** is the Test Lab started with `GUNLAB.want2`, which sets `GUNLAB.range2`:
+  - The dummies are shown as players in your own look (`charMake`, idle), with the orange dummy as the fallback.
+  - Six animals stand still along the other side (`GL_ANIM`, `A.posed`, held in place in `updateAnimals`). A dead one plays the kill chime and is back after 3 s.
+  - Dummies show damage numbers.
+  - The gun panel has "Save as #N" and "Load a saved one" (`GUNSETS` in `localStorage` jt-gunsets) and shows a short code (`gunCode`). For example "4★ S d120; A r700" means 4 stars, sniper damage 120, assault rifle 700 rounds a minute. Letters: d damage, r rate, m mag, v speed, x reach, k recoil, h head, z size, a auto.
+  - **When the owner sends a setting's code, put those numbers into `WEAP`.**
+- **Buttons** can have a changing subtitle (`subFn`).
+- **Test:** `dev/test_dev_467.py`. `test_293` was already failing before.
+
 ## 3. How to build and test
 
 - **Edit with a Python patch script** in the scratchpad that replaces exact strings in a copy of `index.html`, **asserting each old string's count**; bump `VERSION` and `<title>`; build to the scratchpad, copy to `index.html` when tests pass.
@@ -1198,6 +1214,7 @@ The owner reported freezes again on PC, in Deathmatch and Treeocashing: sometime
 - **4.64** Map on the vehicle dash; dying in Hell wakes you somewhere random on Earth straight away; online Treeocashing partners start together; bodies twist less.
 - **4.65** Hell's animals are real bone skeletons of themselves (dinosaurs too); ogres and giants get horns, tusks and spikes.
 - **4.66** Treeocashing radio (find 5, same hemisphere) and satellite phone (find 25, anyone): call from the player list, Answer to talk at any distance.
+- **4.67** Dev screen: one switch (on = full level), Weapons test (players and animals on the range, damage numbers, saved settings with codes) and Skull Rock shortcuts; the rest under More tools.
 - **2.86** **Rule from Ron: new Treeocashing features go into ONLINE Treeocashing (Dev) first** (`geoNet()`), solo public Treeocashing stays as is. Online, the tent (#14) is a **hammock** (`giNm`/`giDesc`, rolled model): hold it, trigger at a trunk (`hamTrunk`: an obstacle with a trunk radius `tr`, hand 0.2–2.6 m up), then a second trunk 3–5 m away (`HAMMOCK`) → `hamMesh` (sagging cloth, ropes, rings). Trigger at it at night (21:00–05:00, `sleepNight`) → `sleepStart`; hold 1.2 s to pack it. **Sleep:** `GEO.sleep` phases settle (fade, lie at the hammock looking up, no forced view tilt for comfort) → blink ×3 → dark → rise (3.2 m out of the body) → ghost. While asleep P stays at the body (AI, chunks, globe, network all use it); your view is `GEO.sleep.view` (`vrTick`/`vrAfterMove` use it), `update` → `sleepMove` (left stick flies where you look 32 m/s, right stick up/down, ≤1.2 km from the body, ≥0.8 m above ground, ≤400 m up). Ghost look: `GEO.ghostK` → desaturated blue grading, fog, stars, brighter exposure at night, a blue multiply sphere, drifting sparkles; hint "B: wake up …". Others see your body at the hammock (`sleepBody` in the "s" message). `sleepTick` checks 4×/s: a hit → wake at once; a predator ≤70 m or any animal ≤12 m or a player ≤60 m → warn (heartbeat, red pulse, 1.4 s) → yanked back, standing beside the hammock. B wakes any time; daylight wakes you. Guns, marks, the pack, fruit etc. are off while asleep; health +0.6/s (test_286).
 - **2.85** Sunset/sunrise no longer snap to blue: `setLighting` used to switch from sun to moon in one frame at sun −4° (sun light colour/direction/intensity, hemisphere fill, leaf glow, soft shadows, the water's highlight) and to switch the plum dusk tint at +2°. Now `sw = smooth(-9, -1, el)` crossfades every one of them (directions blended and normalised), and the dusk tint fades with `smooth(4, 0, el)`. Biggest one-minute change across dusk: 0.85 → 0.026.
 - **2.84** **Gun Lab** (Dev menu; the Dev menu rearranged: Workshop on top, Map Lab · Gear Lab, Gun Lab · Online Treeocashing): a hunting island (medium, sparse trees, gentle, no dinosaurs; your old map settings come back after) with every gun at the chosen stars. `gunLabRange` picks the clearest of 32 directions from where you stand and puts dummies at ~10/25/50/100/200/400 m, each a little to the side (none in front of another) on dry ground, with a yellow pole and a label (distance, shield/health bars, last hit, then "N hits (h head) · t s" when it drops; back up after 2.5 s). Bullets: `gunLabHit` (head sphere .14 at 1.62 m, body cylinder .25) in `bulletStep`, damage via `shotDmg` (so the sniper's distance rule and head × count). Y → "Gun Lab tools" (`gunlab` panel): per gun damage, fire rate (shots a minute), magazine, bullet speed, reach, recoil ×, head shot ×, size ×, auto/semi; stars 1–5; shield on/off; standing/strafing; re-lay the range; reset gun/all. Tweaks saved in "jt-guntune" and only applied inside the Gun Lab (`gunLabApply`; `generate` restores the game's numbers). New gun fields used everywhere with defaults: `W.recoil` (×1), `W.head` (2), `W.size` (1) (test_284).
