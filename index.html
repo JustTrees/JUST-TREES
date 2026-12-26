@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.71";              // Just Trees
+const VERSION = "4.72";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -5311,6 +5311,7 @@ function geoMapTick(I, main, dt) {                              // (each frame w
   if (k > .98) U.spin += dt * .35;
   U.inner.quaternion.setFromAxisAngle(_v1.set(0, 1, 0), -Math.atan2(p[0], p[2]) + U.spin);
   U.dot.position.set(p[0] * .102, p[1] * .102, p[2] * .102);
+  if (BEYOND.tp && k > .9) hvGlobeTp(I, U, dt); else if (U.tpPin) { U.tpPin.visible = false; GEO.tpAim = false; }   // (4.72) the reward: point and teleport
   if (!U.beam) { U.beam = new THREE.Mesh(new THREE.CylinderGeometry(.0025, .0025, .03, 8).translate(0, .015, 0), new THREE.MeshBasicMaterial({ color: 0xfff2b0, fog: false, toneMapped: false })); U.inner.add(U.beam); }
   U.beam.visible = !!(COMP.on && COMP.beam); if (U.beam.visible) { const b = COMP.beam.p; U.beam.position.set(b[0] * .1, b[1] * .1, b[2] * .1); U.beam.quaternion.setFromUnitVectors(_v1.set(0, 1, 0), _v2.set(b[0], b[1], b[2])); }   // Competitive: where the beam came down
   const pa = U.cpts.geometry.attributes.position, ca = U.cpts.geometry.attributes.color; let n = 0;
@@ -8117,7 +8118,7 @@ function dreamWisps(I, on, dt) {
    the centre of the world. Each one smaller than the one above. Everything comes from the planet's seed, so everyone in the room finds
    the same underworld; it's built the moment someone goes in. Underground you're out of the land above (and the others only see you
    if they're down on the same level). ---- */
-const UG_LEVEL = 50, UG_RATE = .05, UG_X = 20000, UG_Z = 20000, UG_Y = [0, -3000, -3700, -4300, -5200, -9000];   // where each level sits (far off, far down: out of the way of the land)
+const UG_LEVEL = 50, UG_RATE = .05, UG_X = 20000, UG_Z = 20000, UG_Y = [0, -3000, -3700, -4300, -5200, -9000, 6000, 9000, 12000];   // (4.72: 6-8 up high: heaven, the mothership, the alien moon)   // where each level sits (far off, far down: out of the way of the land)
 const UNDER = { on: false, idx: 0, cur: null, L: [], surf: null, fade: 0, go: null, snd: null, pt: new Map(), scanT: 0, labP: null, seen: false, keep: null };
 const ugOK = () => vr.on && (geoNet() || GEO.lab);
 const ugSees = () => GEO.lab || (GEO.found ? GEO.found.size : 0) >= UG_LEVEL;
@@ -8756,7 +8757,7 @@ const _uwFl = new THREE.Color(.9, .8, 1);
    the demon crossbow, twin hell swords (one in each hand) and the Hell Gun (slow and dead accurate, three a second, every round sets them
    alight). Ranks 5, 8 and 9 make you tougher instead. All of them oversized and ugly. In Hell they replace your guns: the gun-hand A
    button (a PC: F) changes weapon, the trigger swings or shoots; in a headset a real swing hits too. ---- */
-const HW_ORDER = ["club", "axe", "bow", "sling", "xbow", "swords", "gun"];
+const HW_ORDER = ["club", "axe", "bow", "sling", "xbow", "swords", "gun", "gbow", "spear", "plasma", "ray"];
 const HW = {
   club:   { name: "Club", rank: 1, melee: 1, dmg: 45, cool: .45, reach: 2.6 },
   axe:    { name: "Bone axe", rank: 2, melee: 1, dmg: 80, cool: .55, reach: 2.9 },
@@ -8764,10 +8765,14 @@ const HW = {
   sling:  { name: "Flaming slingshot", rank: 4, shot: "bb", dmg: 30, cool: .22, sp: 48, g: .6 },
   xbow:   { name: "Demon crossbow", rank: 6, shot: "bolt", dmg: 230, cool: 1.1, sp: 95, g: .15 },
   swords: { name: "Twin hell swords", rank: 7, melee: 1, dual: 1, dmg: 85, cool: .28, reach: 2.7 },
-  gun:    { name: "Hell Gun", rank: 10, shot: "round", dmg: 70, cool: 1 / 3, sp: 170, g: 0, ignite: 1 } };
+  gun:    { name: "Hell Gun", rank: 10, shot: "round", dmg: 70, cool: 1 / 3, sp: 170, g: 0, ignite: 1 },
+  gbow:   { name: "Golden bow", rank: 99, shot: "garrow", dmg: 60, cool: .55, sp: 85, g: .3 },          // (4.72) heaven's
+  spear:  { name: "Thunder spear", rank: 99, shot: "zap", dmg: 170, cool: .9, sp: 120, g: .04 },
+  plasma: { name: "Plasma pistol", rank: 99, shot: "plasma", dmg: 45, cool: .16, sp: 90, g: 0, auto: 1 },   // and the aliens'
+  ray:    { name: "Ray rifle", rank: 99, shot: "ray", dmg: 120, cool: .35, sp: 230, g: 0, auto: 1 } };
 const HW_TOUGH = [5, 8, 9];
 Object.assign(HELL, { weapon: "club", owned: new Set(["club"]), cool: 0, coolOff: 0, swing: null, models: {}, shots: [], prevTip: {}, pcAlt: 0 });
-function hellOn() { const L = UNDER.cur; return !!(UNDER.on && L && (L.wrap || L.sph)); }
+function hellOn() { const L = UNDER.cur; return !!(UNDER.on && L && (L.wrap || L.sph || L.hv)); }
 function hellArmor() { return 1 - .15 * HW_TOUGH.filter(r => HELL.rank >= r).length; }
 function hellDmgMul() { return 1 + .1 * (HELL.rank - 1); }
 function hellRankUp() {                                             // a new rank: a new weapon, or tougher skin
@@ -8789,6 +8794,10 @@ function hwMesh(parts, mat) { return new THREE.Mesh(boneMerge(parts), mat); }
 function hwCyl(r0, r1, len, z0, z1, seg = 8) { const g = new THREE.CylinderGeometry(r1, r0, len, seg); g.rotateX(-Math.PI / 2); g.translate(0, 0, (z0 + z1) / 2); return g; }   // along -z from z0 to z1
 function hwSpikes(parts, n, r, z0, z1, len, col) { for (let i = 0; i < n; i++) { const a = i * 2.39996, z = z0 + (z1 - z0) * ((i * .618) % 1), c = new THREE.ConeGeometry(.025 * len / .14, len, 5); c.translate(0, len / 2, 0); c.rotateZ(-a); c.translate(Math.sin(a) * r, Math.cos(a) * r, z); parts.push(hwPart(c, col)); } }
 function hwModel(k) {                                               // forward is -z, the hand at the origin
+  if (k === "gbow") { const g = hwModel("bow"), gm = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.7, .5), toneMapped: false });   // (4.72) the golden bow: the bone bow made of gold, no flames
+    g.traverse(o => { if (o.isMesh && o.material === HWM.v) { o.material = o.material.clone(); o.material.color.setRGB(1.9, 1.45, .45); } else if (o.isMesh && o.material === HWM.hot) o.material = gm; });
+    if (g.userData.fire) { g.remove(g.userData.fire); g.userData.fire = null; } return g; }
+  if (k === "spear" || k === "plasma" || k === "ray") return hvWeaponModel(k);
   const M = hwMats(), g = new THREE.Group(), P = [], I = [], G = []; g.userData = { tip: new THREE.Vector3(0, 0, -1), muzzle: new THREE.Vector3(0, 0, -.5) };
   if (k === "club") { P.push(hwPart(hwCyl(.035, .04, .45, .1, -.35), HW_DARK, .3), hwPart(hwCyl(.06, .14, .8, -.35, -1.15, 9), HW_BONE, .35));
     hwSpikes(I, 14, .11, -.55, -1.1, .14, HW_IRON); const sk = skullGeo(0); sk.scale(.22, .22, .22); sk.translate(0, 0, -1.2); P.push(hwPart(sk, HW_BONE, .4)); g.userData.tip.set(0, 0, -1.2); }
@@ -8830,8 +8839,9 @@ function hwHideAll() { for (const m of Object.values(HELL.models)) m.visible = f
 function hwBeastC(A, out) { const hb = A.hb || (A.hb = hwBox(A)); return out.set(A.x, (A.y || 0) + hb.h * .55, A.z); }
 function hwBox(A) { try { A.root.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(A.root), s = b.getSize(new THREE.Vector3()); if (s.y > .3 && s.y < 40) return { h: s.y, r: Math.max(.5, (s.x + s.z) * .25) }; } catch (_) {} return { h: 1.4, r: .8 }; }
 const _hw1 = new THREE.Vector3(), _hw2 = new THREE.Vector3(), _hw3 = new THREE.Vector3(), _hwQ = new THREE.Quaternion();
-function hellTargets() { const out = []; for (const A of UGB.list) if (!A.dead && !A.gone) out.push(A); if (HELL.boss && HELL.boss.alive && UNDER.cur && UNDER.cur.sph) out.push(HELL.boss.tgt); return out; }
+function hellTargets() { const out = []; for (const A of UGB.list) if (!A.dead && !A.gone) out.push(A); if (HELL.boss && HELL.boss.alive && UNDER.cur && UNDER.cur.sph) out.push(HELL.boss.tgt); if (UNDER.cur && UNDER.cur.hv) for (const T of HV.tg) if (T.on) out.push(T); return out; }
 function hellHit(A, dmg, ign, from) {                               // a weapon of yours lands on a beast (or the boss)
+  if (A.hvT) { hvHit(A, dmg); return; }   // (4.72)
   if (A.isBoss) { bossHurt(A, dmg * hellDmgMul()); return; }
   hitAnimal(A, from ? from.distanceTo(_hw3.set(A.x, A.y, A.z)) : 5, dmg * hellDmgMul(), false, null, 0);
   if (ign && !A.dead) hellIgnite(A);
@@ -8853,12 +8863,14 @@ function hellMelee(from, dir, W, tipP) {                            // a swing: 
 }
 function hellShoot(k, from, dir) {                                  // something leaves your hand: an arrow, a BB, a bolt, a round
   const W = HW[k], M = hwMats(); let m;
-  if (k === "bow") { m = new THREE.Group(); m.add(new THREE.Mesh(hwCyl(.012, .012, .9, .45, -.45, 5), new THREE.MeshBasicMaterial({ color: 0x2a1a12 })), new THREE.Mesh(new THREE.ConeGeometry(.03, .1, 5).rotateX(-Math.PI / 2).translate(0, 0, -.5), M.hot)); }
+  if (W.shot === "garrow" || W.shot === "zap" || W.shot === "plasma" || W.shot === "ray") m = hvShotMesh(W.shot);
+  else if (k === "bow") { m = new THREE.Group(); m.add(new THREE.Mesh(hwCyl(.012, .012, .9, .45, -.45, 5), new THREE.MeshBasicMaterial({ color: 0x2a1a12 })), new THREE.Mesh(new THREE.ConeGeometry(.03, .1, 5).rotateX(-Math.PI / 2).translate(0, 0, -.5), M.hot)); }
   else if (k === "sling") m = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), M.hot);
   else if (k === "xbow") m = new THREE.Mesh(hwCyl(.016, .016, .65, .3, -.35, 5), M.glow);
   else m = new THREE.Mesh(hwCyl(.03, .03, .5, .25, -.25, 6), M.hot);
   m.frustumCulled = false; scene.add(m); const fire = W.ignite || k === "sling" ? fireMake(10, .12) : null;
   HELL.shots.push({ m, k, W, p: from.clone(), v: dir.clone().multiplyScalar(W.sp), t: 0, fire, fs: [] });
+  if (W.shot === "zap") gunFoley([[0, 3000, .15, .2], [0, 120, .3, .4], [.03, 1800, .2, .15]]); else if (W.shot === "plasma") gunFoley([[0, 1400, .08, .15], [.02, 700, .1, .12]]); else if (W.shot === "ray") gunFoley([[0, 2200, .12, .15], [0, 300, .2, .2], [.04, 1100, .15, .1]]); else
   gunFoley(k === "gun" ? [[0, 70, .35, .5], [0, 160, .2, .4], [0, 2200, .04, .2]] : k === "xbow" ? [[0, 160, .25, .4], [.02, 600, .1, .2]] : k === "bow" ? [[0, 240, .25, .3], [.02, 900, .08, .12]] : [[0, 520, .1, .22], [.01, 1600, .04, .1]]);
 }
 function hellShotsTick(dt) {
@@ -8894,7 +8906,7 @@ function hellWeaponTick(I, main, off, dt) {                         // (instead 
     const trig = PCX.on && W.dual ? (sd ? 0 : h.trig) : h.trig, cd = sd ? HELL.coolOff : HELL.cool;
     if (trig > .6 && cd <= 0) {
       if (W.melee) { if (!HELL.swing) { let s2 = sd; if (PCX.on && W.dual) { s2 = HELL.pcAlt ? "o" : ""; HELL.pcAlt ^= 1; } HELL.swing = { sd: s2, t: 0, did: false }; if (s2) HELL.coolOff = W.cool; else HELL.cool = W.cool; } }
-      else if (edge("hwT" + sd, trig) || k === "sling" || k === "gun") { HELL.cool = W.cool; const from = m.localToWorld(_hw1.copy(m.userData.muzzle)).clone(), dir = _hw2.set(0, 0, -1).applyQuaternion(h.rayQ).clone();
+      else if (edge("hwT" + sd, trig) || k === "sling" || k === "gun" || W.auto) { HELL.cool = W.cool; const from = m.localToWorld(_hw1.copy(m.userData.muzzle)).clone(), dir = _hw2.set(0, 0, -1).applyQuaternion(h.rayQ).clone();
         if (PCX.on) { dir.set(0, 0, -1).applyQuaternion(I.headQ); }
         hellShoot(k, from, dir); buzz(bz, k === "gun" ? .9 : .5, 60); if (m.userData.ammo) m.userData.ammo.visible = false; }
     } else if (trig <= .6) edge("hwT" + sd, trig);
@@ -9101,11 +9113,573 @@ function bossTick(L, I, dt, t) {
   if (B.form === 2 && Math.random() < dt * 2) geoPop(B.tgt.c, 0xff6a20, 8, "splash");
 }
 function hellWake() {                                               // back on Earth: Hell level complete
-  const L = UNDER.cur; ugLeave(UNDER.surf); HELL.done = (HELL.done || 0) + 1;
+  const L = UNDER.cur; ugLeave(UNDER.surf); HELL.done = (HELL.done || 0) + 1; beyondDone("hell");   // (4.72: the tomb opens again)
   const blk = ugBlack(); HELL.wakeFade = 1.8; blk.visible = true; blk.material.opacity = 1;
   hellSay("HELL LEVEL COMPLETE", 6); gunFoley([[0, 523, 1.2, .2], [.25, 659, 1.2, .2], [.5, 784, 1.8, .22]]);
 }
 function hellWakeTick(I, dt) { if (!(HELL.wakeFade > 0)) return; HELL.wakeFade -= dt; const blk = ugBlack(); blk.visible = HELL.wakeFade > 0; blk.position.copy(I.head); blk.material.opacity = Math.max(0, Math.min(1, HELL.wakeFade / 1.4)); if (HELL.wakeFade <= 0) blk.material.color.setRGB(0, 0, 0); }
+/* ---- (4.72) Beyond the tomb: HEAVEN, and the alien truth. The tomb's great door opens by day (the bone gate by night). Go through one
+   and the other turns to stone until the one you picked is beaten; then both open again. Heaven: Olympus on the clouds and three timed
+   trials of the gods (THE CLIMB, THE GOLDEN BOW, THE RUN); the sky goes from noon to sunset to night as you win your medals. Champion:
+   the marble fades to alien metal: Olympus was a ship. The false god in its true shape on the mothership, in deep purple space. Beat it
+   and an alien takes you to its moon: alien beasts and the void worm. Beat that and you wake on Earth, and from then on your globe map
+   teleports you (point at it with your right hand, pull the trigger). Lose anywhere (a trial's time runs out, you fall, you die) and you
+   wake on Earth: find the portal and start again. Only heaven and alien weapons up there. Saved on the headset. ---- */
+const BEYOND = (() => { const d = { pick: "", hell: 0, heaven: 0, tp: 0 }; try { return Object.assign(d, JSON.parse(localStorage.getItem("jt-beyond") || "{}")); } catch (_) { return d; } })();
+function beyondSave() { try { localStorage.setItem("jt-beyond", JSON.stringify(BEYOND)); } catch (_) {} }
+const beyondCan = k => !BEYOND.pick || BEYOND.pick === k;          // open unless you went through the other one and haven't beaten it yet
+function beyondPick(k) { if (!BEYOND.pick) { BEYOND.pick = k; beyondSave(); } }
+function beyondDone(k) { BEYOND[k] = 1; if (BEYOND.pick === k) BEYOND.pick = ""; beyondSave(); }
+const UG_HV = { 6: "heaven", 7: "ship", 8: "moon" };
+const HV = { medals: 0, done: new Set(), trial: null, sky: 0, skyGo: 0, alien: 0, alienGo: 0, phase: "trials", tg: [], orbs: [], grip: {}, gripWas: {}, climbing: false, back: 0, say: [], sayT: 0, lock: 0, tpT: 0, tpQ: null, boss: null, worm: null, crawl: [], crawlT: 0, beamT: 0, won: 0 };
+const HV_TRIALS = {
+  climb: { name: "THE CLIMB", time: 150, pad: [0, -64], y: 0, tip: "Climb the cliff and ring the golden bell. Grip the wall and pull yourself up" },
+  bow:   { name: "THE GOLDEN BOW", time: 80, pad: [64, 0], y: 0, need: 12, tip: "Hit 12 golden targets with the golden bow" },
+  run:   { name: "THE RUN", time: 120, pad: [-64, 0], y: 0, need: 5, tip: "Run the sky path, climb the wall, hit all 5 targets on the way, and reach the arch" } };
+const HV_RUN = [[-76, 0], [-96, 14], [-116, 0], [-136, -16], [-149.4, -16]];   // the sky path to the wall
+const HV_RUN2 = [[-160, -16], [-176, 0], [-196, 16], [-212, 16]];            // and on from the top of it
+const HV_RUNT = [[-100, 3.5, 22], [-126, 4, -14], [-158, 13, -34], [-184, 12, 12], [-206, 12.5, 30]];   // its five targets
+const _hv1 = new THREE.Vector3(), _hv2 = new THREE.Vector3(), _hv3 = new THREE.Vector3(), _hvR = new THREE.Raycaster(), _hvQ = new THREE.Quaternion();
+const hvL = () => { const L = UNDER.cur; return UNDER.on && L && L.hv ? L : null; };
+/* the shapes you stand on: solid columns of marble (a circle, a box, or a path between two points), each with its top height */
+function hvIn(S, x, z) {
+  if (S.k === "c") return Math.hypot(x - S.x, z - S.z) <= S.r; if (S.k === "b") return x >= S.x0 && x <= S.x1 && z >= S.z0 && z <= S.z1;
+  const dx = S.bx - S.ax, dz = S.bz - S.az, t = Math.max(0, Math.min(1, ((x - S.ax) * dx + (z - S.az) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - S.ax - dx * t, z - S.az - dz * t) <= S.w;
+}
+function hvFloor(L, x, z, yr = 1e9) {                              // the highest top under you you could stand on (a small step up allowed); -1e9: only sky
+  if (L.hfn) return Math.hypot(x, z) < L.rim + 40 ? L.hfn(x, z) : -1e9;
+  let f = -1e9; for (const S of L.S) if (S.y <= yr + .6 && S.y > f && hvIn(S, x, z)) f = S.y; return f;
+}
+function hvShapeAt(L, x, z, y) { let b = null; for (const S of L.S) if (Math.abs(S.y - y) < .7 && hvIn(S, x, z) && (!b || S.y > b.y)) b = S; return b; }
+/* the moon's ground: craters on rolling dust */
+const MOON_CR = (() => { const r = mulberry32(4711), o = []; for (let i = 0; i < 46; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * 300; o.push([Math.cos(a) * d, Math.sin(a) * d, 7 + Math.pow(r(), 2) * 48]); } return o; })();
+function moonH(x, z) {
+  let h = (ugF(x * .012 + 9, z * .012, 61) - .5) * 9 + (ugN(x * .08, z * .08, 63) - .5) * .8;
+  for (const [cx, cz, R] of MOON_CR) { const d = Math.hypot(x - cx, z - cz) / R; if (d > 1.6) continue; h += d < 1 ? -R * .2 * (1 - d * d) + R * .05 : R * .05 * Math.max(0, 1 - (d - 1) / .6) * (1 - (d - 1) / .6); }
+  if (Math.hypot(x, z - 200) < 14) h = lerp(moonH0(), h, smooth(8, 14, Math.hypot(x, z - 200)));   // (flat where you arrive)
+  return h;
+}
+function moonH0() { return 0; }
+/* ---- the levels ---- */
+function hvLevel(idx) {
+  const kind = UG_HV[idx], L = { idx, Y: UG_Y[idx], fy: 0, amb: [.3, .3, .3], fogC: 0xcfe0ff, fog: [300, 3000], step: "rock", doors: [], rects: [], name: kind, hv: kind, mats: [], S: [], walls: [], arrive: {} };
+  ugLights(L);
+  if (kind === "heaven") {
+    const c = (x, z, r, y = 0, rail = 1) => L.S.push({ k: "c", x, z, r, y, rail }), b = (x0, z0, x1, z1, y = 0, rail = 1) => L.S.push({ k: "b", x0, z0, x1, z1, y, rail }), p = (A, B, y, w = 1.3) => L.S.push({ k: "p", ax: A[0], az: A[1], bx: B[0], bz: B[1], w, y, rail: 0 });
+    c(0, 0, 26); b(-3, 14, 3, 20, 2.6);                                        // the plaza; the statue's plinth
+    b(-2.5, -60, 2.5, -24); c(0, -68, 12); b(-9, -96, 9, -78, 36); c(0, -88, 7, 36);   // the bridge to THE CLIMB, its island, the cliff and the top
+    b(24, -2.5, 58, 2.5); c(68, 0, 13);                                           // to THE GOLDEN BOW
+    b(-58, -2.5, -24, 2.5); c(-68, 0, 10);                                        // to THE RUN, and its course
+    for (let i = 0; i < HV_RUN.length - 1; i++) p(HV_RUN[i], HV_RUN[i + 1], 0);
+    b(-170, -24, -150, -8, 8, 0); for (let i = 0; i < HV_RUN2.length - 1; i++) p(HV_RUN2[i], HV_RUN2[i + 1], 8); c(-212, 16, 8, 8, 0);
+    L.walls.push({ ax: "z", at: -78, n: 1, a0: -5, a1: 5, y0: 0, y1: 36 }, { ax: "x", at: -150, n: 1, a0: -20, a1: -12, y0: 0, y1: 8 });
+    L.arrive.top = { x: 0, z: -6, yaw: Math.PI }; L.arrive.back = { x: 0, z: 4, yaw: Math.PI };
+  } else if (kind === "ship") {
+    L.S.push({ k: "c", x: 0, z: 0, r: 58, y: 0, rail: 1 }, { k: "c", x: 0, z: 0, r: 8, y: 7, rail: 0 }); L.fogC = 0x1a0830; L.arrive.top = { x: 0, z: 42, yaw: 0 };
+  } else { L.hfn = moonH; L.rim = 270; L.fogC = 0x140a24; L.fog = [200, 1100]; L.arrive.top = { x: 0, z: 200, yaw: 0 }; }
+  return L;
+}
+function hvSkyMat() {
+  return new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uBot: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uStar: { value: 0 }, uNeb: { value: 0 }, uT: { value: 0 } },
+    vertexShader: "varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `uniform vec3 uTop; uniform vec3 uHor; uniform vec3 uBot; uniform vec3 uSun; uniform vec3 uSunC; uniform float uStar; uniform float uNeb; uniform float uT; varying vec3 vD;
+      float h(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      float n(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h(i), h(i + vec3(1, 0, 0)), f.x), mix(h(i + vec3(0, 1, 0)), h(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(h(i + vec3(0, 0, 1)), h(i + vec3(1, 0, 1)), f.x), mix(h(i + vec3(0, 1, 1)), h(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+      void main(){ vec3 d = normalize(vD); float y = d.y; vec3 c = y > 0.0 ? mix(uHor, uTop, smoothstep(0.0, 0.55, y)) : mix(uHor, uBot, smoothstep(0.0, -0.25, y));
+        float s = max(dot(d, normalize(uSun)), 0.0); c += uSunC * (pow(s, 900.0) * 6.0 + pow(s, 12.0) * 0.35);
+        vec3 q = floor(d * 260.0); float st = step(0.9965, h(q)) * (0.5 + 0.5 * sin(uT * 2.0 + h(q + 7.0) * 30.0)); c += vec3(st) * uStar * smoothstep(-0.05, 0.15, y);
+        float nb = n(d * 3.0 + vec3(uT * 0.004, 0.0, 0.0)) * 0.6 + n(d * 7.0 + 3.0) * 0.4; c += uNeb * (vec3(0.5, 0.1, 0.7) * smoothstep(0.45, 0.85, nb) + vec3(0.1, 0.35, 0.6) * smoothstep(0.6, 0.95, n(d * 5.0 + 11.0)) * 0.5);
+        gl_FragColor = vec4(c, 1.0); }` });
+}
+function hvCloudMat() {
+  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: { uT: { value: 0 }, uC: { value: new THREE.Color(1, 1, 1) }, uS: { value: new THREE.Color(.7, .75, .85) }, uF: { value: new THREE.Color() }, uO: { value: new THREE.Vector2() } },
+    vertexShader: "varying vec2 vW; varying float vR; uniform vec2 uO; void main(){ vW = position.xz + uO; vR = length(position.xz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `uniform float uT; uniform vec3 uC; uniform vec3 uS; uniform vec3 uF; varying vec2 vW; varying float vR;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      void main(){ vec2 p = vW * 0.012 + vec2(uT * 0.01, uT * 0.004); float a = n(p) * 0.5 + n(p * 2.1 + 5.0) * 0.3 + n(p * 4.3 + 9.0) * 0.2;
+        float c = smoothstep(0.32, 0.75, a); vec3 col = mix(uS, uC, smoothstep(0.4, 0.9, a)); col = mix(col, uF, smoothstep(600.0, 2600.0, vR));
+        gl_FragColor = vec4(col, (0.55 + 0.45 * c) * (1.0 - smoothstep(2200.0, 2900.0, vR))); }` });
+}
+function hvAddSky(L, group) {
+  L.skyM = hvSkyMat(); L.sky = new THREE.Mesh(new THREE.SphereGeometry(2700, 32, 18), L.skyM); L.sky.renderOrder = -2; L.sky.frustumCulled = false; group.add(L.sky);
+}
+const HVC = { marble: [.95, .93, .89], gold: [1, .76, .3], rock: [.86, .83, .8], steel: [.36, .34, .42], dark: [.16, .14, .2], moon: [.5, .47, .55] };
+function hvBuild(L, group, list) {                                   // merge each material's parts into one mesh
+  const out = {}; for (const k in list) { if (!list[k].length) continue; const m = new THREE.Mesh(boneMerge(list[k]), new THREE.MeshBasicMaterial({ vertexColors: true })); m.frustumCulled = false; group.add(m); out[k] = m; L.mats.push(m.material); } return out;
+}
+const hvT = (g, x, y, z, ry = 0, sx = 1, sy = sx, sz = sx) => { g.scale(sx, sy, sz); if (ry) g.rotateY(ry); g.translate(x, y, z); return g; };
+function hvHeavenMesh(L, group) {
+  const M = { marble: [], gold: [], rock: [] }, add = (k, g, sp = .12) => M[k].push(hwPart(g, HVC[k], sp)), rnd = mulberry32(seed * 31 + 72);
+  const disc = (x, z, r, y, rock = 1) => { add("marble", hvT(new THREE.CylinderGeometry(r, r, 1, Math.max(24, Math.round(r * 4))), x, y - .5, z), .1);
+    if (rock) add("rock", hvT(new THREE.ConeGeometry(r * .98, r * 1.3, 18).rotateX(Math.PI), x, y - 1 - r * .65, z), .3); };
+  const col = (x, z, y, h, r = .62) => { add("marble", hvT(new THREE.BoxGeometry(r * 2.4, .35, r * 2.4), x, y + .17, z)); add("marble", hvT(new THREE.CylinderGeometry(r * .9, r, h, 14), x, y + .35 + h / 2, z), .08); add("gold", hvT(new THREE.BoxGeometry(r * 2.5, .4, r * 2.5), x, y + .35 + h + .2, z)); };
+  const box = (k, x0, y0, z0, x1, y1, z1, sp) => add(k, hvT(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), sp);
+  // the plaza: a ring of columns under a golden ring, a mosaic of gold in the floor
+  disc(0, 0, 26, 0); for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; if (Math.abs(Math.sin(a)) > .97 || Math.abs(Math.cos(a)) > .97) continue; col(Math.sin(a) * 23.5, Math.cos(a) * 23.5, 0, 8.5); }
+  add("gold", hvT(new THREE.TorusGeometry(23.5, .45, 6, 72).rotateX(Math.PI / 2), 0, 9.6, 0), .1);
+  add("gold", hvT(new THREE.RingGeometry(5, 5.6, 48).rotateX(-Math.PI / 2), 0, .02, 0), 0); add("gold", hvT(new THREE.RingGeometry(14, 14.4, 64).rotateX(-Math.PI / 2), 0, .02, 0), 0);
+  // the statue of the god, on its plinth, a bolt held high (its head and eyes are their own: they change)
+  box("marble", -3, 0, 14, 3, 2.6, 20); box("gold", -3.2, 2.4, 13.8, 3.2, 2.7, 20.2);
+  const S = new THREE.Group(); S.position.set(0, 2.7, 17); S.rotation.y = Math.PI; group.add(S); L.statue = S; const SP = [];
+  const sp = (g, c = HVC.gold) => SP.push(hwPart(g, c, .1));
+  sp(new THREE.CylinderGeometry(.9, 2.2, 6, 16).translate(0, 3, 0)); sp(new THREE.CylinderGeometry(1.25, .95, 2.4, 14).translate(0, 7.2, 0)); sp(new THREE.SphereGeometry(1.3, 14, 10).scale(1.1, .7, .8).translate(0, 8.4, 0));
+  sp(new THREE.CylinderGeometry(.32, .3, 3.2, 8).rotateZ(.25).translate(-1.75, 6.7, 0)); const arm = new THREE.CylinderGeometry(.32, .3, 3.2, 8); arm.rotateZ(-2.6); arm.translate(1.9, 9.4, 0); sp(arm);
+  const bolt = [[0, 0], [.5, 1.1], [-.2, 1.5], [.4, 2.7]]; for (let i = 0; i < bolt.length - 1; i++) { const a = bolt[i], b2 = bolt[i + 1], l = Math.hypot(b2[0] - a[0], b2[1] - a[1]), g = new THREE.BoxGeometry(.22, l, .22); g.rotateZ(-Math.atan2(b2[0] - a[0], b2[1] - a[1])); g.translate(2.9 + (a[0] + b2[0]) / 2, 10.6 + (a[1] + b2[1]) / 2, 0); sp(g, [1.6, 1.4, .7]); }
+  const body = new THREE.Mesh(boneMerge(SP), new THREE.MeshBasicMaterial({ vertexColors: true })); S.add(body); L.mats.push(body.material); L.statueM = body.material;
+  const head = new THREE.Group(); head.position.set(0, 9.6, 0); S.add(head); L.sHead = head;
+  const hm = new THREE.Mesh(hwPart(new THREE.SphereGeometry(.95, 16, 12), HVC.gold, .08), body.material); head.add(hm); L.sSkull = hm;
+  const beard = new THREE.Mesh(hwPart(new THREE.ConeGeometry(.75, 1.6, 10).rotateX(Math.PI).translate(0, -.95, .35), HVC.gold, .2), body.material); head.add(beard); L.sBeard = beard;
+  L.sEyes = []; const em = new THREE.MeshBasicMaterial({ color: new THREE.Color(.25, .2, .1), toneMapped: false }); L.sEyeM = em;
+  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.16, 10, 8).scale(1.2, .8, .6), em); e.position.set(s * .36, .12, .82); head.add(e); L.sEyes.push(e); }
+  // the altar with the three medals
+  box("marble", -1.6, 0, 7.4, 1.6, 1.1, 8.6); box("gold", -1.7, 1.05, 7.3, 1.7, 1.2, 8.7);
+  L.medals = []; const mm = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.5, .5), toneMapped: false });
+  for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.32, .32, .06, 24).rotateX(Math.PI / 2), mm); m.position.set(-1 + i, 1.6, 8); m.visible = false; group.add(m); L.medals.push(m); }
+  // the bridges, the gates over them, the islands
+  const bridge = (x0, z0, x1, z1) => { box("marble", x0, -1.2, z0, x1, 0, z1, .1); const al = x1 - x0 > z1 - z0; const n = Math.floor((al ? x1 - x0 : z1 - z0) / 2.2);
+    for (let i = 0; i <= n; i++) for (const s of [0, 1]) { const u = i / n, x = al ? x0 + (x1 - x0) * u : (s ? x1 - .2 : x0 + .2), z = al ? (s ? z1 - .2 : z0 + .2) : z0 + (z1 - z0) * u; add("marble", hvT(new THREE.CylinderGeometry(.12, .16, .9, 6), x, .45, z)); }
+    for (const s of [0, 1]) box("gold", al ? x0 : (s ? x1 - .32 : x0 + .08), .9, al ? (s ? z1 - .32 : z0 + .08) : z0, al ? x1 : (s ? x1 - .08 : x0 + .32), 1.05, al ? (s ? z1 - .08 : z0 + .32) : z1, 0); };
+  bridge(-2.5, -60, 2.5, -24); bridge(24, -2.5, 58, 2.5); bridge(-58, -2.5, -24, 2.5);
+  const gate = (x, z, ry) => { const g = new THREE.TorusGeometry(3.1, .32, 8, 24, Math.PI); g.rotateY(ry); g.translate(x, 4.2, z); add("gold", g, .1); for (const s of [-1, 1]) { const px = x + Math.cos(ry) * s * 3.1, pz = z - Math.sin(ry) * s * 3.1; add("gold", hvT(new THREE.CylinderGeometry(.3, .36, 4.2, 10), px, 2.1, pz), .1); } };
+  gate(0, -24.5, 0); gate(24.5, 0, Math.PI / 2); gate(-24.5, 0, Math.PI / 2);
+  disc(0, -68, 12, 0); disc(68, 0, 13, 0); disc(-68, 0, 10, 0); disc(-212, 16, 8, 8);
+  // THE CLIMB: a cliff of rough marble, golden holds up its face, a temple top with the bell
+  box("rock", -9, -60, -96, 9, 36, -78.4, .35); disc(0, -88, 7, 36, 0);
+  for (let y = .6; y < 35.6; y += .55) for (let i = 0; i < 5; i++) { const x = -4.3 + i * 2.15 + (rnd() - .5) * 1.4; add("gold", hvT(new THREE.SphereGeometry(.12, 6, 4).scale(1.4, .8, 1), x, y + (rnd() - .5) * .25, -78.32), .2); }
+  for (const s of [-1, 1]) for (const z of [-82, -92]) col(s * 5.5, z, 36, 5, .45); box("gold", -6.3, 41.6, -93, 6.3, 42.2, -81);
+  L.bell = new THREE.Vector3(0, 39, -86.5); const bell = new THREE.Mesh(hwPart(new THREE.CylinderGeometry(.35, 1.0, 1.4, 16, 1, true).translate(0, -.7, 0), [1.4, 1.1, .4], .1), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); bell.position.set(0, 40.2, -86.5); group.add(bell); L.bellM = bell; L.mats.push(bell.material);
+  add("gold", hvT(new THREE.CylinderGeometry(.05, .05, 1.6, 6), 0, 41, -86.5), 0);
+  // THE RUN: a narrow sky path, a wall to climb, more path, the arch
+  const path = (A, B, y) => { const dx = B[0] - A[0], dz = B[1] - A[1], l = Math.hypot(dx, dz); const g = new THREE.BoxGeometry(2.6, .8, l + 1.3); g.rotateY(Math.atan2(dx, dz)); g.translate((A[0] + B[0]) / 2, y - .4, (A[1] + B[1]) / 2); add("marble", g, .1);
+    const k = new THREE.CylinderGeometry(1.3, 1.3, .8, 16); k.translate(B[0], y - .4, B[1]); add("marble", k, .1); };
+  for (let i = 0; i < HV_RUN.length - 1; i++) path(HV_RUN[i], HV_RUN[i + 1], 0); for (let i = 0; i < HV_RUN2.length - 1; i++) path(HV_RUN2[i], HV_RUN2[i + 1], 8);
+  box("rock", -170, -30, -24, -150.4, 8, -8, .35); for (let z = -19.6; z < -12; z += 1.6) for (let y = .5; y < 8; y += .5) add("gold", hvT(new THREE.SphereGeometry(.12, 6, 4).scale(1, .8, 1.4), -150.32, y + (rnd() - .5) * .2, z + (rnd() - .5) * .6), .2);
+  const fa = new THREE.TorusGeometry(3, .35, 8, 24, Math.PI); fa.translate(-212, 8 + 1.8, 16); add("gold", fa, .1); for (const s of [-1, 1]) add("gold", hvT(new THREE.CylinderGeometry(.32, .36, 1.8, 10), -212 + s * 3, 8.9, 16), .1);
+  // a few floating rocks and little temples far off in the clouds
+  for (let i = 0; i < 14; i++) { const a = rnd() * 6.283, d = 160 + rnd() * 500, x = Math.cos(a) * d, z = Math.sin(a) * d, r = 6 + rnd() * 18, y = -10 + rnd() * 50; if (Math.hypot(x + 140, z) < 110) continue; disc(x, z, r, y); if (rnd() < .6) for (let k = 0; k < 6; k++) { const b = k / 6 * 6.283; col(x + Math.cos(b) * r * .6, z + Math.sin(b) * r * .6, y, r * .4, r * .05 + .3); } }
+  L.parts = hvBuild(L, group, M); L.matsHV = [L.parts.marble.material, L.parts.rock.material, L.statueM, bell.material]; L.matsG = [L.parts.gold.material];
+  // the pads that start each trial
+  L.pads = {}; const pm = new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 1.6, .5), transparent: true, opacity: .8, toneMapped: false, depthWrite: false });
+  for (const k in HV_TRIALS) { const T = HV_TRIALS[k], m = new THREE.Mesh(new THREE.RingGeometry(.9, 1.4, 32).rotateX(-Math.PI / 2), pm.clone()); m.position.set(T.pad[0], T.y + .04, T.pad[1]); group.add(m); L.pads[k] = m; }
+  L.finish = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.2, 32).rotateX(-Math.PI / 2), pm.clone()); L.finish.position.set(-212, 8.04, 16); group.add(L.finish);
+  // the alien underneath: glowing seams that show through as the marble fades
+  const lp = []; for (let i = 0; i < 60; i++) { const a = rnd() * 6.283, r = 4 + rnd() * 21; lp.push(new THREE.Vector3(Math.cos(a) * r, .05, Math.sin(a) * r), new THREE.Vector3(Math.cos(a + .3) * r, .05, Math.sin(a + .3) * r)); }
+  for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; lp.push(new THREE.Vector3(Math.sin(a) * 23.5, .4, Math.cos(a) * 23.5), new THREE.Vector3(Math.sin(a) * 23.5, 9, Math.cos(a) * 23.5)); }
+  L.seams = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lp), new THREE.LineBasicMaterial({ color: new THREE.Color(.8, .2, 1.6), transparent: true, opacity: 0, toneMapped: false, fog: false })); group.add(L.seams);
+  L.clouds = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000, 1, 1).rotateX(-Math.PI / 2), hvCloudMat()); L.clouds.position.y = -24; L.clouds.renderOrder = -1; L.clouds.frustumCulled = false; group.add(L.clouds);
+}
+function hvShipMesh(L, group) {
+  const M = { steel: [], dark: [], gold: [] }, add = (k, g, sp = .15) => M[k].push(hwPart(g, HVC[k], sp)), rnd = mulberry32(seed * 17 + 9);
+  add("steel", new THREE.CylinderGeometry(60, 52, 3, 96).translate(0, -1.5, 0), .1); add("dark", new THREE.CylinderGeometry(50, 12, 26, 48).translate(0, -16, 0), .2);
+  add("steel", new THREE.SphereGeometry(8, 32, 16, 0, 6.283, 0, Math.PI / 2), .05); add("dark", new THREE.CylinderGeometry(9, 9, .6, 32).translate(0, .3, 0));
+  for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, x = Math.sin(a) * 56, z = Math.cos(a) * 56; add("dark", hvT(new THREE.ConeGeometry(.8, 9 + (i % 3) * 4, 6), x, 4.5 + (i % 3) * 2, z)); add("steel", hvT(new THREE.BoxGeometry(3, 1.2, 3), x, .6, z)); }
+  for (let i = 0; i < 40; i++) { const a = rnd() * 6.283, r = 14 + rnd() * 38; add("dark", hvT(new THREE.BoxGeometry(1 + rnd() * 3, .15, 1 + rnd() * 3), Math.cos(a) * r, .07, Math.sin(a) * r, rnd() * 3)); }
+  L.parts = hvBuild(L, group, M);
+  const glow = (g, c, o = .9) => { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide })); m.frustumCulled = false; group.add(m); return m; };
+  for (const r of [16, 30, 44]) glow(new THREE.RingGeometry(r, r + .35, 96).rotateX(-Math.PI / 2).translate(0, .04, 0), new THREE.Color(.9, .25, 1.8), .7);
+  L.rim = glow(new THREE.TorusGeometry(59.5, .5, 8, 96).rotateX(Math.PI / 2).translate(0, .3, 0), new THREE.Color(.4, 1.8, .9));
+  L.domeG = glow(new THREE.SphereGeometry(8.2, 24, 12, 0, 6.283, 0, Math.PI / 2), new THREE.Color(.2, .9, .5), .25);
+  hvPlanets(L, group, 0);
+}
+function hvPlanets(L, group, moon) {                               // Earth far off (your planet, if it's built), a moon, a ringed giant
+  const tex = GLOBE && GLOBE.tex ? GLOBE.tex : null, e = new THREE.Mesh(new THREE.SphereGeometry(moon ? 90 : 380, 48, 32), new THREE.MeshBasicMaterial({ map: tex, color: tex ? 0xffffff : 0x3a6ab8, fog: false }));
+  e.position.set(-1500, moon ? 700 : -500, -2100); group.add(e); L.earth = e;
+  const ha = new THREE.Mesh(new THREE.SphereGeometry(moon ? 98 : 410, 32, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color(.3, .6, 1.4), transparent: true, opacity: .25, blending: THREE.AdditiveBlending, side: THREE.BackSide, depthWrite: false, fog: false })); ha.position.copy(e.position); group.add(ha);
+  if (!moon) { const m = new THREE.Mesh(hwPart(new THREE.SphereGeometry(150, 32, 20), HVC.moon, .35), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })); m.position.set(1400, 420, -1900); group.add(m); }
+  else { const g = new THREE.Mesh(bonePaint(new THREE.SphereGeometry(480, 48, 32).toNonIndexed(), (x, y, z) => { const b = .5 + .5 * Math.sin(y * .02 + Math.sin(x * .004) * 2); return [.55 + .35 * b, .32 + .2 * b, .6 + .25 * b]; }), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
+    g.position.set(1150, 720, -1700); g.rotation.z = .35; group.add(g);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(620, 960, 96), new THREE.MeshBasicMaterial({ color: new THREE.Color(.8, .6, .9), transparent: true, opacity: .45, side: THREE.DoubleSide, depthWrite: false, fog: false })); ring.position.copy(g.position); ring.rotation.set(1.3, 0, .35); group.add(ring); }
+}
+function hvMoonMesh(L, group) {
+  const N = 180, S = 640, geo = new THREE.PlaneGeometry(S, S, N, N); geo.rotateX(-Math.PI / 2); const pa = geo.attributes.position;
+  for (let i = 0; i < pa.count; i++) pa.setY(i, moonH(pa.getX(i), pa.getZ(i)));
+  const g = geo.toNonIndexed(); bonePaint(g, (x, y, z, nx, ny, nz) => { const k = .45 + .55 * Math.max(0, nx * .4 + ny * .7 + nz * .3), n = .85 + .3 * ugN(x * .15, z * .15, 67), lo = smooth(4, -6, y);
+    return [(.5 - .12 * lo) * k * n, (.46 - .12 * lo) * k * n, (.56 - .06 * lo) * k * n]; });
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true })); m.frustumCulled = false; group.add(m); L.mats.push(m.material);
+  const R = [], rnd = mulberry32(seed * 5 + 3); for (let i = 0; i < 160; i++) { const a = rnd() * 6.283, d = 20 + Math.sqrt(rnd()) * 260, x = Math.cos(a) * d, z = Math.sin(a) * d, s = .4 + Math.pow(rnd(), 3) * 4; R.push(hwPart(hvT(new THREE.DodecahedronGeometry(1, 0), x, moonH(x, z) + s * .3, z, rnd() * 6, s, s * .7, s), HVC.moon, .4)); }
+  const rk = new THREE.Mesh(boneMerge(R), new THREE.MeshBasicMaterial({ vertexColors: true })); rk.frustumCulled = false; group.add(rk); L.mats.push(rk.material);
+  const crys = []; for (let i = 0; i < 50; i++) { const a = rnd() * 6.283, d = 30 + rnd() * 240, x = Math.cos(a) * d, z = Math.sin(a) * d; crys.push(bonePaint(hvT(new THREE.ConeGeometry(.5, 3 + rnd() * 3, 5), x, moonH(x, z) + 1.5, z, rnd() * 6).toNonIndexed(), () => [.4, 2, 1.1])); }
+  const cm = new THREE.Mesh(boneMerge(crys), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })); cm.frustumCulled = false; group.add(cm);
+  hvPlanets(L, group, 1);
+}
+function hvMesh(L, group) {
+  hvAddSky(L, group);
+  if (L.hv === "heaven") hvHeavenMesh(L, group); else if (L.hv === "ship") hvShipMesh(L, group); else hvMoonMesh(L, group);
+  if (!HV.orbM) { HV.orbM = [new THREE.MeshBasicMaterial({ color: new THREE.Color(.4, 2.6, .8), toneMapped: false }), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 2.4, .3), toneMapped: false })];
+    for (let i = 0; i < 40; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(.45, 1), HV.orbM[0]); m.visible = false; m.frustumCulled = false; scene.add(m); HV.orbs.push({ m, on: false, p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, dmg: 0 }); } }
+}
+/* ---- arriving, leaving ---- */
+function hvEnter(L, at) {
+  MP.hp = 100; MP.dead = 0; HV.lock = 0; HV.back = 0; HV.grip = {}; HV.climbing = false; HELL.rank = 1; HELL.swing = null;
+  for (const S of HELL.shots) { scene.remove(S.m); if (S.fire) scene.remove(S.fire); } HELL.shots = []; hvOrbsClear(); HV.tg = [];
+  if (L.hv === "heaven") {
+    if (at !== "back") { HV.medals = 0; HV.done = new Set(); HV.trial = null; HV.sky = HV.skyGo = 0; HV.alien = HV.alienGo = 0; HV.phase = "trials"; HV.say = []; HV.won = 0;
+      HELL.owned = new Set(["gbow"]); HELL.weapon = "gbow";
+      hvSay(["OLYMPUS", "Win the three trials of the gods: THE CLIMB, THE GOLDEN BOW and THE RUN", "Step on a golden ring to begin a trial. Run out of time and you die"]); gunFoley([[0, 523, 1.4, .12], [.2, 659, 1.4, .12], [.4, 784, 2, .14], [.4, 1047, 2, .06]]); }
+    L.medals.forEach((m, i) => { m.visible = i < HV.medals; });
+  } else if (L.hv === "ship") {
+    HELL.owned = new Set(["gbow", "spear", "plasma"]); HELL.weapon = "plasma"; hvBossMake(L);
+    hvSay(["THE MOTHERSHIP", "Olympus was never heaven. The god was never a god", "Alien weapon: Plasma pistol. The A button changes weapon"]);
+  } else {
+    HELL.owned = new Set(["gbow", "spear", "plasma", "ray"]); HELL.weapon = "ray"; hvMoonStart(L);
+    hvSay(["THE ALIEN MOON", "The false god held this world too. Its beasts are still here", "Alien weapon: Ray rifle. Beware the ground"]);
+  }
+  P.y = L.Y + hvFloor(L, P.x - UG_X, P.z - UG_Z); P.vy = 0; P.onGround = true; L.won = false; L.wakeT = 0; if (L.blast) L.blast.visible = false;
+}
+function hvLeave() {
+  hvOrbsClear(); HV.tg = []; HV.trial = null; HV.grip = {}; HV.climbing = false; HV.lock = 0;
+  for (const k of ["hud", "bar"]) if (HV[k]) HV[k].visible = false; if (HV.boss) HV.boss.g.visible = false; if (HV.worm) HV.worm.g.visible = false;
+  for (const C of HV.crawl) scene.remove(C.g); HV.crawl = []; if (HV.beam) HV.beam.visible = false; for (const L of UNDER.L) if (L && L.blast) L.blast.visible = false;
+}
+/* ---- walking, falling, climbing ---- */
+function hvMove(L, dt) {
+  const I = vr.I, y0 = P.y - L.Y, lx0 = P.x - UG_X, lz0 = P.z - UG_Z;
+  if (hvClimb(L, I, dt)) return;
+  let mx = input.jx, my = input.jy, mag = Math.hypot(mx, my); if (mag > 1) { mx /= mag; my /= mag; mag = 1; } if (HV.lock > 0 || UNDER.go) mag = 0;
+  const speed = (input.run ? VR_FOOT.run : VR_FOOT.walk) * geoSpeedMul() * mag, here = L.hfn ? null : hvShapeAt(L, lx0, lz0, y0);
+  if (mag > .02 && P.onGround) { const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), dx = (-sy * my + cy * mx) * speed * dt, dz = (-cy * my - sy * mx) * speed * dt;
+    const ok = (nx, nz) => { if (L.hfn) return Math.hypot(nx, nz) < L.rim;
+      for (const S of L.S) if (S.y > y0 + .6 && hvIn(S, nx, nz)) return false;
+      if (here && here.rail && hvFloor(L, nx, nz, y0) < y0 - .6) return false; return true; };
+    if (ok(lx0 + dx, lz0 + dz)) { P.x += dx; P.z += dz; } else if (ok(lx0 + dx, lz0)) P.x += dx; else if (ok(lx0, lz0 + dz)) P.z += dz;
+    P.stepT = (P.stepT || 0) + dt * (input.run ? 2.7 : 2) * Math.min(1, .55 + speed / 9); if (P.stepT >= 1) { P.stepT -= 1; footstep(L.step, 1); } }
+  const f = hvFloor(L, P.x - UG_X, P.z - UG_Z, y0); let y = y0;
+  if (y > f + .02 || f < -1e8) { P.vy = Math.max(-45, P.vy - (L.hv === "moon" ? 4 : 9.8) * dt); y += P.vy * dt; P.onGround = false; }
+  if (y <= f) { if (P.vy < -15 && !L.hfn) hvHurt((-P.vy - 15) * 5, "the fall"); y = f; P.vy = 0; P.onGround = true; }
+  P.y = L.Y + y; P.gliding = false; P.climb = false;
+  if (y < -70 && !(MP.dead > 0)) hvLose(L.hv === "heaven" ? "the fall from Olympus" : "the void");
+}
+function hvClimb(L, I, dt) {                                         // a hand on the wall holds you; pull down and you go up
+  if (!L.walls.length || !I) return false;
+  const lx = P.x - UG_X, lz = P.z - UG_Z, y0 = P.y - L.Y;
+  const front = (W, x, z) => W.ax === "z" ? (z - W.at) * W.n : (x - W.at) * W.n, along = (W, x, z) => W.ax === "z" ? x : z;
+  if (PCX.on) {                                                      // a PC: walk into the wall and keep pushing: up you go
+    for (const W of L.walls) { const d = front(W, lx, lz), a = along(W, lx, lz), fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), face = (W.ax === "z" ? fz : fx) * W.n;
+      if (d > 0 && d < 1.2 && a > W.a0 - .2 && a < W.a1 + .2 && y0 >= W.y0 - .3 && y0 < W.y1 && input.jy > .3 && face < -.5) {
+        P.y += 2.4 * dt; P.vy = 0; P.onGround = false; HV.climbing = true; if (P.y - L.Y >= W.y1 - .2) hvMantle(L, W); return true; } }
+    HV.climbing = false; return false; }
+  let held = 0;
+  for (const s of ["left", "right"]) { const h = I.hands[s]; if (!h) continue; const G = HV.grip[s];
+    if (G && h.grip < .35) { HV.grip[s] = null; continue; } if (G) { held++; continue; }
+    if (h.grip > .6 && !HV.gripWas[s]) for (const W of L.walls) { const hx = h.pos.x - UG_X, hz = h.pos.z - UG_Z, hy = h.pos.y - L.Y, d = front(W, hx, hz), a = along(W, hx, hz);
+      if (d > -.55 && d < .35 && a > W.a0 && a < W.a1 && hy > W.y0 + .1 && hy < W.y1 + .5) { HV.grip[s] = { p: h.pos.clone(), W }; held++; buzz(s === "right" ? "R" : "L", .5, 30); gunFoley([[0, 1200, .04, .05]]); break; } } }
+  for (const s of ["left", "right"]) { const h = I.hands[s]; HV.gripWas[s] = !!h && h.grip > .6; }
+  if (!held) { HV.climbing = false; return false; }
+  _hv1.set(0, 0, 0); let n = 0, W0 = null; for (const s of ["left", "right"]) { const G = HV.grip[s], h = I.hands[s]; if (G && h) { _hv1.add(_hv2.copy(G.p).sub(h.pos)); n++; W0 = G.W; } }
+  if (!n) return false; _hv1.divideScalar(n); P.x += _hv1.x; P.y += _hv1.y; P.z += _hv1.z; P.vy = 0; P.onGround = false; HV.climbing = true;
+  const d2 = front(W0, P.x - UG_X, P.z - UG_Z); if (d2 < .3) { if (W0.ax === "z") P.z += (.3 - d2) * W0.n; else P.x += (.3 - d2) * W0.n; }
+  const f = hvFloor(L, P.x - UG_X, P.z - UG_Z, P.y - L.Y); if (P.y - L.Y < f) { P.y = L.Y + f; }
+  if (P.y - L.Y >= W0.y1 - .55) hvMantle(L, W0);
+  return true;
+}
+function hvMantle(L, W) {                                            // over the top
+  if (W.ax === "z") P.z = UG_Z + W.at - W.n * 1.3; else P.x = UG_X + W.at - W.n * 1.3;
+  P.y = L.Y + W.y1; P.vy = 0; P.onGround = true; HV.grip = {}; HV.climbing = false; gunFoley([[0, 300, .15, .2]]); vr.goodX = undefined;
+}
+/* ---- hurting you, losing, the words ---- */
+function hvHurt(dmg, by) { if (MP.dead > 0 || HV.won) return; MP.hp -= dmg; MP.hurt = 1; buzz("L", 1, 120); buzz("R", 1, 120); gunFoley([[0, 90, .4, .45]]); if (MP.hp <= 0) GEO.killedBy = by; }
+function hvLose(why) { if (MP.dead > 0 || HV.won || UW.drown > 0) return; GEO.killedBy = why; MP.hp = 0; HV.trial = null; HV.lock = 0; }
+function hvSay(lines) { HV.say = lines.slice(); HV.sayT = 0; }
+function hvSayTick(dt) { if (!HV.say.length) return; if ((HV.sayT -= dt) > 0) return; const t = HV.say.shift(); hellSay(t, 3.6); HV.sayT = 3.8; }
+function hvLabel(w = 512, h = 128, sz = [1.2, .3]) {
+  const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const m = new THREE.Mesh(new THREE.PlaneGeometry(sz[0], sz[1]), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false, fog: false, toneMapped: false }));
+  m.userData.cv = cv; m.userData.key = ""; m.renderOrder = 998; m.frustumCulled = false; m.visible = false; scene.add(m); return m;
+}
+function hvHud(I, text, sub, col = "#ffe08a") {                       // the trial's clock, low in front of you
+  const m = HV.hud || (HV.hud = hvLabel(512, 160, [.9, .28])); m.visible = !!text; if (!text) return;
+  const key = text + "|" + sub; if (key !== m.userData.key) { m.userData.key = key; const g = m.userData.cv.getContext("2d"); g.clearRect(0, 0, 512, 160);
+    g.fillStyle = "rgba(20,14,4,.6)"; g.fillRect(40, 10, 432, 140); g.textAlign = "center"; g.fillStyle = col; g.font = "bold 64px sans-serif"; g.fillText(text, 256, 82); g.fillStyle = "#fff4d8"; g.font = "28px sans-serif"; g.fillText(sub || "", 256, 128); m.material.map.needsUpdate = true; }
+  m.position.copy(I.head).add(_hv1.set(0, -.3, -1.1).applyQuaternion(I.headQ)); m.quaternion.copy(I.headQ);
+}
+function hvBar(I, name, frac, at, r) {                               // a boss's health, over it
+  const m = HV.bar || (HV.bar = hvLabel(512, 64, [14, 1.75])); m.visible = frac !== null; if (frac === null) return;
+  const key = name + Math.ceil(frac * 50); if (key !== m.userData.key) { m.userData.key = key; const g = m.userData.cv.getContext("2d"); g.clearRect(0, 0, 512, 64);
+    g.fillStyle = "rgba(10,0,20,.75)"; g.fillRect(0, 26, 512, 30); g.fillStyle = "#7aff9a"; g.fillRect(4, 30, 504 * Math.max(0, frac), 22); g.fillStyle = "#e8d8ff"; g.font = "bold 22px sans-serif"; g.textAlign = "center"; g.fillText(name, 256, 20); m.material.map.needsUpdate = true; }
+  m.position.copy(at).addScaledVector(_hv1.set(0, 1, 0).applyQuaternion(I.headQ), r + 2.5); m.quaternion.copy(I.headQ);
+}
+/* ---- targets: the trials' golden discs, the beasts, the bosses (your heaven and alien weapons hit them) ---- */
+function hvDisc(group, kind, base) {
+  const g = new THREE.Group(), gold = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.45, .45), toneMapped: false }), w = new THREE.MeshBasicMaterial({ color: 0xfff6e0, side: THREE.DoubleSide });
+  g.add(new THREE.Mesh(new THREE.TorusGeometry(.62, .09, 8, 28), gold)); g.add(new THREE.Mesh(new THREE.CircleGeometry(.55, 28), w)); const eye = new THREE.Mesh(new THREE.CircleGeometry(.2, 20), gold); eye.position.z = .01; g.add(eye);
+  const back = new THREE.Mesh(new THREE.CircleGeometry(.2, 20), gold); back.position.z = -.01; back.rotation.y = Math.PI; g.add(back);
+  g.position.copy(base); group.add(g); return { isBoss: true, hvT: true, kind, g, c: new THREE.Vector3(), r: .75, on: true, base: base.clone(), ph: Math.random() * 6.283, w: .4 + Math.random() * .5, hit: false };
+}
+function hvHit(T, dmg) {
+  const L = hvL(); if (!L || !T.on) return;
+  if (T.kind === "disc") { const tr = HV.trial; if (!tr || tr.k !== "bow" || tr.cd > 0) return; tr.hits++; geoPop(T.c, 0xffd040, 24, "splash"); gunFoley([[0, 1568, .25, .12], [.08, 2093, .3, .1]]);
+    T.base.set(84 + Math.random() * 40, 1 + Math.random() * 14, -26 + Math.random() * 52); T.ph = Math.random() * 6.283; return; }
+  if (T.kind === "rdisc") { const tr = HV.trial; if (!tr || tr.k !== "run" || T.hit) return; T.hit = true; tr.hits++; geoPop(T.c, 0xffd040, 24, "splash"); gunFoley([[0, 1568, .25, .12], [.08, 2093, .3, .1]]); T.g.children.forEach(o => { if (o.material) o.material = o.material.clone(); }); T.g.children[0].material.color.setRGB(.3, .3, .3); return; }
+  if (T.kind === "boss") { hvBossHurt(L, dmg); return; }
+  if (T.kind === "worm") { hvWormHurt(L, dmg); return; }
+  if (T.kind === "crawl") { const C = T.C; C.hp -= dmg; gunFoley([[0, 200, .12, .25]]); if (C.hp <= 0) { T.on = false; C.dead = true; geoPop(T.c, 0x60ff90, 30, "splash"); scene.remove(C.g); gunFoley([[0, 120, .4, .3], [.05, 500, .2, .12]]); } }
+}
+function hvOrbsClear() { for (const O of HV.orbs) { O.on = false; O.m.visible = false; } }
+function hvFire(from, at, n, spread, sp, dmg, kind = 0) {
+  for (let k = 0; k < n; k++) { const O = HV.orbs.find(o => !o.on); if (!O) return; O.on = true; O.t = 0; O.p.copy(from); O.dmg = dmg; O.m.material = HV.orbM[kind]; O.m.visible = true;
+    O.v.copy(at).sub(from).normalize().add(_hv3.set((Math.random() - .5) * spread, (Math.random() - .5) * spread, (Math.random() - .5) * spread)).normalize().multiplyScalar(sp); }
+  gunFoley([[0, 300, .4, .25], [.02, 900, .2, .1]]);
+}
+function hvOrbsTick(L, I, dt) {
+  for (const O of HV.orbs) { if (!O.on) continue; O.t += dt; O.p.addScaledVector(O.v, dt); O.m.position.copy(O.p); O.m.rotation.y += dt * 5;
+    if (O.p.distanceTo(I.head) < 1.3) { hvHurt(O.dmg, L.hv === "moon" ? "the void worm" : "the false god"); O.on = false; O.m.visible = false; geoPop(O.p, 0x80ff80, 16, "splash"); continue; }
+    if (O.t > 8 || O.p.y < L.Y + hvFloor(L, O.p.x - UG_X, O.p.z - UG_Z) - .2) { O.on = false; O.m.visible = false; geoPop(O.p, 0x80ff80, 10, "splash"); } }
+}
+/* ---- the trials ---- */
+function hvTrialStart(L, k) {
+  const T = HV_TRIALS[k]; HV.trial = { k, t: T.time, cd: 3.2, hits: 0, beat: 3 }; HV.lock = 3.2; hellSay(T.name + ": " + T.tip, 4);
+  HV.tg = []; const G = L.group;
+  if (k === "bow") for (let i = 0; i < 8; i++) HV.tg.push(hvDisc(G, "disc", new THREE.Vector3(84 + Math.random() * 40, 1 + Math.random() * 14, -26 + Math.random() * 52)));
+  if (k === "run") for (const p of HV_RUNT) HV.tg.push(hvDisc(G, "rdisc", new THREE.Vector3(p[0], p[1], p[2])));
+}
+function hvTrialEnd(L, won) {
+  for (const T of HV.tg) if (T.g) L.group.remove(T.g); HV.tg = [];
+  const tr = HV.trial; HV.trial = null; if (!won) return;
+  HV.done.add(tr.k); HV.medals = HV.done.size; HV.skyGo = [0, .45, .75, 1][HV.medals]; HV.back = 2.6;
+  const T = HV_TRIALS[tr.k], used = T.time - tr.t, ts = Math.floor(used / 60) + ":" + String(Math.floor(used % 60)).padStart(2, "0");
+  hellSay("GOLD MEDAL · " + T.name + " · " + ts, 4); gunFoley([[0, 784, .5, .14], [.15, 988, .5, .14], [.3, 1175, .9, .16], [.3, 1568, .9, .07]]); buzz("L", .6, 200); buzz("R", .6, 200);
+}
+function hvTrialsTick(L, I, dt, t) {
+  const lx = P.x - UG_X, lz = P.z - UG_Z, y = P.y - L.Y;
+  for (const k in L.pads) { const m = L.pads[k], done = HV.done.has(k); m.material.opacity = done ? .15 : .55 + .35 * Math.sin(t * 3); m.scale.setScalar(done ? 1 : 1 + .05 * Math.sin(t * 3)); }
+  L.finish.visible = !!(HV.trial && HV.trial.k === "run");
+  if (HV.back > 0) { hvHud(I, null); HV.back -= dt; if (HV.back <= 0) hvFadeTo(L, "back"); return; }
+  const tr = HV.trial;
+  if (!tr) { if (HV.phase !== "trials") return;
+    for (const k in HV_TRIALS) { const T = HV_TRIALS[k]; if (!HV.done.has(k) && Math.hypot(lx - T.pad[0], lz - T.pad[1]) < 1.4 && Math.abs(y - T.y) < 1) { hvTrialStart(L, k); return; } }
+    hvHud(I, null); return; }
+  if (tr.cd > 0) { tr.cd -= dt; const n = Math.ceil(tr.cd); if (n !== tr.beat && n >= 1) { tr.beat = n; gunFoley([[0, 660, .15, .15]]); } if (tr.cd <= 0) { gunFoley([[0, 1320, .4, .2]]); } hvHud(I, tr.cd > 0 ? String(Math.ceil(tr.cd)) : "GO!", HV_TRIALS[tr.k].name); return; }
+  tr.t -= dt; const s = Math.max(0, tr.t), clock = Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+  if (tr.t < 10 && Math.floor(tr.t) !== tr.tick) { tr.tick = Math.floor(tr.t); gunFoley([[0, 880, .08, .1]]); }
+  const T = HV_TRIALS[tr.k];
+  hvHud(I, clock, tr.k === "climb" ? "Ring the bell at the top" : tr.k === "bow" ? "Targets " + tr.hits + " / " + T.need : "Targets " + tr.hits + " / " + T.need + " · reach the arch", tr.t < 10 ? "#ff7050" : "#ffe08a");
+  if (tr.t <= 0) { hvTrialEnd(L, false); hvHud(I, null); hvLose("the clock: the gods have no use for you"); return; }
+  if (tr.k === "bow") for (const D of HV.tg) { D.ph += dt * D.w; D.g.position.set(D.base.x, D.base.y + Math.sin(D.ph * 1.3) * 1.5, D.base.z + Math.sin(D.ph) * 6); D.g.lookAt(_hv1.set(68, 1.5, 0).add(L.group.position)); D.g.updateMatrixWorld(true); D.g.getWorldPosition(D.c); }
+  if (tr.k === "run") for (const D of HV.tg) { D.g.position.y = D.base.y + Math.sin(t * 1.5 + D.ph) * .4; D.g.lookAt(_hv1.set(D.base.x + 8, D.base.y - 2, D.base.z * .4).add(L.group.position)); D.g.updateMatrixWorld(true); D.g.getWorldPosition(D.c); }
+  if (tr.k === "climb") { const bw = _hv1.copy(L.bell).add(L.group.position); let rang = I.head.distanceTo(bw) < (PCX.on ? 2.6 : 1.4);
+    for (const s2 of ["left", "right"]) { const h = I.hands[s2]; if (h && h.pos.distanceTo(bw) < 1.0) rang = true; }
+    if (rang) { gunFoley([[0, 523, 2.5, .25], [0, 1046, 2, .12], [0, 1569, 1.5, .06]]); hvTrialEnd(L, true); } }
+  if (tr.k === "bow" && tr.hits >= T.need) hvTrialEnd(L, true);
+  if (tr.k === "run" && Math.hypot(lx + 212, lz - 16) < 2.4 && Math.abs(y - 8) < 1) { if (tr.hits >= T.need) hvTrialEnd(L, true); else if ((tr.warn = (tr.warn || 0) - dt) <= 0) { tr.warn = 3; hellSay("Hit all 5 targets first!", 2.5); } }
+}
+function hvFadeTo(L, at) {                                           // a quick fade, and you're somewhere else on the level
+  const A = L.arrive[at]; HV.fade = { t: 0, A };
+}
+function hvFadeTick(L, I, dt) {
+  const F = HV.fade; if (!F) return; F.t += dt; const blk = ugBlack(); blk.material.color.setRGB(1, .97, .9); blk.visible = true; blk.position.copy(I.head);
+  blk.material.opacity = F.t < .5 ? F.t / .5 : Math.max(0, 1 - (F.t - .7) / .6);
+  if (F.t >= .5 && !F.did) { F.did = true; const A = F.A; P.x = UG_X + A.x; P.z = UG_Z + A.z; P.y = L.Y + hvFloor(L, A.x, A.z, 5); P.vy = 0; P.onGround = true; const d = A.yaw - P.yaw; vr.yaw += d; P.yaw += d; vr.placeAt = true; vr.goodX = undefined; HV.grip = {};
+    L.medals.forEach((m, i) => { m.visible = i < HV.medals; }); if (HV.medals >= 3 && HV.phase === "trials") hvChampion(L); }
+  if (F.t > 1.3) { HV.fade = null; blk.visible = false; blk.material.color.setRGB(0, 0, 0); }
+}
+function hvChampion(L) {                                             // all three: champion, night, and the truth
+  HV.phase = "champion"; HV.champT = 0; HELL.owned.add("spear"); HELL.weapon = "spear";
+  hvSay(["CHAMPION OF OLYMPUS", "Heaven weapon: the Thunder spear", "The god speaks: \u201cYou have earned the truth, mortal.\u201d", "\u201cLook closer…\u201d"]);
+  gunFoley([[0, 523, 1, .15], [.25, 659, 1, .15], [.5, 784, 1, .15], [.75, 1047, 2.4, .18]]);
+}
+/* ---- the sky through the day, and the alien underneath ---- */
+const HV_SKY = [   // k: top, horizon, sun height (degrees), sun colour, stars
+  [0, [.22, .48, .95], [.86, .92, 1], 62, [1.6, 1.5, 1.3], 0, 1],
+  [.45, [.24, .42, .82], [1, .84, .6], 24, [1.8, 1.35, .8], 0, .95],
+  [.75, [.24, .16, .42], [1.1, .44, .2], 2, [2, .75, .3], .15, .7],
+  [1, [.012, .016, .05], [.07, .07, .17], -18, [0, 0, 0], 1, .34]];
+const _hvC = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
+function hvSkyAt(k, out) { let i = 0; while (i < HV_SKY.length - 2 && k > HV_SKY[i + 1][0]) i++; const A = HV_SKY[i], B = HV_SKY[i + 1], u = Math.max(0, Math.min(1, (k - A[0]) / (B[0] - A[0])));
+  const m = (a, b) => a.map((v, j) => v + (b[j] - v) * u); out.top = m(A[1], B[1]); out.hor = m(A[2], B[2]); out.el = A[3] + (B[3] - A[3]) * u; out.sun = m(A[4], B[4]); out.star = A[5] + (B[5] - A[5]) * u; out.lit = A[6] + (B[6] - A[6]) * u; return out; }
+const HV_ALIEN = { top: [.1, .0, .22], hor: [.3, .06, .42], el: -30, sun: [0, 0, 0], star: 1, lit: .42 };
+function hvSkyTick(L, I, dt, t) {
+  const U = L.skyM.uniforms, o = {}; let neb = 0;
+  if (L.hv === "heaven") { HV.sky += (HV.skyGo - HV.sky) * Math.min(1, dt / 6); HV.alien += (HV.alienGo - HV.alien) * Math.min(1, dt / 3.5); hvSkyAt(HV.sky, o);
+    const a = smooth(0, 1, HV.alien); for (const k of ["top", "hor", "sun"]) o[k] = o[k].map((v, j) => v + (HV_ALIEN[k][j] - v) * a); o.star += (1 - o.star) * a; o.lit += (HV_ALIEN.lit - o.lit) * a; o.el += (HV_ALIEN.el - o.el) * a; neb = a; }
+  else Object.assign(o, HV_ALIEN, { lit: L.hv === "ship" ? .75 : .7 }), neb = 1;
+  U.uTop.value.setRGB(...o.top); U.uHor.value.setRGB(...o.hor); U.uBot.value.setRGB(o.hor[0] * .8, o.hor[1] * .8, o.hor[2] * .85); U.uSunC.value.setRGB(...o.sun); U.uStar.value = o.star; U.uNeb.value = neb; U.uT.value = t;
+  const el = o.el * Math.PI / 180; U.uSun.value.set(Math.cos(el) * .5, Math.sin(el), -Math.cos(el) * .85);
+  L.sky.position.set(I.head.x - UG_X, I.head.y - L.Y, I.head.z - UG_Z);
+  scene.fog.color.setRGB(...o.hor); renderer.setClearColor(scene.fog.color); scene.fog.near = L.fog[0]; scene.fog.far = L.fog[1];
+  if (L.hv === "heaven") { const a = smooth(0, 1, HV.alien), lit = o.lit;
+    for (const m of L.matsHV) m.color.setRGB(lit * (1 - a) + .34 * a, lit * (1 - a) + .3 * a, lit * (1 - a * .2) + .42 * a);
+    for (const m of L.matsG) m.color.setRGB(lit * (1 - a) + .55 * a, lit * (1 - a) + .7 * a, lit * (1 - a) + .7 * a);
+    L.seams.material.opacity = a * (.7 + .3 * Math.sin(t * 4)); L.seams.visible = a > .01;
+    const C = L.clouds.material.uniforms; C.uT.value = t; C.uC.value.setRGB(Math.max(lit, .2) + o.sun[0] * .15, Math.max(lit, .2) + o.sun[1] * .12, Math.max(lit, .22) + o.sun[2] * .1).lerp(_hvC[0].setRGB(.25, .1, .38), a);
+    C.uS.value.setRGB(o.hor[0] * .7 + .1, o.hor[1] * .7 + .1, o.hor[2] * .75 + .15); C.uF.value.setRGB(...o.hor);
+    L.clouds.position.x = I.head.x - UG_X; L.clouds.position.z = I.head.z - UG_Z; C.uO.value.set(L.clouds.position.x, L.clouds.position.z);
+    L.sHead.scale.set(1 + .25 * a, 1 + .75 * a, 1 + .2 * a); L.sBeard.scale.setScalar(Math.max(.01, 1 - a)); L.sEyeM.color.setRGB(.25 + .1 * a, .2 + 2.6 * a, .1 + .5 * a);
+    for (const e of L.sEyes) e.scale.set(1 + 1.2 * a, 1 + 1.6 * a, 1); }
+}
+function hvHeavenTick(L, I, dt, t) {
+  hvTrialsTick(L, I, dt, t); hvFadeTick(L, I, dt);
+  if (HV.phase === "champion") { HV.champT += dt;
+    if (HV.champT > 6 && HV.skyGo < 1) HV.skyGo = 1;
+    if (HV.champT > 15 && !HV.alienGo) { HV.alienGo = 1; hvSay(["The marble melts away into metal…", "OLYMPUS WAS A SHIP"]); gunFoley([[0, 55, 4, .5], [.5, 41, 5, .5], [1, 1200, 3, .05]]); }
+    if (HV.alienGo && HV.alien > .97 && !UNDER.go) { HV.phase = "ship"; ugGo(7, "glow"); } }
+  if (L.bellM) L.bellM.rotation.z = Math.sin(t * 1.2) * .04;
+}
+/* ---- the false god in its true shape: a great grey head, black eyes that burn green, a halo it can't let go of, tentacles ---- */
+function hvBossMake(L) {
+  if (HV.boss && HV.boss.L === L) { hvBossReset(); return; }
+  const g = new THREE.Group(), skin = new THREE.MeshBasicMaterial({ vertexColors: true }), A = [], col = [.5, .56, .52];
+  A.push(hwPart(new THREE.SphereGeometry(1, 24, 16).scale(3.4, 4.6, 3.6).translate(0, 2.4, 0), col, .18)); A.push(hwPart(new THREE.SphereGeometry(1, 16, 12).scale(2, 2.3, 2).translate(0, -1.2, 1.1), col, .15));
+  A.push(hwPart(new THREE.CylinderGeometry(.7, 1.1, 3, 10).translate(0, -3.8, 0), col, .2)); A.push(hwPart(new THREE.SphereGeometry(1, 14, 10).scale(2.6, 3.4, 1.9).translate(0, -7, 0), [.4, .44, .44], .2));
+  const body = new THREE.Mesh(boneMerge(A), skin); g.add(body);
+  const em = new THREE.MeshBasicMaterial({ color: 0x030305 }), eg = new THREE.MeshBasicMaterial({ color: new THREE.Color(.3, 2.6, .9), transparent: true, opacity: .6, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12).scale(1.05, .55, .4), em); e.position.set(s * 1.25, .9, 3.05); e.rotation.z = s * .45; g.add(e); const gl = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12).scale(1.2, .7, .5), eg); gl.position.copy(e.position); gl.rotation.z = e.rotation.z; g.add(gl); }
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(3.2, .22, 8, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 1.6, .5), toneMapped: false })); halo.rotation.x = Math.PI / 2; halo.position.y = 8.2; g.add(halo);
+  const tents = []; const tm = new THREE.MeshBasicMaterial({ vertexColors: true });
+  for (let i = 0; i < 6; i++) { const segs = []; for (let k = 0; k < 11; k++) { const m = new THREE.Mesh(hwPart(new THREE.SphereGeometry(.75 - k * .055, 8, 6), [.42, .48, .45], .2), tm); g.add(m); segs.push(m); } tents.push({ segs, a: i / 6 * 6.283 }); }
+  const aura = new THREE.Mesh(new THREE.SphereGeometry(9, 24, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(.2, .8, .4), transparent: true, opacity: .1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide, fog: false })); g.add(aura);
+  g.traverse(o => { o.frustumCulled = false; }); L.group.add(g);
+  HV.boss = { L, g, halo, tents, aura, hp: 6000, max: 6000, t: 0, atkT: 3, pos: new THREE.Vector3(0, 14, -26), phase: 1, dead: false, deadT: 0 };
+  HV.boss.T = { isBoss: true, hvT: true, kind: "boss", c: new THREE.Vector3(), r: 5.2, on: true }; HV.tg = [HV.boss.T];
+  L.blast = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 2.6, 1.2), transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide })); L.blast.visible = false; L.blast.frustumCulled = false; scene.add(L.blast);
+}
+function hvBossReset() { const B = HV.boss; Object.assign(B, { hp: B.max, t: 0, atkT: 3, phase: 1, dead: false, deadT: 0 }); B.pos.set(0, 14, -26); B.g.visible = true; B.g.scale.setScalar(1); B.T.on = true; HV.tg = [B.T]; HV.beamT = 0; }
+function hvBossHurt(L, dmg) {
+  const B = HV.boss; if (!B || B.dead) return; B.hp -= dmg; B.hitT = .12; gunFoley([[0, 90, .2, .3]]);
+  if (B.phase === 1 && B.hp < B.max * .5) { B.phase = 2; hellSay("\u201cYOU DARE STRIKE A GOD?\u201d", 3); gunFoley([[0, 40, 2.5, .6], [.2, 70, 2, .4]]); }
+  if (B.hp <= 0) { B.dead = true; B.T.on = false; HV.tg = []; L.won = true; geoPop(B.T.c, 0x60ff90, 80, "splash"); gunFoley([[0, 30, 3.5, .9], [0, 60, 3, .8], [.05, 1800, 1.5, .3]]);
+    L.blast.position.copy(B.T.c); L.blast.scale.setScalar(1); L.blast.visible = true; L.blastT = 0; hvOrbsClear(); }
+}
+function hvShipTick(L, I, dt, t) {
+  L.rim.material.opacity = .6 + .3 * Math.sin(t * 2); L.domeG.material.opacity = .18 + .1 * Math.sin(t * 1.3);
+  const B = HV.boss; if (!B) return;
+  if (B.dead) { B.deadT += dt; if (L.blast.visible) { L.blastT += dt; L.blast.scale.setScalar(2 + L.blastT * 40); L.blast.material.opacity = Math.max(0, .9 - L.blastT * .5); B.g.scale.setScalar(Math.max(.01, 1 - L.blastT)); if (L.blastT > 1.8) { L.blast.visible = false; B.g.visible = false; } }
+    hvBar(I, "", null);
+    if (B.deadT > 2.5 && !B.said) { B.said = true; hvSay(["The false god is gone", "A small alien comes out of the dome: \u201cIt held my world too. Come.\u201d"]); }
+    if (B.deadT > 8) hvBeam(L, I, dt, 8);
+    return; }
+  B.t += dt; const lp = _hv2.set(P.x - UG_X, 0, P.z - UG_Z);
+  const a = B.t * (B.phase === 2 ? .28 : .18), R = 24 + 6 * Math.sin(B.t * .3); B.pos.lerp(_hv1.set(Math.sin(a) * R, 12 + 4 * Math.sin(B.t * .7), Math.cos(a) * R), Math.min(1, dt * .8));
+  B.g.position.copy(B.pos); B.g.lookAt(I.head); B.g.updateMatrixWorld(true);
+  B.halo.rotation.z += dt * .8; B.aura.material.opacity = .08 + .05 * Math.sin(t * 3) + (B.hitT > 0 ? .25 : 0); B.hitT = (B.hitT || 0) - dt;
+  for (const T of B.tents) T.segs.forEach((m, k) => { const u = k / 10, w = Math.sin(t * 2.2 - k * .5 + T.a * 2) * (.6 + u * 2.2); m.position.set(Math.cos(T.a) * (1.6 + u * 2) + Math.cos(T.a + 1.57) * w, -8.5 - k * 1.15, Math.sin(T.a) * (1.6 + u * 2) + Math.sin(T.a + 1.57) * w); });
+  B.T.c.copy(B.g.position).add(L.group.position).add(_hv1.set(0, 1.5, 0)); 
+  if ((B.atkT -= dt) <= 0) { B.atkT = B.phase === 2 ? 1.5 : 2.4; const from = _hv1.copy(B.T.c).add(_hv3.set(0, -1, 0)).clone(); hvFire(from, I.head, B.phase === 2 ? 5 : 3, B.phase === 2 ? .35 : .15, B.phase === 2 ? 30 : 24, 14, 0); }
+  hvBar(I, "THE FALSE GOD", B.hp / B.max, B.T.c, 9);
+}
+function hvBeam(L, I, dt, after) {                                   // the alien's beam: a column of green light, and you're gone
+  if (!HV.beam) { HV.beam = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 60, 24, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(.3, 2, .8), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false })); HV.beam.frustumCulled = false; scene.add(HV.beam); }
+  HV.beamT += dt; const b = HV.beam; b.visible = true; b.position.set(P.x, P.y + 28, P.z); b.material.opacity = Math.min(.7, HV.beamT * .4); b.rotation.y += dt * 2;
+  if (HV.beamT > .1 && HV.beamT - dt <= .1) gunFoley([[0, 220, 2.6, .25], [0, 330, 2.6, .15], [.5, 440, 2, .1]]);
+  if (HV.beamT > 2.6 && !UNDER.go) { b.visible = false; HV.beamT = 0; ugGo(8, "glow"); }
+}
+/* ---- the alien moon: crawlers, and the void worm ---- */
+function hvMoonStart(L) {
+  for (const C of HV.crawl) scene.remove(C.g); HV.crawl = []; HV.crawlT = 0; HV.tg = [];
+  for (let i = 0; i < 8; i++) hvCrawlMake(L, true);
+  hvWormMake(L);
+  if (!L.blast) { L.blast = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.6, 2), transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide })); L.blast.visible = false; L.blast.frustumCulled = false; scene.add(L.blast); }
+}
+function hvCrawlMake(L, far) {
+  let x = 0, z = 0; for (let k = 0; k < 40; k++) { const a = Math.random() * 6.283, d = far ? 60 + Math.random() * 180 : 70 + Math.random() * 40; x = (P.x - UG_X) + Math.cos(a) * d; z = (P.z - UG_Z) + Math.sin(a) * d; if (Math.hypot(x, z) < L.rim - 10) break; }
+  const g = new THREE.Group(), bm = new THREE.MeshBasicMaterial({ vertexColors: true }), parts = [];
+  parts.push(hwPart(new THREE.SphereGeometry(1, 12, 8).scale(.9, .55, 1.4), [.32, .18, .42], .3), hwPart(new THREE.SphereGeometry(1, 10, 8).scale(.55, .45, .6).translate(0, .1, 1.3), [.36, .2, .46], .3));
+  for (let i = 0; i < 3; i++) for (const s of [-1, 1]) { const l = new THREE.CylinderGeometry(.06, .1, 1.6, 5); l.rotateZ(s * 1.1); l.translate(s * 1.1, -.25, -.7 + i * .7); parts.push(hwPart(l, [.2, .12, .28], .3)); }
+  g.add(new THREE.Mesh(boneMerge(parts), bm)); const eye = new THREE.MeshBasicMaterial({ color: new THREE.Color(.4, 2.6, .8), toneMapped: false });
+  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.12, 8, 6), eye); e.position.set(s * .25, .3, 1.8); g.add(e); }
+  g.traverse(o => { o.frustumCulled = false; }); scene.add(g);
+  const C = { g, x, z, hp: 140, yaw: Math.random() * 6.283, biteT: 0, dead: false, ph: Math.random() * 6 }; C.T = { isBoss: true, hvT: true, kind: "crawl", c: new THREE.Vector3(), r: 1.1, on: true, C }; HV.crawl.push(C); HV.tg.push(C.T); return C;
+}
+function hvWormMake(L) {
+  if (!HV.worm || HV.worm.L !== L) { const g = new THREE.Group(), segs = [], m = new THREE.MeshBasicMaterial({ vertexColors: true });
+    for (let k = 0; k < 16; k++) { const r = 3.4 - k * .12, s = new THREE.Mesh(hwPart(new THREE.SphereGeometry(r, 14, 10), k ? [.42, .3, .38] : [.5, .3, .36], .25), m); g.add(s); segs.push(s);
+      if (k % 2 === 0) for (const sd of [-1, 1]) { const sp = new THREE.Mesh(hwPart(new THREE.ConeGeometry(.35, 1.6, 5), [.2, .1, .2]), m); sp.position.set(sd * r * .7, r * .6, 0); sp.rotation.z = -sd * .7; s.add(sp); } }
+    const mouth = new THREE.Mesh(new THREE.CircleGeometry(2.4, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.6, .4), toneMapped: false, side: THREE.DoubleSide })); mouth.position.z = 3.1; segs[0].add(mouth);
+    for (let i = 0; i < 10; i++) { const tth = new THREE.Mesh(new THREE.ConeGeometry(.22, 1, 4), new THREE.MeshBasicMaterial({ color: 0xf0e8d0 })); const a = i / 10 * 6.283; tth.position.set(Math.cos(a) * 2.2, Math.sin(a) * 2.2, 3.3); tth.rotation.x = Math.PI / 2; segs[0].add(tth); }
+    g.traverse(o => { o.frustumCulled = false; }); L.group.add(g); HV.worm = { L, g, segs }; }
+  Object.assign(HV.worm, { hp: 9000, max: 9000, st: "under", t: 0, at: new THREE.Vector3(0, 0, 60), dir: new THREE.Vector3(0, 0, 1), atkT: 1, dead: false, deadT: 0, puffT: 0, n: 0 });
+  HV.worm.g.visible = true; HV.worm.T = { isBoss: true, hvT: true, kind: "worm", c: new THREE.Vector3(), r: 3.8, on: false }; HV.tg.push(HV.worm.T);
+}
+function hvWormHurt(L, dmg) {
+  const W = HV.worm; if (!W || W.dead || W.st === "under") return; W.hp -= dmg; W.hitT = .12; gunFoley([[0, 80, .2, .3]]);
+  if (W.hp <= 0) { W.dead = true; W.T.on = false; L.won = true; geoPop(W.T.c, 0xd0ff60, 90, "splash"); gunFoley([[0, 30, 3.5, .9], [0, 60, 3, .8], [.05, 1800, 1.5, .3], [.4, 25, 4, .6]]);
+    L.blast.position.copy(W.T.c); L.blast.scale.setScalar(1); L.blast.visible = true; L.blastT = 0; hvOrbsClear(); for (const C of HV.crawl) { C.dead = true; C.T.on = false; geoPop(_hv1.set(C.g.position.x, C.g.position.y, C.g.position.z), 0x60ff90, 12, "splash"); scene.remove(C.g); } hellSay("THE VOID WORM IS DEAD", 4); }
+}
+function hvMoonTick(L, I, dt, t) {
+  const W = HV.worm, lx = P.x - UG_X, lz = P.z - UG_Z;
+  if (W && W.dead) { L.blastT += dt; const dP = L.blast.position.distanceTo(I.head), r = 2 + L.blastT * L.blastT * 90; L.blast.scale.setScalar(r); W.g.visible = L.blastT < .6; hvBar(I, "", null);
+    if (r > dP + 3 && !L.wakeT) { L.wakeT = .01; ugBlack().material.color.setRGB(1, .97, .92); }
+    if (L.wakeT) { L.wakeT += dt; const blk = ugBlack(); blk.visible = true; blk.position.copy(I.head); blk.material.opacity = Math.min(1, L.wakeT / .5); if (L.wakeT > 1.8) { L.blast.visible = false; hvComplete(); } }
+    return; }
+  // the crawlers: come for you and bite
+  for (const C of HV.crawl) { if (C.dead) continue; const dx = lx - C.x, dz = lz - C.z, d = Math.hypot(dx, dz);
+    if (d < 140) { C.yaw = Math.atan2(dx, dz); if (d > 1.6) { const sp = 4.6 * dt; C.x += dx / d * sp; C.z += dz / d * sp; } else if ((C.biteT -= dt) <= 0) { C.biteT = .9; hvHurt(9, "an alien crawler"); gunFoley([[0, 300, .1, .3], [.05, 180, .1, .2]]); } }
+    else { C.yaw += Math.sin(t * .5 + C.ph) * dt; C.x += Math.sin(C.yaw) * 1.5 * dt; C.z += Math.cos(C.yaw) * 1.5 * dt; }
+    const y = moonH(C.x, C.z); C.g.position.set(UG_X + C.x, L.Y + y + .7 + Math.abs(Math.sin(t * 9 + C.ph)) * .12, UG_Z + C.z); C.g.rotation.y = C.yaw; C.T.c.copy(C.g.position); }
+  HV.crawl = HV.crawl.filter(C => !C.dead); HV.tg = HV.tg.filter(T => T.on || T.kind === "worm");
+  if ((HV.crawlT -= dt) <= 0) { HV.crawlT = 7; if (HV.crawl.length < 10) hvCrawlMake(L, false); }
+  if (!W) return; W.t += dt; const S = W.segs, pl = _hv2.set(lx, 0, lz);
+  if (W.st === "under") {                                            // tunnelling to a spot near you, a trail of dust over it
+    W.g.visible = false; W.T.on = false; const to = _hv1.copy(pl).sub(W.at); to.y = 0; const d = to.length();
+    if (d > 26) W.at.addScaledVector(to.normalize(), Math.min(d - 22, 16 * dt)); if ((W.puffT -= dt) <= 0) { W.puffT = .18; geoPop(_hv3.set(UG_X + W.at.x, L.Y + moonH(W.at.x, W.at.z) + .3, UG_Z + W.at.z), 0x8a7a90, 10, "smoke"); }
+    if (W.t > (W.n ? 5 : 9) && d < 32) { W.st = "rise"; W.t = 0; W.dir.copy(pl).sub(W.at).setY(0).normalize(); gunFoley([[0, 35, 2.5, .8], [.1, 60, 2, .5]]); buzz("L", 1, 400); buzz("R", 1, 400); } }
+  else {
+    const up = W.st === "rise" ? smooth(0, 1.8, W.t) : W.st === "dive" ? 1 - smooth(0, 1.8, W.t) : 1; W.g.visible = true; W.T.on = up > .3;
+    const g0 = moonH(W.at.x, W.at.z), hx = W.at.x - W.dir.x * 4, hz = W.at.z - W.dir.z * 4, sway = Math.sin(W.t * 1.3) * 3, side = _hv3.set(W.dir.z, 0, -W.dir.x);
+    const head = _hv1.set(hx + side.x * sway, g0 + 18 * up, hz + side.z * sway);
+    for (let k = 0; k < S.length; k++) { const u = k / (S.length - 1), bx = W.at.x + W.dir.x * (u * 22 - 4), bz = W.at.z + W.dir.z * (u * 22 - 4);
+      const x = head.x + (bx - head.x) * u, z = head.z + (bz - head.z) * u, y = head.y * (1 - u) + (g0 - 4) * u + Math.sin(u * Math.PI) * 8 * up;
+      S[k].position.set(x, y, z); }
+    S[0].lookAt(_hv3.set(UG_X + pl.x, L.Y + moonH(pl.x, pl.z) + 1.5, UG_Z + pl.z)); for (let k = 1; k < S.length; k++) S[k].lookAt(_hv3.copy(S[k - 1].position).add(L.group.position));
+    W.g.updateMatrixWorld(true); S[0].getWorldPosition(W.T.c);
+    if (W.st === "rise" && W.t > 1.8) { W.st = "up"; W.t = 0; }
+    if (W.st === "up") { if ((W.atkT -= dt) <= 0) { W.atkT = W.hp < W.max * .5 ? 1.1 : 1.6; hvFire(W.T.c.clone(), I.head, W.hp < W.max * .5 ? 6 : 4, .3, 26, 12, 1); } if (W.t > 8) { W.st = "dive"; W.t = 0; } }
+    if (W.st === "dive" && W.t > 1.8) { W.st = "under"; W.t = 0; W.n++; const a = Math.random() * 6.283; W.at.set(pl.x + Math.cos(a) * 60, 0, pl.z + Math.sin(a) * 60); }
+    if (up > .2) hvBar(I, "THE VOID WORM", W.hp / W.max, W.T.c, 5); else hvBar(I, "", null); }
+  if (W.st === "under") hvBar(I, "", null);
+}
+function hvComplete() {                                              // back on Earth: the alien truth, beaten
+  HV.won = 1; ugLeave(UNDER.surf); beyondDone("heaven"); BEYOND.tp = 1; beyondSave();
+  const blk = ugBlack(); HELL.wakeFade = 2.2; blk.visible = true; blk.material.opacity = 1;
+  hvSay(["HEAVEN COMPLETE · THE ALIEN TRUTH", "Unlocked: globe teleport. Open your globe map, point at it with your right hand, pull the trigger"]);
+  gunFoley([[0, 523, 1.2, .2], [.25, 659, 1.2, .2], [.5, 784, 1.8, .22], [.75, 1047, 2.4, .2]]);
+  setTimeout(() => { HV.won = 0; }, 3000);
+}
+/* each frame on one of these levels */
+function hvTick(L, I, dt, t) {
+  hvSkyTick(L, I, dt, t); if (HV.lock > 0) HV.lock -= dt;
+  if (L.hv === "heaven") hvHeavenTick(L, I, dt, t); else if (L.hv === "ship") hvShipTick(L, I, dt, t); else hvMoonTick(L, I, dt, t);
+  hvOrbsTick(L, I, dt); if (L.hv !== "heaven") hvHud(I, null);
+}
+/* ---- (4.72) the reward: teleport by pointing at the globe map ---- */
+function hvGlobeTp(I, U, dt) {
+  const h = I.hands && I.hands.right; if (!h || UNDER.on || HV.tpT > 0) return;
+  _hvR.set(h.rayPos, _hv1.set(0, 0, -1).applyQuaternion(h.rayQ)); U.sph.updateMatrixWorld(true);
+  const hit = _hvR.intersectObject(U.sph, false)[0];
+  if (!U.tpPin) { U.tpPin = new THREE.Mesh(new THREE.ConeGeometry(.005, .022, 8).rotateX(Math.PI).translate(0, .011, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(.3, 2.4, .9), fog: false, toneMapped: false })); U.inner.add(U.tpPin); }
+  U.tpPin.visible = !!hit; GEO.tpAim = !!hit; if (!hit) return;
+  U.spin -= dt * .35;                                                // (it holds still while you aim)
+  const lp = U.inner.worldToLocal(hit.point.clone()).normalize(); U.tpPin.position.copy(lp).multiplyScalar(.104); U.tpPin.quaternion.setFromUnitVectors(_hv2.set(0, -1, 0), _hv3.copy(lp).negate());
+  if (edge("hvTp", h.trig)) { const q = geoPickLand([lp.x, lp.y, lp.z]); if (!q) { buzz("R", .15, 60); return; } HV.tpQ = q; HV.tpT = .001; gunFoley([[0, 660, .3, .15], [.1, 990, .4, .12], [.2, 1320, .6, .1]]); buzz("R", .6, 80); }
+}
+function hvTpTick(I, dt) {
+  if (!(HV.tpT > 0)) return; HV.tpT += dt; const blk = ugBlack(); blk.visible = true; blk.position.copy(I.head); blk.material.color.setRGB(.2, 1, .5);
+  blk.material.opacity = HV.tpT < .45 ? HV.tpT / .45 : Math.max(0, 1 - (HV.tpT - .65) / .6);
+  if (HV.tpT >= .45 && HV.tpQ) { const q = HV.tpQ; HV.tpQ = null; geoTeleport(q); if (GEO.on) geoNearCache(); vr.goodX = undefined; vr.placeAt = true; }
+  if (HV.tpT > 1.3) { HV.tpT = 0; blk.visible = false; blk.material.color.setRGB(0, 0, 0); }
+}
+/* (4.72) heaven's and the aliens' weapons: the thunder spear, the plasma pistol, the ray rifle (forward is -z, the hand at the origin) */
+function hvWeaponModel(k) {
+  const g = new THREE.Group(), Pm = [], v = new THREE.MeshBasicMaterial({ vertexColors: true }); g.userData = { tip: new THREE.Vector3(0, 0, -1), muzzle: new THREE.Vector3(0, 0, -.5) };
+  const glow = c => new THREE.MeshBasicMaterial({ color: c, toneMapped: false }), GOLD = [1.1, .82, .32], MET = [.42, .4, .52], DK = [.18, .16, .24];
+  if (k === "spear") { Pm.push(hwPart(hwCyl(.022, .026, 2.1, .7, -1.4, 8), GOLD, .2)); for (const z of [-.15, .25]) Pm.push(hwPart(hwCyl(.034, .034, .08, z + .04, z - .04, 8), GOLD, .1));
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(.05, .32, 6).rotateX(-Math.PI / 2).translate(0, 0, -1.58), glow(new THREE.Color(1.4, 1.8, 3))); g.add(tip);
+    for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.ConeGeometry(.03, .22, 5).rotateX(-Math.PI / 2).translate(s * .09, 0, -1.48), tip.material); g.add(p); }
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(.1, .008, 4, 16), tip.material); arc.position.z = -1.42; g.add(arc); g.userData.muzzle.set(0, 0, -1.7); }
+  if (k === "plasma") { Pm.push(hwPart(new THREE.SphereGeometry(.07, 12, 8).scale(1, .9, 2.2).translate(0, .03, -.12), MET, .15)); Pm.push(hwPart(hwCyl(.03, .022, .22, -.22, -.42, 10).translate(0, .03, 0), DK, .1));
+    Pm.push(hwPart(new THREE.BoxGeometry(.045, .13, .06).rotateX(.3).translate(0, -.07, .02), DK, .2)); for (const s of [-1, 1]) Pm.push(hwPart(new THREE.SphereGeometry(.03, 8, 6).scale(.6, .6, 2).translate(s * .065, .06, -.08), MET));
+    const c = new THREE.Mesh(new THREE.TorusGeometry(.045, .012, 6, 16), glow(new THREE.Color(.3, 2.6, .9))); c.position.set(0, .03, -.3); g.add(c); const c2 = c.clone(); c2.position.z = -.36; g.add(c2); g.userData.muzzle.set(0, .03, -.45); }
+  if (k === "ray") { Pm.push(hwPart(new THREE.BoxGeometry(.08, .1, .55).translate(0, .02, -.2), MET, .15)); Pm.push(hwPart(hwCyl(.028, .02, .6, -.45, -1.05, 10).translate(0, .03, 0), DK, .1));
+    Pm.push(hwPart(new THREE.BoxGeometry(.06, .15, .07).rotateX(.25).translate(0, -.09, .02), DK)); Pm.push(hwPart(new THREE.BoxGeometry(.06, .09, .3).translate(0, -.01, .22), MET, .2)); Pm.push(hwPart(new THREE.SphereGeometry(.05, 10, 8).scale(1, 1, 1.6).translate(0, .1, -.15), DK));
+    const gm = glow(new THREE.Color(1.6, .4, 2.6)); for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(.05, .01, 6, 18), i === 1 ? glow(new THREE.Color(.3, 2.4, .9)) : gm); r.position.set(0, .03, -.62 - i * .14); g.add(r); } g.userData.muzzle.set(0, .03, -1.1); }
+  g.add(new THREE.Mesh(boneMerge(Pm), v)); g.traverse(o => { o.frustumCulled = false; }); g.visible = false; scene.add(g); return g;
+}
+function hvShotMesh(kind) {
+  const gl = c => new THREE.MeshBasicMaterial({ color: c, toneMapped: false });
+  if (kind === "garrow") { const m = new THREE.Group(); m.add(new THREE.Mesh(hwCyl(.012, .012, .9, .45, -.45, 5), gl(new THREE.Color(1.6, 1.2, .4))), new THREE.Mesh(new THREE.ConeGeometry(.03, .1, 5).rotateX(-Math.PI / 2).translate(0, 0, -.5), gl(new THREE.Color(2.4, 2, 1)))); return m; }
+  if (kind === "zap") return new THREE.Mesh(hwCyl(.05, .02, 1.4, .7, -.7, 6), gl(new THREE.Color(1.6, 2, 3.2)));
+  if (kind === "plasma") return new THREE.Mesh(new THREE.SphereGeometry(.1, 10, 8).scale(1, 1, 2), gl(new THREE.Color(.4, 2.8, 1)));
+  return new THREE.Mesh(hwCyl(.02, .02, 1.8, .9, -.9, 5), gl(new THREE.Color(2.2, .6, 2.8)));
+}
 /* ---- the Underworld's beasts: skeletons of the land's animals, and charred raptors and a T. rex. Everything hunts you. ---- */
 const UW_KINDS = {
   wolf:    { st: "stalk", hp: 170, dmg: 16, walk: 2.4, run: 10.5, reach: 2.2, sense: 85, orb: 15, size: 1.1 },
@@ -9231,9 +9805,9 @@ function uwBeastTick(A, dt) {                                      // stalkers c
 }
 /* ---- building a level, going in and out ---- */
 function ugBuild(idx) {
-  const L = idx === 1 ? ugBackrooms() : idx === 2 ? ugBunker() : idx === 4 ? ugUnder() : idx === 5 ? sphLevel() : ugHell(), group = new THREE.Group(), B = ugBuilder(L);
+  const L = idx >= 6 ? hvLevel(idx) : idx === 1 ? ugBackrooms() : idx === 2 ? ugBunker() : idx === 4 ? ugUnder() : idx === 5 ? sphLevel() : ugHell(), group = new THREE.Group(), B = ugBuilder(L);
   group.position.set(UG_X, L.Y, UG_Z);
-  if (L.g) ugGridMesh(L, B); if (idx === 1) ugStairMesh(L, B); if (idx === 3) ugHellMesh(L, B, group); if (idx === 4) uwMesh(L, B, group); if (idx === 5) sphMesh(L, group);
+  if (L.g) ugGridMesh(L, B); if (idx === 1) ugStairMesh(L, B); if (idx === 3) ugHellMesh(L, B, group); if (idx === 4) uwMesh(L, B, group); if (idx === 5) sphMesh(L, group); if (idx >= 6) hvMesh(L, group);
   ugFinish(B, group); for (const D of L.doors) { ugDoorMesh(L, D, group); if (L.wrap) uwChunkOf(L, D.x, D.z).g.add(D.g); }
   if (idx === 4) for (const m of L.blocks) { m.material = m.material.clone(); L.mats.push(m.material); }   // (its own, so the lightning can light it up)
   for (const D of L.doors) if (!L.arrive[D.id]) L.arrive[D.id] = { x: D.x + D.nx * 2.4, z: D.z + D.nz * 2.4, y: D.y, yaw: Math.atan2(-D.nx, -D.nz) };
@@ -9248,7 +9822,7 @@ function ugIn(L, x, z) {                                       // what's underfo
 }
 const UG_PROBE = [[1, 0], [-1, 0], [0, 1], [0, -1], [.7, .7], [.7, -.7], [-.7, .7], [-.7, -.7]];
 function ugBlocked(L, x, z, rad = .3, y) {
-  if (L.sph) return false;
+  if (L.sph || L.hv) return false;
   if (L.uw) { if (uwTreeAt(L, x, z, rad)) return true; if (Math.hypot(uwW(x - UW_LF.x), uwW(z - UW_LF.z)) < 15.5) return true; if (y !== undefined && uwFloor(L, x, z) - y > 1.25) return true; return false; }   // (4.59) the Underworld: the mountains round it, the dead trees, steep rock
   if (L.hell) { if (Math.hypot(x, z) > UG_HR - 6.6) return true;
     for (const p of L.pil) if (Math.hypot(x - p.x, z - p.z) < p.r + rad + .4) return true;
@@ -9260,8 +9834,8 @@ function ugBlocked(L, x, z, rad = .3, y) {
       if (j1 !== j0) { const ej = Math.max(j0, j1); if (G.eH[i0 + ej * G.N] || G.eH[i1 + ej * G.N]) return true; } } }
   return false;
 }
-function ugCeilAt(L, x, z, fl) { if (L.sph) return fl + 600; if (L.hell) return fl + 80; if (L.uw) return fl + 300; const G = L.g, c = ugIn(L, x, z); if (G && c === G) { const k = ugCellOf(G, x, z); return L.fy + (k >= 0 ? G.ceil[k] : 3); } return fl + 3.4; }
-function ugFloor(L, x, z) { if (L.sph) return sphFloorAt(L, x, z); if (L.hell) return Math.max(ugHellFloor(L, x, z), UG_LAVA - .8); if (L.uw) return Math.max(uwFloor(L, x, z), uwLavaAt(x, z) - .8); const c = ugIn(L, x, z); return c && c.f ? c.f(x, z) : L.fy; }
+function ugCeilAt(L, x, z, fl) { if (L.sph || L.hv) return fl + 600; if (L.hell) return fl + 80; if (L.uw) return fl + 300; const G = L.g, c = ugIn(L, x, z); if (G && c === G) { const k = ugCellOf(G, x, z); return L.fy + (k >= 0 ? G.ceil[k] : 3); } return fl + 3.4; }
+function ugFloor(L, x, z) { if (L.sph) return sphFloorAt(L, x, z); if (L.hv) return hvFloor(L, x, z); if (L.hell) return Math.max(ugHellFloor(L, x, z), UG_LAVA - .8); if (L.uw) return Math.max(uwFloor(L, x, z), uwLavaAt(x, z) - .8); const c = ugIn(L, x, z); return c && c.f ? c.f(x, z) : L.fy; }
 const ugHB = (x, y, z) => { const L = UNDER.cur; if (!L) return false; const [lx, lz] = ugLocal(x, z); return ugBlocked(L, lx, lz, .12); };
 function ugMove(dt) {                                         // walking underground (instead of the land's own walking)
   const L = UNDER.cur; if (!L || (UNDER.go && !UNDER.fall)) { P.vy = 0; return; }
@@ -9274,6 +9848,7 @@ function ugMove(dt) {                                         // walking undergr
     return;
   }
   if (L.sph) { sphMove(L, dt); return; }                       // (4.63) the inside of the ball
+  if (L.hv) { hvMove(L, dt); return; }                         // (4.72) heaven, the mothership, the moon
   let mx = input.jx, my = input.jy, mag = Math.hypot(mx, my); if (mag > 1) { mx /= mag; my /= mag; mag = 1; }
   const [lx, lz] = ugLocal(P.x, P.z), on = ugIn(L, lx, lz), stair = on && on.stair;
   const speed = (input.run ? VR_FOOT.run : VR_FOOT.walk) * geoSpeedMul() * mag * (stair ? .55 : 1) * ((L.hell || L.uw) && P.y - L.Y < (L.uw ? uwLavaAt(lx, lz) : (L.lava ?? UG_LAVA)) - .05 ? .45 : 1);
@@ -9296,6 +9871,9 @@ function ugSound(kind) {                                      // the hum of each
   if (kind === "backrooms") { osc("sawtooth", 120, .012, 240); osc("sine", 60, .018); osc("sawtooth", 240, .004, 1800); }
   else if (kind === "bunker") { osc("sine", 46, .04); osc("triangle", 92, .008); noise(380, .05); }
   else if (kind === "hell") { noise(110, .22); osc("sine", 31, .06); noise(900, .02); }
+  else if (kind === "heaven") { osc("sine", 220, .012); osc("sine", 277, .009); osc("sine", 330, .008); osc("triangle", 440, .003); noise(500, .025); }   // (4.72) a soft chord and the wind
+  else if (kind === "ship") { osc("sine", 38, .07); osc("sawtooth", 76, .005, 300); osc("sine", 151, .006); noise(200, .04); }
+  else if (kind === "moon") { noise(140, .1); osc("sine", 52, .03); osc("sine", 78, .01); }
   else if (kind === "underworld") { noise(90, .26); osc("sine", 29, .07); osc("sawtooth", 41, .006, 160); noise(700, .03); }
   UNDER.snd = L;
 }
@@ -9311,6 +9889,7 @@ function ugEnter(idx, at) {
   const A = L.arrive[at] || L.arrive.top || Object.values(L.arrive)[0];
   P.x = UG_X + A.x; P.z = UG_Z + A.z; P.y = L.Y + ugFloor(L, A.x, A.z); P.vy = 0; P.onGround = true; P.gliding = false; vr.cl = null; vr.climbing = false;
   if (L.sph) { L.rot.quaternion.identity(); L.rot.updateMatrixWorld(true); bossReset(L); L.wakeT = 0; P.y = L.Y + sphFloorAt(L, 0, 0); hellSay("THE CENTRE OF HELL · look up: it's all round you", 4); }   // (4.63)
+  if (L.hv) hvEnter(L, at);   // (4.72)
   if (L.wrap) { hellReset(L); UNDER.fall = at === "fall" ? { t: 0 } : null; if (UNDER.fall) { P.y += UW_FALL; P.onGround = false; } }   // (4.61) Hell: you fall in, from high above
   const d = A.yaw - P.yaw; vr.yaw += d; P.yaw += d; vr.placeAt = true; vr.goodX = undefined;
   const D = L.doors.find(o => o.id === at); if (D && D.slam) { D.open = 1; D.want = 0; D.slamT = .25; }
@@ -9318,7 +9897,7 @@ function ugEnter(idx, at) {
   scene.fog.color.setHex(L.fogC); renderer.setClearColor(L.fogC); ugSound(L.name);
 }
 function ugLeave(to) {
-  if (!UNDER.on) return; UNDER.on = false; UNDER.cur = null; UNDER.idx = 0; UNDER.go = null; UNDER.fall = null; hellWind(false); ugBeastsClear(); if (typeof hwHideAll === "function") hwHideAll();
+  if (!UNDER.on) return; UNDER.on = false; UNDER.cur = null; UNDER.idx = 0; UNDER.go = null; UNDER.fall = null; hellWind(false); ugBeastsClear(); hvLeave(); if (typeof hwHideAll === "function") hwHideAll();
   if (HELL.boss && HELL.boss.L) { const BL = HELL.boss.L; HELL.boss.bar.visible = false; BL.blast.visible = false; for (const F of BL.fb) { F.on = false; F.m.visible = false; } }
   for (const o of UNDER.L) if (o) o.group.visible = false;
   if (world) world.visible = true; sky.visible = true; stars.visible = true; const K = UNDER.keep; if (K) { HFOG.uHFog.value.z = K.hf; hemi.intensity = K.hi; hemi.color.copy(K.hc); hemi.groundColor.copy(K.hg); sunL.intensity = K.si; }
@@ -9326,7 +9905,7 @@ function ugLeave(to) {
   if (to) { P.x = to.x; P.z = to.z; P.y = to.y !== undefined ? to.y : groundAt(to.x, to.z); P.vy = 0; P.onGround = true; const d = to.yaw - P.yaw; vr.yaw += d; P.yaw += d; vr.placeAt = true; vr.goodX = undefined; if (SKULL.C) skullTick(0); }   // (4.59: back from the Underworld into the catacomb: know you're in the cave before the first step)
 }
 function ugTick(I, dt) {                                      // each frame in Treeocashing: the way in, the fades, the doors, the lamps
-  const blk = ugBlack(), G = UNDER.go;
+  const blk = ugBlack(), G = UNDER.go; hvSayTick(dt); hvTpTick(I, dt);   // (4.72)
   if (G) { G.t += dt; const wh = G.at === "glow", out = wh ? .9 : .45, hold = G.at === "fall" ? 2.2 : wh ? .5 : 0, inT = G.at === "fall" ? 1.6 : wh ? 1.8 : .8;   // (4.63: through the lavafall: bright, then white, then the centre fades in)
     if (wh) blk.material.color.setRGB(1, .93, .8); else if (!(HELL.wakeFade > 0)) blk.material.color.setRGB(0, 0, 0);   // (4.61: into Hell: black a while, the wind growing, then the land below fades in as you fall)
     if (!G.did && G.t >= out) { G.did = true; ugEnter(G.idx, G.at); }
@@ -9340,8 +9919,8 @@ function ugTick(I, dt) {                                      // each frame in T
   if (L.emb) { const pa = L.emb.geometry.attributes.position, ca = L.emb.geometry.attributes.color;   // embers rising round you
     L.embS.forEach((q, i) => { const a = q[0] + t * .05, r = 2 + q[2], yy = ((q[1] + t * (1.2 + q[3] * 2)) % 30) - 4; pa.setXYZ(i, I.head.x + Math.cos(a) * r, I.head.y + yy, I.head.z + Math.sin(a) * r);
       const f = .5 + .5 * Math.sin(t * 3 + q[3] * 9); ca.setXYZ(i, 1 * f, .35 * f, .05 * f); }); pa.needsUpdate = ca.needsUpdate = true; }
-  if (L.uw) uwldTick(L, I, dt, t); if (L.sph) sphTick(L, I, dt, t);
-  if ((L.uw || L.sph) && MP.hp <= 0 && !(UW.drown > 0) && !L.won) { GEO.killedBy = GEO.killedBy || "Hell"; UW.drown = .001; UW.red = 1; vrBanner("Hell took you", 3, 3); buzz("L", 1, 300); buzz("R", 1, 300); }   // (4.64) dead in Hell: straight away, and you wake somewhere random on Earth (geoRespawn)   // (4.59) the storm, the rain, the lightning, the beasts
+  if (L.uw) uwldTick(L, I, dt, t); if (L.sph) sphTick(L, I, dt, t); if (L.hv) hvTick(L, I, dt, t);
+  if ((L.uw || L.sph || L.hv) && MP.hp <= 0 && !(UW.drown > 0) && !L.won) { GEO.killedBy = GEO.killedBy || (L.hv ? "the gods" : "Hell"); UW.drown = .001; UW.red = 1; vrBanner(L.hv ? "You died. Back to Earth: find the portal again" : "Hell took you", 3, 3); buzz("L", 1, 300); buzz("R", 1, 300); }   // (4.64) dead in Hell: straight away, and you wake somewhere random on Earth (geoRespawn)   // (4.59) the storm, the rain, the lightning, the beasts
   if (L.hell || L.uw) { const y = P.y - L.Y; if (!UNDER.fall && y < (L.uw ? uwLavaAt(hx, hz) : (L.lava ?? UG_LAVA)) - .05 && !(MP.dead > 0)) { MP.hp -= 30 * dt * (L.uw ? hellArmor() : 1); MP.hurt = Math.max(MP.hurt, .6); if ((UNDER.burnT = (UNDER.burnT || 0) - dt) <= 0) { UNDER.burnT = .5; buzz("L", .5, 80); buzz("R", .5, 80); gunFoley([[0, 300, .3, .2]]); if (MP.hp < 0) GEO.killedBy = "The lava"; } } }
   if ((L.name === "hell" || L.uw) && (UNDER.roarT = (UNDER.roarT || 6) - dt) <= 0) { UNDER.roarT = 8 + Math.random() * 12; gunFoley([[0, 70, 2.4, .35], [.3, 110, 2, .2], [.5, 50, 2.6, .3]]); }
   for (const D of L.doors) {                                    // doors open as you come up to them; through one and you're on the next level
@@ -12567,13 +13146,24 @@ function skullTick(dt) {
   C.bM.color.setScalar(fl * (.55 + .45 * Math.max(night0, STZ.k)) + .1); C.mask.visible = !SKULL.cave;   // (the outside's hiding layer is only for looking from outside)
   if (d < 600) for (const T of C.tg) { const f = .78 + .12 * Math.sin(t * 9.1 + T.ph) + .08 * Math.sin(t * 15.3 + T.ph * 2) + .05 * Math.sin(t * 3.7 + T.ph); T.hs.material.opacity = f; T.hs.scale.setScalar(1.3 + .35 * f); T.fl.scale.set(1, .8 + .45 * f, 1); }
   const inC = SKULL.cave; if (C.roomG) for (const G of C.roomG) G.visible = inC; for (const T of C.tg) if (T.room) T.o.visible = inC;   // (4.59) the rooms are only drawn from inside (the sea is see-through)
+  const devO = typeof DEV !== "undefined" && DEV.ok, Ph = C.hportal;
+  if (Ph && inC) {                                                     // (4.72) the tomb's door: heaven, open by day (always, in Dev), unless Hell is yours and not beaten
+    const can = devO || beyondCan("heaven"), want = can && (night0 < .45 || devO || SKULL.openAll) ? 1 : 0; Ph.open += (want - Ph.open) * Math.min(1, dt * .7);
+    const U = Ph.m.material.uniforms; U.uT.value = t; U.uOpen.value = Ph.open * (.88 + .12 * Math.sin(t * 1.1)); Ph.m.visible = Ph.open > .01;
+    const [lx, lz] = skullLocal(P.x, P.z);
+    if (Ph.open > .7 && GEO.on && !UNDER.go && !UNDER.on && Math.hypot(lx - Ph.x, lz - Ph.z) < .95 && Math.abs(P.y - water - Ph.P.yR - Ph.yd) < 2) {
+      const Q = Ph.P, [bx, bz] = skRL(Q, 0, 18), c = Math.cos(SKULL.yaw), sn = Math.sin(SKULL.yaw), wx = SKULL.x + bx * c + bz * sn, wz = SKULL.z - bx * sn + bz * c;
+      const fx = -(Q.dx * c + Q.dz * sn), fz = -(-Q.dx * sn + Q.dz * c); UNDER.surf = { x: wx, z: wz, y: water + Q.yR, yaw: Math.atan2(-fx, -fz) }; beyondPick("heaven"); gunFoley([[0, 523, 2, .15], [.1, 784, 2, .12], [.2, 1047, 2.4, .1]]); ugGo(6, "glow"); } }
+  const Pg = C.green; if (Pg) { Pg.m.visible = inC && !!(BEYOND.hell && BEYOND.heaven); if (Pg.m.visible) { const U = Pg.m.material.uniforms; U.uT.value = t; U.uOpen.value = .9 + .1 * Math.sin(t * 1.5);
+      const [lx, lz] = skullLocal(P.x, P.z); if (Math.hypot(lx - Pg.x, lz - Pg.z) < 1.2 && (SKULL.greenT = (SKULL.greenT || 0) - dt) <= 0) { SKULL.greenT = 6; hellSay("The green portal hums. A world of many-sided blocks waits beyond… (coming soon)", 4.5); } } }
   const Po = C.portal; if (Po && inC) {                                // the gate of bones: open at night (always, in Dev)
-    const want = night0 > .55 || (typeof DEV !== "undefined" && DEV.ok) || SKULL.openAll ? 1 : 0; Po.open += (want - Po.open) * Math.min(1, dt * .7);
+    const canH = devO || beyondCan("hell"); if (Po.wall) Po.wall.visible = !canH;
+    const want = canH && (night0 > .55 || devO || SKULL.openAll) ? 1 : 0; Po.open += (want - Po.open) * Math.min(1, dt * .7);
     const U = Po.m.material.uniforms; U.uT.value = t; U.uOpen.value = Po.open * (.88 + .12 * Math.sin(t * 1.3)); Po.m.visible = Po.open > .01;
     const [lx, lz] = skullLocal(P.x, P.z);
     if (Po.open > .7 && GEO.on && !UNDER.go && !UNDER.on && Math.hypot(lx - Po.x, lz - Po.z) < .95 && Math.abs(P.y - water - Po.P.yR) < 2) {
       const Q = Po.P, [bx, bz] = skRL(Q, 0, Q.R.vc + Q.R.Rr - 5), c = Math.cos(SKULL.yaw), sn = Math.sin(SKULL.yaw), wx = SKULL.x + bx * c + bz * sn, wz = SKULL.z - bx * sn + bz * c;
-      const fx = -(Q.dx * c + Q.dz * sn), fz = -(-Q.dx * sn + Q.dz * c); UNDER.surf = { x: wx, z: wz, y: water + Q.yR, yaw: Math.atan2(-fx, -fz) }; ugGo(4, "fall"); } }
+      const fx = -(Q.dx * c + Q.dz * sn), fz = -(-Q.dx * sn + Q.dz * c); UNDER.surf = { x: wx, z: wz, y: water + Q.yR, yaw: Math.atan2(-fx, -fz) }; beyondPick("hell"); ugGo(4, "fall"); } }
 }
 function skCaveFog() {                                               // (4.55) in the tunnel: dark, the far end fading to black (just before the picture is drawn)
   if (!scene.fog) return;
@@ -12727,14 +13317,16 @@ function skRoomTorches(C, P, tq) {                                  // the room'
   for (const s of [-1, 1]) { const [x, z] = skRL(P, s * 2.75, 25.9); tq(x, P.yR + .6 + 2, z, -P.dx, -P.dz, true); }                   // and either side of the great door
 }
 function skRoomGroup(P, g) { const G = new THREE.Group(); G.position.set(P.end.x, 0, P.end.z); G.rotation.y = -P.hd; g.add(G); return G; }   // (inside: x across, -z along)
-function skPortalMat() {                                            // the way down: a slow black-and-ember swirl
-  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT: { value: 0 }, uOpen: { value: 0 } },
+const SK_PCOL = [[[.03, 0, 0], [.9, .08, .01], [1.6, .55, .08]], [[1, .86, .5], [1.7, 1.45, .8], [2.6, 2.3, 1.6]], [[0, .06, .02], [.12, 1.3, .35], [.7, 2.4, .9]]];
+function skPortalMat(kind = 0) {                                    // the way down: a slow black-and-ember swirl (4.72: heaven's gold-white, the green)
+  const C = SK_PCOL[kind].map(c => new THREE.Vector3(...c));
+  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT: { value: 0 }, uOpen: { value: 0 }, uA: { value: C[0] }, uB: { value: C[1] }, uC: { value: C[2] } },
     vertexShader: "varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    fragmentShader: `uniform float uT; uniform float uOpen; varying vec2 vU;
+    fragmentShader: `uniform float uT; uniform float uOpen; uniform vec3 uA; uniform vec3 uB; uniform vec3 uC; varying vec2 vU;
       void main(){ vec2 p = (vU - 0.5) * 2.0; float r = length(p * vec2(1.0, 0.62)), a = atan(p.y, p.x);
         float sw = 0.5 + 0.5 * sin(a * 4.0 - r * 11.0 + uT * 1.7 + sin(r * 6.0 - uT * 0.9) * 1.6);
         float e = smoothstep(1.0, 0.25, r) * uOpen;
-        vec3 c = mix(vec3(0.03, 0.0, 0.0), vec3(0.9, 0.08, 0.01), sw * smoothstep(1.0, 0.1, r)) + vec3(1.6, 0.55, 0.08) * pow(sw, 9.0) * e;
+        vec3 c = mix(uA, uB, sw * smoothstep(1.0, 0.1, r)) + uC * pow(sw, 9.0) * e;
         gl_FragColor = vec4(c, e * (0.6 + 0.4 * sw)); }` });
 }
 function skBuildCata(C, P, g) {                                     // the catacomb: a cave of skulls, bone trees, and a gate of bones
@@ -12776,7 +13368,8 @@ function skBuildCata(C, P, g) {                                     // the catac
   boneBuild(Pl, G, shade);
   const back = new THREE.Mesh(new THREE.PlaneGeometry(ow * 2 + .2, oh + .9), new THREE.MeshBasicMaterial({ color: 0x050302 })); back.position.set(0, y0 + (oh + .9) / 2, zf - .35); G.add(back);   // black behind the gate
   const pm = new THREE.Mesh(new THREE.PlaneGeometry(ow * 2, oh + .7), skPortalMat()); pm.position.set(0, y0 + (oh + .7) / 2, zf - .05); pm.renderOrder = 3; G.add(pm);
-  const [px, pz] = skRL(P, 0, vf - .05); C.portal = { m: pm, x: px, z: pz, y: y0 + 1.5, P, open: 0 };
+  const wl = new THREE.Mesh(new THREE.PlaneGeometry(ow * 2 + .3, oh + .9), new THREE.MeshBasicMaterial({ map: ugTex("rock"), color: 0x6a625a })); wl.position.set(0, y0 + (oh + .9) / 2, zf - .02); wl.visible = false; G.add(wl);   // (4.72) stone, while the other portal is yours
+  const [px, pz] = skRL(P, 0, vf - .05); C.portal = { m: pm, x: px, z: pz, y: y0 + 1.5, P, open: 0, wall: wl };
   return G;
 }
 function skBuildTomb(C, P, g) {                                     // the tomb: a brick passage into a hall of smooth stone, blue flames, and a great stone door
@@ -12807,11 +13400,16 @@ function skBuildTomb(C, P, g) {                                     // the tomb:
   const yd = y0 + .6, ow = 1.2, oh = 3.6;                                                                                         // the great door: columns, lintel, a sun cut in stone over it
   for (const s of [-1, 1]) { ugBox(B, "marble", s * ow, yd, -26.9, s * (ow + .7), yd + oh + .2, -26.1, 2); ugBox(B, "marble", s * (ow - .1), yd, -26.95, s * (ow + .8), yd + .35, -26.0, 2); }
   ugBox(B, "marble", -(ow + .95), yd + oh + .2, -26.95, ow + .95, yd + oh + .85, -25.95, 2); ugBox(B, "marbleD", -(ow + 1.15), yd + oh + .85, -26.95, ow + 1.15, yd + oh + 1.05, -25.85, 2);
-  ugBox(B, "marbleD", -ow, yd, -27.1, ow, yd + oh + .2, -26.9, 2);                                                                // the stone inside the door (no way through yet)
+  ugBox(B, "marbleD", -ow, yd, -27.1, ow, yd + oh + .2, -26.9, 2);                                                                // the stone inside the door (4.72: heaven's portal opens in front of it by day)
+  { const hm = new THREE.Mesh(new THREE.PlaneGeometry(ow * 2, oh + .2), skPortalMat(1)); hm.position.set(0, yd + (oh + .2) / 2, -26.85); hm.renderOrder = 3; hm.visible = false; G.add(hm); const [hx, hz] = skRL(P, 0, 26.85); C.hportal = { m: hm, x: hx, z: hz, P, open: 0, yd: yd - y0 }; }
   for (let k = 0; k < 16; k++) { const a0 = k / 16 * 6.2832, a1 = (k + 1) / 16 * 6.2832, r0 = .55, r1 = .85, cy = yd + oh + 1.9;
     q("marble", [Math.cos(a0) * r0, cy + Math.sin(a0) * r0, -26.6], [Math.cos(a1) * r0, cy + Math.sin(a1) * r0, -26.6], [Math.cos(a1) * r1, cy + Math.sin(a1) * r1, -26.6], [Math.cos(a0) * r1, cy + Math.sin(a0) * r1, -26.6], [0, 0, 1], 1);
     if (k % 2 === 0) { const a = (a0 + a1) / 2; q("marble", [Math.cos(a - .06) * r1, cy + Math.sin(a - .06) * r1, -26.58], [Math.cos(a + .06) * r1, cy + Math.sin(a + .06) * r1, -26.58], [Math.cos(a) * 1.35, cy + Math.sin(a) * 1.35, -26.58], [Math.cos(a) * 1.35, cy + Math.sin(a) * 1.35, -26.58], [0, 0, 1], 1); } }
   ugFinish(B, G); return G;
+}
+function skGreenPortal(C, g) {                                      // (4.72) the third way, to the left in the round room: green, once Hell and Heaven are both beaten
+  const a = -1.9, r = C.Rc - .15, x = C.cx + Math.sin(a) * r, z = C.cz - Math.cos(a) * r, m = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 3.3), skPortalMat(2));
+  m.position.set(x, C.yJ + 1.7, z); m.rotation.y = Math.atan2(C.cx - x, C.cz - z); m.renderOrder = 3; m.visible = false; g.add(m); return { m, x, z };
 }
 const _skO = [0, 0, false];
 function skBackZ(K) {                                                // how far back the skull's back wall is, at the tunnel's height
@@ -12930,7 +13528,7 @@ function* skCaveBuildGen(K, C, g, bin) {                             // the beac
   const tIn = new THREE.Mesh(geo, C.tM), tMask = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.BackSide })); tMask.renderOrder = 1; tIn.renderOrder = 2; C.mask = tMask;   // (the sea is see-through: from outside, the tunnel's outside hides its lit inside, and leaves the sea looking like sea)
   g.add(tIn, tMask, new THREE.Mesh(go, new THREE.MeshLambertMaterial({ color: 0x2e2a25, side: THREE.BackSide })));   // (its outside, where it shows above the sea behind the skull, is plain rock)
   yield;
-  yield; C.roomG = C.ways.map(P => P.room === "cata" ? skBuildCata(C, P, g) : skBuildTomb(C, P, g)); yield;   // (4.59) the catacomb and the tomb
+  yield; C.roomG = C.ways.map(P => P.room === "cata" ? skBuildCata(C, P, g) : skBuildTomb(C, P, g)); C.green = skGreenPortal(C, g); yield;   // (4.59) the catacomb and the tomb
   // the beach: a crescent of dark sand along the back of the hollow, wet at the water's edge, in the firelight
   { const st = 1.2, R = C.R, bp = [], bc = [], bi = [], nx = Math.ceil(2.1 * R / st), x0 = -1.05 * R, z0 = -1.02 * R, nz = Math.ceil((1.3 * R) / st), E = [];
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = x0 + i * st, z = z0 + j * st, h = skBeachH(C, x, z), e = Math.hypot(x, z) / binAt(x, z), n = skNoise(x * .7, 0, z * .7, sd + 91);
