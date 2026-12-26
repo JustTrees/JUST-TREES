@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.70";              // Just Trees
+const VERSION = "4.71";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -4196,7 +4196,7 @@ function enWorldSetup(seed) {
     const lat = EN_LAT[b] * sh, season = seasonOf(lat, set.month), tb = TB(b, lat);
     const L = runGen(envGen(Object.assign({}, E.envBase, { lightOnly: true, biome: b, season, lat, span: SPAN[b], rand: Math.random })));
     L.tb = tb; L.season = season; L.lat = lat;
-    L.mapInfo = { water1: C(L.iced ? "#d4e6ee" : WATERC[tb]), grass: C(L.g[0]), forest: C(L.g[0]).multiplyScalar(.55), rock: C("#7d7a75"), snow: C("#f2f5f8"), winterSnow: L.winterSnow, snowLine: L.snowLine };
+    L.mapInfo = { water1: C(L.iced ? "#d4e6ee" : WATERC[tb]), grass: C(L.g[0]), forest: C(L.g[0]).multiplyScalar(.55), rock: C("#7d7a75"), snow: C("#f2f5f8"), winterSnow: L.winterSnow, snowLine: L.snowLine, snowH: L.snowLine - water };
     L.litCol = C(TROPIC(b) ? "#5a4a2a" : "#b5642a");
     E.envL[ek] = L;
   }
@@ -4880,12 +4880,29 @@ function globeSetup(E, rnd) {
     try { S.F = makeFeature(mulberry32(S.seed), (u, v) => landAt0(inv(u, v)), water, S.want); } catch (_) { S.F = { apply: (u, v, h) => h }; } finally { HALF = kH; EDGE = kE; }
     S.E = f.E; S.N = f.N;
   };
-  const landAt = (p) => {                                    // the height at a point on the sphere
+  const landAtF = (p) => {                                   // the height at a point on the sphere (the land and its landforms)
     let h = landAt0(p);
     for (const S of FT) { const d = p[0] * S.c[0] + p[1] * S.c[1] + p[2] * S.c[2]; if (d < cosF) continue; if (!S.F) ftMake(S);
       h = S.F.apply(R * (p[0] * S.E[0] + p[1] * S.E[1] + p[2] * S.E[2]) / d, R * (p[0] * S.N[0] + p[1] * S.N[1] + p[2] * S.N[2]) / d, h); }
     return h;
   };
+  /* (4.71) tarns: small lakes high up in the mountain valleys, each with its own water level; the rarest fish live in them */
+  const TN = [], rt = mulberry32(seed * 911 + 3), cosT = Math.cos(120 / R);
+  for (let k = 0; k < 9000 && TN.length < 110; k++) { const c = glNorm([rt() * 2 - 1, rt() * 2 - 1, rt() * 2 - 1]), X = c[0] * R, Y = c[1] * R, Z = c[2] * R;
+    if (Math.abs(c[1]) > .93 || contS(c, X, Y, Z) < .06) continue; const h0 = landAt0(c); if (h0 < 40) continue; const T = TK(c, X, Y, Z); if (T.cone > 6 || T.mtn < .22) continue;
+    if (G.isle && G.isleArc(c) < G.isle.r + 1500 / R) continue; if (TN.some(t => glArc(t.c, c) * R < 1400)) continue; TN.push({ c, r: 20 + rt() * 22, y: null }); }
+  const tnMake = S => { const f = glFrame(S.c); S.E = f.E; S.N = f.N; let lo = 1e9; const c = S.c;
+    for (let a = 0; a < 12; a++) { const u = Math.cos(a / 12 * 6.283) * S.r * 1.15, v = Math.sin(a / 12 * 6.283) * S.r * 1.15; lo = Math.min(lo, landAtF(glNorm([c[0] + (f.E[0] * u + f.N[0] * v) / R, c[1] + (f.E[1] * u + f.N[1] * v) / R, c[2] + (f.E[2] * u + f.N[2] * v) / R]))); }
+    S.y = Math.max(water + 6, Math.min(lo, landAtF(c)) - .4); };
+  const tarnUV = (p, S) => { const d = p[0] * S.c[0] + p[1] * S.c[1] + p[2] * S.c[2]; if (d < cosT) return null; if (S.y === null) tnMake(S); return [R * (p[0] * S.E[0] + p[1] * S.E[1] + p[2] * S.E[2]) / d, R * (p[0] * S.N[0] + p[1] * S.N[1] + p[2] * S.N[2]) / d]; };
+  const landAt = (p) => {
+    let h = landAtF(p);
+    for (const S of TN) { const uv = tarnUV(p, S); if (!uv) continue; const rr = Math.hypot(uv[0], uv[1]) / S.r; if (rr > 1.7) continue;
+      if (rr < 1) h = Math.min(h, S.y - .15 - 1.25 * (1 - rr * rr));                                   // the bowl (shallow enough to wade)
+      else h = Math.max(h, lerp(S.y + .45, h, smooth(1, 1.7, rr))); }                                     // its rim holds the water in
+    return h;
+  };
+  G.tarns = TN; G.tarnAt = p => { for (const S of TN) { const uv = tarnUV(p, S); if (uv && Math.hypot(uv[0], uv[1]) < S.r) return S; } return null; };
   G.landAt = landAt; G.landAt0 = landAt0; G.FT = FT;
   E.hNF = E.hW = (x, z) => landAt(glToSphere(x, z, sp));
   if (G.isle) {                                                  // the island's own landform (made in a flat frame laid on the island)
@@ -4950,7 +4967,7 @@ function globeTick(dt) {                                       // every frame on
   }
   hourNow = ((G.utc + G.lon / 15) % 24 + 24) % 24;
   stzTick(dt); if (STZ.k > .001) { const d = ((.5 - hourNow + 36) % 24) - 12; hourNow = (hourNow + d * STZ.k + 24) % 24; }   // (4.25) near Skull Rock or the dinosaur island it's night, whatever the clock says
-  skullTick(dt);
+  skullTick(dt); tarnTick(dt); devSeaTick(dt);   // (4.71) the high lakes
   { const F1 = geoFocus(); if (state === "play" && !UNDER.on && Math.hypot(F1.x - G.ox, F1.z - G.oz) > GLB.RE * (G.folKey && G.folKey === (geoFrameArr() || []).join() ? 2 : 1)) { G.folKey = null; globeReanchor(); } }   // (sharing the host's layout: keep it further out)   (4.59: not while you're underground, 20 km off: the globe would move, and Skull Rock with it, under the way back up)
 }
 // the planet picture (painted once at the start): ice, forest, desert, jungle, ocean, islands — for the globe on your map
@@ -4974,7 +4991,7 @@ function* globePaintGen() {
       if (h <= 0) c.copy(deep).lerp(shal, smooth(-45, 0, h));   // the sea: darker the deeper
       else {
         const n = G.regionsP(p, X, Y, Z); c.setRGB(0, 0, 0);
-        for (let q = 0; q < n; q++) { const b = EN_RL[q].reg.b, M = E.envL[EN_RL[q].reg.k].mapInfo; t.copy(b === "polar" ? ice : b === "desert" ? sand : b === "tundra" ? M.grass.clone().lerp(ice, .35) : M.forest.clone().lerp(M.grass, .45)); c.add(t.multiplyScalar(EN_RL[q].w)); }
+        for (let q = 0; q < n; q++) { const b = EN_RL[q].reg.b, M = E.envL[EN_RL[q].reg.k].mapInfo; t.copy(b === "polar" ? ice : b === "desert" ? sand : b === "tundra" ? M.grass.clone().lerp(ice, .35) : M.forest.clone().lerp(M.grass, .45)); if (M.winterSnow || (M.snowH !== undefined && h > M.snowH)) t.lerp(ice, .88); c.add(t.multiplyScalar(EN_RL[q].w)); }
         if (h < 3) c.lerp(sand, .35);                            // beaches (3.77: the snow comes from each region's own colours, as before)
       }
       const o = (j * W + i) * 4; d[o] = c.r * 255; d[o + 1] = c.g * 255; d[o + 2] = c.b * 255; d[o + 3] = 255;
@@ -5039,6 +5056,17 @@ function geoMore(need) {                                        // (3.48) the pl
       if (G.contS(p, X, Y, Z) < .06 || G.landAt(p) < 1.2 || (G.isle && G.isleArc(p) < G.isle.r + .05) || L.some(c => glArc(c.p, p) * R < 600)) continue;
       const ll = glLatLon(p); L.push({ id: L.length + 1, p, lat: ll[0], lon: ll[1], b: "temperate", diff: 1 + Math.floor(rr() * 5), terr: 1 + Math.floor(rr() * 5) }); }
   }
+}
+const TARNV = { m: new Map(), t: 0, mat: null };
+function tarnTick(dt) {                                              // (4.71) the high lakes near you get their water surface (where the current layout puts them)
+  if (!GLOBE || !GLOBE.tarns || state !== "play") return; if ((TARNV.t -= dt) > 0) return; TARNV.t = .5;
+  if (!TARNV.mat) TARNV.mat = new THREE.MeshLambertMaterial({ color: 0x2f6f8f, transparent: true, opacity: .82, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  const here = G0p(), out = [0, 0]; if (!here) return;
+  for (const S of GLOBE.tarns) { const near = glArc(S.c, here) * GLOBE.R < 900; let m = TARNV.m.get(S);
+    if (!near) { if (m) { scene.remove(m); TARNV.m.delete(S); } continue; }
+    if (S.y === null) GLOBE.tarnAt(S.c);
+    if (!m) { m = new THREE.Mesh(new THREE.CircleGeometry(S.r * 1.04, 36).rotateX(-Math.PI / 2), TARNV.mat); scene.add(m); TARNV.m.set(S, m); }
+    glFromSphere(S.c, out); m.position.set(out[0], S.y, out[1]); m.visible = !(ENDLESS && enIcedAt(out[0], out[1])); }
 }
 function geoStart(sv) {
   GEO.lab = !!GEO.labWant; GEO.labWant = false; GEO.full = !!GEO.fullWant; GEO.fullWant = false; jtFxSession(GEO.lab || GEO.full);
@@ -5257,7 +5285,7 @@ const GLOBE_BUMP = 5;                                            // (3.72) the g
 function geoGlobeBump(U) {                                       // a few hundred heights a frame, then the bumps and a light-from-the-north shading baked in
   const B = U.bump; if (!B || !GLOBE || !GLOBE.landAt || !GLOBE.hgt) return; if (B.g !== GLOBE) { B.g = GLOBE; B.i = 0; } if (B.i >= B.n) return;   // (a new planet: build it again)
   const t0 = performance.now(), d = B.dir, p = [0, 0, 0];
-  while (B.i < B.n && performance.now() - t0 < 2) { const k = B.i * 3, l = Math.hypot(d[k], d[k + 1], d[k + 2]) || 1; p[0] = d[k] / l; p[1] = d[k + 1] / l; p[2] = d[k + 2] / l; const hg = glHgtAt(p), h = hg <= 0 ? 0 : Math.max(.5, GLOBE.landAt(p)), T = GLOBE.TK(p, p[0] * GLOBE.R, p[1] * GLOBE.R, p[2] * GLOBE.R), mac = T.up + T.cone; B.h[B.i] = h <= 0 ? 0 : Math.max(.5, mac + (h - mac) * .3); B.i++; }   // (the ranges and volcanoes at full height, the small hills toned down, so the big shapes read)
+  while (B.i < B.n && performance.now() - t0 < 2) { const k = B.i * 3, l = Math.hypot(d[k], d[k + 1], d[k + 2]) || 1; p[0] = d[k] / l; p[1] = d[k + 1] / l; p[2] = d[k + 2] / l; const hg = glHgtAt(p), h = hg <= 0 ? 0 : Math.max(.5, GLOBE.landAt(p)), T = GLOBE.TK(p, p[0] * GLOBE.R, p[1] * GLOBE.R, p[2] * GLOBE.R), mac = T.up + T.cone, rip = (skNoise(p[0] * 60, p[1] * 60, p[2] * 60, 13) * .65 + skNoise(p[0] * 140, p[1] * 140, p[2] * 140, 29) * .35) * 22; B.h[B.i] = h <= 0 ? 0 : Math.max(.5, mac * 1.5 + (h - mac) * .5 + rip); B.i++; }   // (4.71: the ranges 50% spikier; the rumpled land between finer and taller)   // (the ranges and volcanoes at full height, the small hills toned down, so the big shapes read)
   if (B.i < B.n) return;
   const g = U.sph.geometry, pa = g.attributes.position, R = GLOBE.R;
   for (let i = 0; i < B.n; i++) { const k = i * 3, l = Math.hypot(d[k], d[k + 1], d[k + 2]) || 1, r = .1 * (1 + GLOBE_BUMP * Math.max(0, B.h[i]) / R) / l; pa.setXYZ(i, d[k] * r, d[k + 1] * r, d[k + 2] * r); }
@@ -5455,7 +5483,8 @@ function geoBarsTick(dt) {
   if (low > GEO.warn + 8) GEO.warn = low >= 58 ? 100 : low >= 33 ? 50 : 25;
 }
 // hands in the water: drink (and the canteen fills)
-const geoInWater = p => p.y < water - .02 && H(p.x, p.z) < water - .1 && !(ENDLESS && enIcedAt(p.x, p.z));
+const tarnHere = (x, z) => GLOBE && GLOBE.tarnAt ? GLOBE.tarnAt(glToSphere(x, z, [0, 0, 0])) : null;   // (4.71) a high lake, and its water level
+const geoInWater = p => (p.y < water - .02 && H(p.x, p.z) < water - .1 && !(ENDLESS && enIcedAt(p.x, p.z))) || (() => { const T = tarnHere(p.x, p.z); return !!T && p.y < T.y - .02 && H(p.x, p.z) < T.y - .1; })();
 function geoSalty(p) { if (!GLOBE) return false; const q = glToSphere(p.x, p.z, [0, 0, 0]), R = GLOBE.R; return GLOBE.contS(q, q[0] * R, q[1] * R, q[2] * R) < 0; }   // the sea is salt: lakes only
 function geoSaltSay() { const now = performance.now(); if (now - (GEO.saltT || 0) > 4000) { GEO.saltT = now; vrBanner("Salt water: find a lake to drink", 2, 1); } }
 function geoWaterTick(I, dt) {
@@ -5508,6 +5537,7 @@ function geoTentRestore() {                                   // after re-laying
 // fast to reel right now (too fast snaps the line, too slow and it shakes free). At 90% "Pull up!": lift, and the fish flies up out of
 // the water into your other hand.
 const FISH_KINDS = [["perch", .4, .9, 0x9ab040], ["trout", .7, 2.4, 0x8a9aa8], ["bass", 1, 3.2, 0x4a6a3a], ["pike", 2, 6, 0x6a7a4a], ["salmon", 2.5, 7, 0xc8a090]];
+const TARN_FISH = [["golden trout", .8, 3, 0xe8b830], ["arctic char", 1.5, 5, 0xe06a40], ["ghost trout", 2, 6.5, 0xe8f0f4], ["golden trout", .8, 3, 0xe8b830]];   // (4.71) the rarest fish: only in the high lakes
 const SEA_FISH = [["mackerel", .5, 1.4, 0x5a8ab0], ["snapper", 1, 4, 0xd05a4a], ["tuna", 4, 12, 0x3a4a6a]];
 const SEA_BIG = [["mahi-mahi", 6, 20, 0x3ab06a], ["yellowfin tuna", 15, 70, 0x2a3a7a], ["marlin", 40, 160, 0x2a4a9a], ["shark", 30, 120, 0x7a8a96]];   // out deep (from the jet ski): the big ones
 function geoFishModel(col, kg) {
@@ -5603,7 +5633,7 @@ function geoRodTick(I, main, dt) {
   R.reelV = (R.reelV || 0) + (reelV - (R.reelV || 0)) * Math.min(1, dt * 8);
   if (turned > 0 && R.bail && R.st !== "cast") { R.bail = false; gunFoley([[0, 2400, .03, .1]]); }   // the first turn flips the bail shut
   U.bail.rotation.x = R.bail ? Math.PI : 0; U.spool.rotation.y += (turned - (R.F && R.F.pay ? R.F.pay * dt * 8 : 0));
-  const rodDir = tip.clone().sub(R.M.position).normalize(), water0 = water;
+  const rodDir = tip.clone().sub(R.M.position).normalize(), TL = tarnHere((R.p || tip).x, (R.p || tip).z), water0 = TL ? TL.y : water; R.tarn = !!TL;   // (4.71: a high lake has its own level)
   if (R.st === "ready") {                                      // the lure hangs from the tip and swings with it
     if (!R.lp) { R.lp = tip.clone().add(_v1.set(0, -.35, 0)); R.lv = new THREE.Vector3(); R.lq = R.lp.clone(); }
     const was = R.lp.clone(); R.lp.addScaledVector(R.lp.clone().sub(R.lq), Math.exp(-dt * .6)).add(_v1.set(0, -9.8 * dt * dt, 0)); R.lq.copy(was);   // (3.36) a little weight on the line: it swings, and the rod drags it round
@@ -5627,7 +5657,7 @@ function geoRodTick(I, main, dt) {
     if (R.p.y <= Math.max(g, water0)) { const wet = g < water0 - .3 && !(ENDLESS && enIcedAt(R.p.x, R.p.z)); R.p.y = wet ? water0 : g + .03; R.st = "out"; R.t = 0; R.wet = wet;
       if (wet) { geoPop(R.p.clone(), 0xd8f0ff, 10, "splash"); gunFoley([[0, 700, .1, .1]]);
         const depth = water0 - g, dawn = Math.min(Math.abs(hourNow - 6), Math.abs(hourNow - 18)) < 2 ? 1.6 : 1, spot = .6 + .4 * Math.abs(Math.sin(R.p.x * .013 + R.p.z * .017));
-        R.rate = Math.min(.3, .05 + depth * .012) * dawn * spot * TUNE.bite; R.salt = geoSalty(R.p); R.depth = depth; } else gunFoley([[0, 300, .06, .08]]); }
+        R.rate = Math.min(.3, .05 + Math.max(depth, R.tarn ? 6 : 0) * .012) * dawn * spot * TUNE.bite; R.salt = geoSalty(R.p); R.depth = depth; } else gunFoley([[0, 300, .06, .08]]); }
     return;
   }
   // the lure is out there: crank to bring it back along the water (or the ground)
@@ -5647,7 +5677,7 @@ function geoRodTick(I, main, dt) {
     // a bite: strike (jerk the rod up or back toward you)
     const back = R.tvS.dot(_v2.copy(R.p).sub(tip).setY(0).normalize()) < -2.2;
     if (R.tvS.y > 2.2 || back) {
-      const Lf = R.salt ? (R.shoal ? (R.shoal.big ? SEA_BIG : SEA_FISH) : R.depth > 15 && Math.random() < .7 ? SEA_BIG : SEA_FISH) : FISH_KINDS, f = Lf[Math.floor(Math.random() * Lf.length)], kg = f[1] + Math.random() * (f[2] - f[1]);
+      const Lf = R.tarn ? TARN_FISH : R.salt ? (R.shoal ? (R.shoal.big ? SEA_BIG : SEA_FISH) : R.depth > 15 && Math.random() < .7 ? SEA_BIG : SEA_FISH) : FISH_KINDS, f = Lf[Math.floor(Math.random() * Lf.length)], kg = f[1] + Math.random() * (f[2] - f[1]);
       R.st = "fight"; R.t = 0; R.bail = false; R.fish = { name: f[0], kg, col: f[3], big: Lf === SEA_BIG };
       R.F = { T: .3, stam: 1, s: Math.min(1.4, (.6 + kg / 8) * TUNE.fishStr / 1.3), mode: "run", modeT: 1.5, run: .8, side: Math.random() < .5 ? 1 : -1, fa: Math.atan2(R.p.x - P.x, R.p.z - P.z), snapT: 0, slackT: 0, pay: 0,
         jumpT: 1.2 + Math.random() * 1.5, air: null, stun: 0, seen: false };   // (it jumps soon: you see what you've got)
@@ -7614,7 +7644,8 @@ function geoNetGive(id) { if (!MP.host || !MP.links.get(id)) return; mpSend({ t:
 function mpHostAdopt() {                                        // (4.40) taking over: the animals the old host ran are mine to run now (same ids, so everyone keeps theirs)
   let top = MP.nidN || 0; for (const A of beasts) if (A.net && A.nid) { MP.byNid.set(A.nid, A); top = Math.max(top, A.nid); } MP.nidN = top + 1000; mpNetLocal();
 }
-function geoNetElect() { const ids = [mpMyId(), ...mpOpen().map(L => L.id)].filter(Boolean).sort(); if (ids.length) geoNetSetHost(ids[0], set.geoNet || set.bwNet ? undefined : !!MP.pubSeen); }   // (everyone picks the same one)
+function mpPickHash(t) { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function geoNetElect(gone) { const ids = [mpMyId(), ...mpOpen().map(L => L.id)].filter(Boolean).sort(); if (ids.length) geoNetSetHost(ids[gone ? mpPickHash(gone + "|" + ids.join(",")) % ids.length : 0], set.geoNet || set.bwNet ? undefined : !!MP.pubSeen); }   // (everyone picks the same one)
 function geoDoorOpen() {                                        // the room's code answers newcomers: "the host is over there"
   const doorId = MP_PREFIX + MP.code; if (!MP.host || !MP.code || mpMyId() === doorId || MP.door) return;
   const p = mpNewPeer(doorId); if (!p) return; MP.door = p; const code = MP.code;
@@ -9660,7 +9691,7 @@ const strHash = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) h 
 const lavaAt = (x, z) => ENDLESS ? enLavaAt(x, z) : LAVA;
 function* envGen(o) {
   const { biome, season, lat, span, rand, densN, spN, aspN, fluN, varN, nearRiver } = o, TBl = b => TB(b, lat);
-  const winterSnow = (season === "winter" && Math.abs(lat) >= 32) || biome === "polar";
+  const winterSnow = (season === "winter" && Math.abs(lat) >= 43 && !["badlands", "redwood", "swamp", "desert", "tropical", "rainforest"].includes(biome)) || biome === "polar";   // (4.71: winter snow kept to the cold places: 32° brought it far too near the equator)
   const snowF = { swamp: .97, badlands: .97, rainforest: .97, desert: .88, tropical: .95, temperate: .72, boreal: .55, tundra: .38, polar: 0 }[TBl(biome)] + (season === "summer" ? .08 : 0);
   const snowLine = water + Math.max(span * snowF, { swamp: 999, badlands: 130, rainforest: 999, desert: 70, tropical: 999, temperate: 55, boreal: 32, tundra: 16, polar: 0 }[TBl(biome)]);
   const treeLine = water + Math.max(span * { swamp: .95, badlands: .85, rainforest: .9, desert: .8, tropical: .85, temperate: .72, boreal: .6, tundra: .35, polar: 0 }[TBl(biome)], { swamp: 100, badlands: 80, rainforest: 100, desert: 70, tropical: 90, temperate: 45, boreal: 28, tundra: 10, polar: 0 }[TBl(biome)]);
@@ -16803,6 +16834,71 @@ function devSwitch() {                                         // (4.67) Dev mod
 }
 function devWeapons() { GEO.labWant = true; GUNLAB.want = true; GUNLAB.want2 = true; set.geoNet = false; setMode("hunt"); set.huntMap = "globe"; renderSetup(); startNew(); }   // (4.67) the Test Lab, straight to the range
 function devSkull() { SKULL.devT = 0; GEO.labWant = false; GUNLAB.want = false; set.geoNet = false; set.comp = false; MP.code = ""; setMode("hunt"); set.huntMap = "globe"; mapRules(); renderSetup(); SKULL.devGo = 1; startNew(); }
+// ---- (4.71) Dev → Scuba / Water ski / Fishing boat: out to deep open sea with your own boat
+const DEVSEA = { what: "", step: 0, t: 0, tries: 0, a0: 0 };
+function devSea(what) { devSkull(); SKULL.devGo = 0; DEVSEA.what = what; DEVSEA.step = 1; DEVSEA.t = 0; DEVSEA.tries = 0; DEVSEA.a0 = 0; }
+function devSeaSpot(a0 = 0) {                                    // deep salt water near you, deep all round (room for the boat and the ski rope)
+  for (let k = 0; k < 420; k++) { const a = a0 + k * 2.4, r = 40 + k * 5, x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r;
+    if (H(x, z) > water - 8 || !geoSalty({ x, z })) continue; let ok = true;
+    for (let i = 0; i < 12 && ok; i++) { const b = i * Math.PI / 6; for (const rr of [30, 60]) if (H(x + Math.cos(b) * rr, z + Math.sin(b) * rr) > water - 3) { ok = false; break; } }
+    if (ok) return [x, z]; }
+  return null;
+}
+function devSeaPoint() { const G = GLOBE, R = G.R; for (let t = 0; t < 400; t++) { const p = glNorm([Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1]); if (Math.abs(p[1]) > .75) continue; if (G.contS(p, p[0] * R, p[1] * R, p[2] * R) < 0) return p; } return null; }
+function devGoNow(what, p) {                                     // (in a running planet: the dev squad) the same shortcuts without a new planet
+  if (p) crewLand(p, 0, 30);
+  if (what === "skull") { SKULL.devT = 0; SKULL.devGo = 1; return; }
+  DEVSEA.what = what; DEVSEA.step = 1; DEVSEA.t = 0; DEVSEA.tries = 0; DEVSEA.a0 = p ? Math.random() * 6.283 : 0;
+}
+function devSeaTick(dt) {
+  if (!DEVSEA.step || state !== "play" || !GLOBE || !GLOBE.c || !(dt > 0)) return; if ((DEVSEA.t += dt) < .6) return; DEVSEA.t = 0;
+  if (DEVSEA.step === 1) {
+    const s = devSeaSpot(DEVSEA.a0);
+    if (!s) { if (++DEVSEA.tries > 8) { DEVSEA.step = 0; vrBanner("Couldn't find open sea", 3, 0); return; } const q = devSeaPoint(); if (q) geoTeleport(q); return; }
+    btClear(); P.x = s[0]; P.z = s[1]; P.y = water - 1; P.vy = 0; vr.ox = P.x; vr.oz = P.z; vr.goodX = undefined; vr.lastL = null;
+    for (const k of ["boat", "diveship", "rod"]) GEO.items.add(k);
+    DEVSEA.step = btTakeOut(DEVSEA.what === "scuba" ? "dive" : "boat") ? 2 : 0; return; }
+  if (DEVSEA.step === 2) { const w = DEVSEA.what; DEVSEA.step = 0; if (!BT.me || !BT.me.obj) return;
+    if (w === "scuba") diveStart("me"); else if (w === "ski") btSkiStart("me"); else { btDrive(); vrBanner("Fishing boat: your rod is in your pack. Drive out, stop, and cast", 5, 1); } }
+}
+// ---- (4.71) the dev squad: a shared planet for Dev-mode players only; the host sends everyone places, all at full level
+const DSQ = { rooms: null, busy: false, msg: "" };
+const DSQ_MAP = "Dev squad";
+async function dsqRooms() {
+  if (DSQ.busy) return; DSQ.busy = true;
+  try { const o = await (await fetch((MP.roomsUrl || ROOMS_URL) + "?v=" + encodeURIComponent(MP.netV), { cache: "no-store" })).json(); DSQ.rooms = (o && Array.isArray(o.rooms) ? o.rooms : []).filter(r => r.v === MP.netV && r.map === DSQ_MAP && (r.n || 1) < MP_MAX); } catch (_) { DSQ.rooms = []; }
+  DSQ.busy = false; if (VRUI.panels && VRUI.panels.dsq && VRUI.panels.dsq.mesh.visible) uiDraw(VRUI.panels.dsq);
+}
+async function dsqHost() {
+  if (!DEV.ok) return; if (!MP.tag) { VRUI.tagNext = null; vruiOpen("tag"); return; }
+  await mpHost(); MP.dsq = true; setMode("hunt"); set.huntMap = "globe"; set.geoNet = true; set.comp = false; MP.pub = true; MP.pubKey = ""; MP.pubT = 0; GEO.labWant = false; GUNLAB.want = false; renderSetup(); startNew();
+}
+async function dsqJoin(code) { if (!DEV.ok) return; MP.dsq = true; await mpJoin(code); vruiOpen("lobby"); }
+const dsqIn = () => !!MP.dsq && !!MP.code && state === "play";
+function dsqCmd(o) {                                              // host: everyone does it (me too)
+  if (!dsqIn() || !MP.host) return;
+  if (o.op === "go" && o.what !== "skull") { const s = devSeaSpot(); o.p = glToSphere(s ? s[0] : P.x, s ? s[1] : P.z, [0, 0, 0]).map(v => +v.toFixed(9)); }
+  if (o.op === "come" || o.op === "guns") o.p = glToSphere(P.x, P.z, [0, 0, 0]).map(v => +v.toFixed(9));
+  if (o.op === "guns") { o.tune = GUNLAB.tune; o.tier = GUNLAB.tier; }
+  mpSend(Object.assign({ t: "dsq" }, o)); dsqDo(o, true);
+}
+function dsqGuns(tune, tier) {                                    // everyone with the host's gun settings, the range in front of them
+  GUNLAB.tune = JSON.parse(JSON.stringify(tune || {})); GUNLAB.tier = Math.max(1, Math.min(5, tier | 0 || 5)); gunLabApply(true); gunLabArm();
+  GUNLAB.on = true; vr.weapon = GUNLAB.gun || "ar"; vr.gunInit = false; vr.gunOut = true; gunLabRange();
+}
+function dsqDo(o, me) {
+  const okP = a => Array.isArray(a) && a.length === 3 && a.every(isFinite);
+  if (o.op === "go") { devGoNow(o.what, me || !okP(o.p) ? null : o.p); vruiResume(); }
+  else if (o.op === "come") { if (!me && okP(o.p)) { crewLand(o.p, 4, 30); vrBanner("The host brought you to them", 3, 1); } }
+  else if (o.op === "guns") { if (!me && okP(o.p)) crewLand(o.p, 4, 20); dsqGuns(o.tune, o.tier); vrBanner("Weapons test: everyone has the host's gun settings", 4, 1); if (me) vruiResume(); }
+}
+function dsqMsg(L, o) {
+  if (o.op === "where") { mpSendTo(L, { t: "dsq", op: "here", p: glToSphere(P.x, P.z, [0, 0, 0]).map(v => +v.toFixed(9)) }); return; }
+  if (o.op === "here") { if (Array.isArray(o.p) && o.p.length === 3 && o.p.every(isFinite)) { crewLand(o.p, 4, 25); vrBanner("Here's " + (L.tag || "them"), 2.5, 1); } return; }
+  if (L.id !== mpHostId() || !MP.dsq) return;                      // (only the host sends people places)
+  dsqDo(o, false);
+}
+function dsqGoTo(L) { if (!dsqIn() || !L) return; mpSendTo(L, { t: "dsq", op: "where" }); vruiResume(); }
 function devLock() { DEV.ok = false; DEV.key = ""; try { localStorage.removeItem("jt-dev"); localStorage.removeItem("jt-dev-ok"); } catch (_) {} vruiOpen("mode"); }
 
 // ---- a creature from a model and a recipe: each part stretched / thickened / resized in the model's own pose, every bone moved to match, the moves kept
@@ -17115,9 +17211,27 @@ function devPanels() {
   const Dm = uiPanel("dev", 1400, 900, 2.0, 74, 1.45);
   Dm.paint = (g, P) => { uiBg(g, P, "DEV"); if (DEV.msg && performance.now() - DEV.msgT < 15000) { g.textAlign = "center"; g.font = "bold 26px sans-serif"; g.fillStyle = UIC.sun; g.fillText(DEV.msg, 700, 150); } };
   uiBtn(Dm, 90, 170, 1220, 150, "", () => { devSwitch(); uiDraw(Dm); }, { labelFn: () => "Dev mode: " + (DEV.ok ? "ON" : "OFF"), subFn: () => DEV.ok ? "Every game at full level, and the dev tools" : "The game as everyone else plays it", fs: 56, active: () => !!DEV.ok, paintCol: "#3a4a6a" });
-  uiBtn(Dm, 90, 350, 590, 210, "Weapons test", () => devWeapons(), { sub: "A range of players and animals; tune every gun and save it", fs: 50, hide: () => !DEV.ok });
-  uiBtn(Dm, 720, 350, 590, 210, "Skull Rock", () => devSkull(), { sub: "Treeocashing, on the beach inside Skull Rock", fs: 50, hide: () => !DEV.ok, paintCol: "#6a5a2a" });
-  uiBtn(Dm, 90, 590, 1220, 120, "More tools", () => vruiOpen("devmore"), { sub: "Creature Workshop · Map Lab · Test Lab · Online Treeocashing · Photos · UFOs", fs: 40, hide: () => !DEV.ok });
+  uiBtn(Dm, 90, 340, 590, 150, "Weapons test", () => devWeapons(), { sub: "Players and animals; tune and save guns", fs: 46, hide: () => !DEV.ok });
+  uiBtn(Dm, 720, 340, 590, 150, "Skull Rock", () => devSkull(), { sub: "On the beach inside Skull Rock", fs: 46, hide: () => !DEV.ok, paintCol: "#6a5a2a" });
+  [["Scuba", "scuba", "Dive ship, straight in"], ["Water ski", "ski", "Behind your boat"], ["Fishing boat", "fish", "At the wheel, rod in pack"]].forEach(([n, w, sb], i) =>
+    uiBtn(Dm, 90 + i * 415, 510, 390, 120, n, () => devSea(w), { sub: sb, fs: 40, hide: () => !DEV.ok, paintCol: "#2a4a6a" }));
+  uiBtn(Dm, 90, 650, 590, 110, "Dev squad", () => { DSQ.rooms = null; dsqRooms(); vruiOpen("dsq"); }, { sub: "Play together, Dev mode only", fs: 40, hide: () => !DEV.ok, paintCol: "#5a3a6a" });
+  uiBtn(Dm, 720, 650, 590, 110, "More tools", () => vruiOpen("devmore"), { sub: "Workshop, Map Lab, Photos and more", fs: 40, hide: () => !DEV.ok });
+  // ---- (4.71) the Dev squad page: the dev rooms, or (in one) the host's controls
+  const Dq = uiPanel("dsq", 1400, 900, 2.0, 74, 1.45), inSq = () => dsqIn(), hostSq = () => dsqIn() && MP.host, others = () => mpOpen().filter(L => L.tag);
+  Dq.paint = (g, P) => { uiBg(g, P, "DEV SQUAD"); g.textAlign = "center"; g.font = "28px sans-serif"; g.fillStyle = UIC.dim;
+    if (inSq()) g.fillText(MP.host ? "You're the host: pick where everyone goes. Everyone is at full level." : "The host picks where everyone goes. You can go to anyone.", 700, 150);
+    else g.fillText(DSQ.rooms === null ? "Looking for dev squads…" : DSQ.rooms.length ? "Dev squads open now (Dev mode players only)" : "No dev squads right now. Start one.", 700, 150); };
+  [["Skull Rock", "skull"], ["Scuba", "scuba"], ["Water ski", "ski"], ["Fishing boat", "fish"]].forEach(([n, w], i) =>
+    uiBtn(Dq, 90 + i * 310, 180, 290, 110, n, () => dsqCmd({ op: "go", what: w }), { fs: 36, hide: () => !hostSq(), paintCol: "#2a4a6a" }));
+  uiBtn(Dq, 90, 310, 600, 100, "Weapons test", () => dsqCmd({ op: "guns" }), { sub: "Everyone gets your gun settings", fs: 36, hide: () => !hostSq() });
+  uiBtn(Dq, 710, 310, 600, 100, "Bring everyone to me", () => { dsqCmd({ op: "come" }); vruiResume(); }, { fs: 36, hide: () => !hostSq(), paintCol: "#5a3a6a" });
+  for (let i = 0; i < 7; i++) uiBtn(Dq, 90 + (i % 4) * 310, 440 + Math.floor(i / 4) * 110, 290, 95, "", () => dsqGoTo(others()[i]), { fs: 28, hide: () => !inSq() || !others()[i], labelFn: () => "Go to " + ((others()[i] || {}).tag || "") });
+  uiBtn(Dq, 90, 180, 1220, 130, "Start a dev squad", () => dsqHost(), { sub: "A planet for you and other Dev mode players", fs: 46, hide: () => inSq(), paintCol: "#5a3a6a" });
+  for (let i = 0; i < 4; i++) uiBtn(Dq, 90, 330 + i * 105, 1220, 92, "", () => { const r = DSQ.rooms && DSQ.rooms[i]; if (r) dsqJoin(r.code); }, { fs: 32, hide: () => inSq() || !(DSQ.rooms && DSQ.rooms[i]), labelFn: () => { const r = DSQ.rooms && DSQ.rooms[i]; return r ? "Join " + (r.host || "a") + "'s squad · " + (r.n || 1) + " in" : ""; } });
+  uiBtn(Dq, 90, 780, 380, 90, "Back", () => vruiOpen("dev"), { fs: 34 });
+  uiBtn(Dq, 500, 780, 380, 90, "Refresh", () => { DSQ.rooms = null; uiDraw(Dq); dsqRooms(); }, { fs: 34, hide: () => inSq() });
+  uiBtn(Dq, 500, 780, 380, 90, "Leave squad", () => { mpLeave(); vruiOpen("mode"); }, { fs: 34, hide: () => !inSq(), paintCol: "#8a3a32" });
   uiBtn(Dm, 90, 780, 380, 90, "Main menu", () => vruiOpen("mode"), { fs: 34 });
   const Dv = uiPanel("devmore", 1400, 900, 2.0, 74, 1.45);
   Dv.paint = (g, P) => { uiBg(g, P, "MORE DEV TOOLS"); g.textAlign = "center"; g.font = "30px sans-serif"; g.fillStyle = UIC.dim; g.fillText("Tools for making the game. Only this headset has them.", 700, 150);
@@ -21626,8 +21740,8 @@ function mpDropLink(L) {
   if (MP.links.get(L.id) === L) MP.links.delete(L.id); mpOnUpdate();
 }
 function mpLeave() {
-  if (MP.host && mpOpen().length && !MP.moving) { const nx = mpOpen().map(L => L.id).sort()[0]; mpSend({ t: "host", id: nx, pub: MP.pub ? 1 : 0 }); }   // the game goes on without you (4.40: every mode)
-  vbLeave();
+  if (MP.host && mpOpen().length && !MP.moving) { const ids = mpOpen().map(L => L.id), nx = ids[Math.floor(Math.random() * ids.length)]; mpSend({ t: "host", id: nx, pub: MP.pub ? 1 : 0 }); }   // the game goes on without you (4.40: every mode)
+  vbLeave(); MP.dsq = false;
   if (MP.host && MP.pub && MP.code) roomsPost({ op: "gone", code: MP.code }); MP.pub = false; MP.pubKey = "";   // off the list
   mpSend({ t: "bye" });
   for (const L of [...MP.links.values()]) mpDropLink(L);
@@ -21714,7 +21828,7 @@ function mpWire(c, out) {
     pc.addEventListener("iceconnectionstatechange", () => { if (pc.iceConnectionState === "failed" && L.conn === c) { try { c.close(); } catch (e) {} } }); };
   watchIce();
   c.on("open", () => { clearTimeout(stuck); L.lastRx = performance.now(); L.open = true; mpOnUpdate(); if (!MP.host && id === mpHostId()) { MP.kills = MP.deaths = 0; }
-    try { c.send({ t: "hi", door: out && id === MP_PREFIX + MP.code && !MP.host ? 1 : 0, v: MP.netV, ver: VERSION, idx: MP.idx, tag: MP.tag, col: MP.col, lk: lookStr(MP.look), fc: FRD.code }); } catch (e) {} });
+    try { c.send({ t: "hi", dev: DEV.ok ? 1 : 0, dsq: MP.dsq && MP.host ? 1 : 0, door: out && id === MP_PREFIX + MP.code && !MP.host ? 1 : 0, v: MP.netV, ver: VERSION, idx: MP.idx, tag: MP.tag, col: MP.col, lk: lookStr(MP.look), fc: FRD.code }); } catch (e) {} });
   c.on("data", o => mpRecv(o, L));
   c.on("close", () => { if (L.conn === c) mpLinkGone(L, false); });
   c.on("error", () => {});
@@ -21724,7 +21838,7 @@ function mpLinkGone(L, lost) {
   if (MP.host) vbFit();                                      // a bot takes the empty spot
   if (wasHost) {
     vbLeave();                                               // (the host's bots go with the host; the new host brings its own)
-    geoNetElect(); mpStatus(MP.host ? "The host left. You're the host now. " + mpWaitText() : "The host left. " + mpTagOf(mpHostId()) + " is the host now.");   // (4.40) the next one takes over, every mode
+    geoNetElect(L.id); mpStatus(MP.host ? "The host left. You're the host now. " + mpWaitText() : "The host left. " + mpTagOf(mpHostId()) + " is the host now.");   // (4.40) the next one takes over, every mode
     if (MP.host && state !== "play") { MP.lastSet = ""; MP.lastLob = ""; mpLobSync(true); mpLobbyDraw(); }
     return;
   }
@@ -21985,7 +22099,7 @@ function mpOnlineTick(dt, playing) {
 /* ---- open games. A Public room checks in with our Cloudflare Worker every 30 s (and when it changes); "Find a game" reads the list every 5 s. ---- */
 const ROOMS_URL = "https://just-trees-online.ron-bb2.workers.dev/rooms";
 const roomAt = i => MP.rooms && MP.rooms[(MP.roomPg || 0) * 6 + i] || null;
-function roomMapName() { if (set.comp && gameMode === "hunt") return "Competitive · " + compSizeName(); if (set.geoNet && gameMode === "hunt" && set.huntMap === "globe") return "Treeocashing"; if (set.bwNet && gameMode === "hike") return "Bird watching"; const e = gameMode === "hike" ? set.hikeMap === "endless" : huntEndless(); if (e) return "Planet"; if (gameMode === "hike") return "Island · 3 km"; return { xs: "XS", small: "S", medium: "M", large: "L", xl: "XL", xxl: "XXL", xxxl: "XXXL" }[set.size] || "M"; }
+function roomMapName() { if (MP.dsq) return DSQ_MAP; if (set.comp && gameMode === "hunt") return "Competitive · " + compSizeName(); if (set.geoNet && gameMode === "hunt" && set.huntMap === "globe") return "Treeocashing"; if (set.bwNet && gameMode === "hike") return "Bird watching"; const e = gameMode === "hike" ? set.hikeMap === "endless" : huntEndless(); if (e) return "Planet"; if (gameMode === "hike") return "Island · 3 km"; return { xs: "XS", small: "S", medium: "M", large: "L", xl: "XL", xxl: "XXL", xxxl: "XXXL" }[set.size] || "M"; }
 function roomsPost(o) { try { fetch(MP.roomsUrl || ROOMS_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(o), keepalive: true }).catch(() => {}); } catch (e) {} }
 function roomsSetPublic(on) { if (!MP.host) return; MP.pub = !!on; MP.pubKey = ""; MP.pubT = 0; if (!on && MP.code) roomsPost({ op: "gone", code: MP.code }); mpLobSync(true); mpLobbyDraw(); }
 function roomsBeat(dt) {                                      // host: keep a Public room on the list
@@ -21998,7 +22112,7 @@ function roomsBeat(dt) {                                      // host: keep a Pu
 function roomsTick(dt) {                                      // Find a game: the list, fresh every 5 s while it's open
   if ((MP.roomsT = (MP.roomsT || 0) - dt) > 0 || MP.roomsBusy) return; MP.roomsT = 5; MP.roomsBusy = true;
   fetch((MP.roomsUrl || ROOMS_URL) + "?v=" + encodeURIComponent(MP.netV), { cache: "no-store" }).then(r => r.json()).then(o => {
-    MP.rooms = (o && Array.isArray(o.rooms) ? o.rooms : []).filter(r => r.v === MP.netV && !(MP.kicked && MP.kicked.has(r.code))); MP.roomsErr = false;
+    MP.rooms = (o && Array.isArray(o.rooms) ? o.rooms : []).filter(r => r.v === MP.netV && r.map !== DSQ_MAP && !(MP.kicked && MP.kicked.has(r.code))); MP.roomsErr = false;
     MP.roomPg = Math.min(MP.roomPg || 0, Math.max(0, Math.ceil(MP.rooms.length / 6) - 1));
   }).catch(() => { MP.roomsErr = true; MP.rooms = MP.rooms || []; }).finally(() => { MP.roomsBusy = false; if (VRUI.panels && VRUI.panels.rooms && VRUI.panels.rooms.mesh.visible) uiDraw(VRUI.panels.rooms); });
 }
@@ -22694,6 +22808,8 @@ function mpRecv(o, L) {
       if (MP.host) mpWarn((L.tag || "A friend") + " has version " + theirs + " (you have " + VERSION + "). " + (old ? "They need to" : "You need to") + " exit VR and refresh the page.");
       else mpFail("That room has version " + theirs + " and you have " + VERSION + ". " + (old ? "The host needs to" : "You need to") + " exit VR and refresh the page.");
       return; }
+    if (MP.host && MP.dsq && !o.dev) { L.bad = true; try { L.conn.send({ t: "devonly" }); } catch (_) {} setTimeout(() => { try { L.conn.close(); } catch (_) {} }, 400); return; }   // (4.71) a dev squad: Dev mode players only
+    if (o.dsq && !MP.host) MP.dsq = true;
     if (MP.host) {                                          // a new player: give them a colour, introduce the others, show them where we are
       if (L.idx < 1) { const used = new Set([...MP.links.values()].filter(q => q !== L).map(q => q.idx)); let k = 1; while (used.has(k) && k < MP_MAX - 1) k++; L.idx = k; }
       mpSendTo(L, { t: "welcome", idx: L.idx, peers: mpOpen().filter(q => q !== L).map(q => q.id) });
@@ -22733,6 +22849,8 @@ function mpRecv(o, L) {
   if (o.t === "die") { if (Array.isArray(o.dd) && o.dd.length === 4) dropDead(String(o.dd[0]), +o.dd[1], +o.dd[2], +o.dd[3]); if (MP.host) vbCredit(o.by); L.dieBy = o.by; L.dieHead = !!o.hd; if (o.by && o.by === mpMyId()) { MP.kills++; downChime(MP.lastDmg); vr.wristT = 0; vrBanner("You got " + (L.tag || "them"), 2.5, 1); } return; }
   if (o.t === "nade") { if (nadeLoot[o.i] && !nadeLoot[o.i].got) nadeLootTake(o.i); return; }
   if (o.t === "g") { makeNade(new THREE.Vector3(...o.o), new THREE.Vector3(...o.v), true); return; }
+  if (o.t === "devonly") { MP.dsq = false; mpFail("That's a dev squad: turn Dev mode on to join"); return; }
+  if (o.t === "dsq") { dsqMsg(L, o); return; }   // (4.71)
   if (o.t === "full") { mpFail("That game is already full (" + MP_MAX + " players)"); return; }
   if (o.t === "bye") { try { L.conn.close(); } catch (e) {} return; }
 }
