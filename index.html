@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.75";              // Just Trees
+const VERSION = "4.76";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -5127,6 +5127,7 @@ function geoMapCaches() {                                     // which caches th
   return GEO.caches.filter(c => !GEO.found.has(c.id)).map(c => [glArc(GLOBE.p, c.p), c]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(e => e[1]);
 }
 function geoTarget() {                                         // the next cache: further away the higher you are ; now and then, high up, one on the dinosaur island
+  if (tmPhase()) { GEO.target = null; return; }                 // (4.76) levels 51-60: the treasure map only
   const G = GLOBE, lv = GEO.found.size, want = (600 + lv * 30) / G.R; let best = null, bd = 1e9;
   const isle = GEO.caches.filter(c => c.isle && !GEO.found.has(c.id));
   if (isle.length && lv >= 41 && mulberry32(enHash(seed * 3 + 7, lv, 1))() < .2) { for (const c of isle) { const d = glArc(G.p, c.p); if (d < bd) { bd = d; best = c; } } GEO.target = best; return; }
@@ -5158,6 +5159,8 @@ function geoTick(dt) {
   if (!UNDER.on && (GEO.predT = (GEO.predT || 0) - dt) <= 0) { GEO.predT = .5; predWatch(); geoNetNear(); }
   geoHurtTick(dt);
   if (UNDER.on || UNDER.go) return;                                 // underground
+  tmTick(dt);                                                         // (4.76) the treasure map's chests
+  spkTick(dt);
   for (let i = GEO.foods.length - 1; i >= 0; i--) {
     const F = GEO.foods[i]; F.t += dt; F.obj.rotation.y += dt * 1.5; F.obj.position.y = F.y + .9 + Math.sin(F.t * 2) * .06;
     const d = Math.hypot(F.x - P.x, F.z - P.z);
@@ -5168,7 +5171,7 @@ function geoTick(dt) {
   if ((GEO.tT -= dt) <= 0 || GEO.reAt) {
     GEO.tT = 1; geoTarget();
     for (const c of GEO.caches) {
-      const near = !GEO.found.has(c.id) && glArc(G.p, c.p) * R < 500; let o = GEO.objs.get(c.id);
+      const near = !tmPhase() && !GEO.found.has(c.id) && glArc(G.p, c.p) * R < 500; let o = GEO.objs.get(c.id);   // (4.76: no caches while you're following the treasure map)
       if (!near) { if (o) { scene.remove(o); GEO.objs.delete(c.id); } continue; }
       glFromSphere(c.p, out);
       if (!o) { if (!c.ok) { for (let k = 0; k < 60; k++) { const a = k * 2.4, r = k * 1.5, x = out[0] + Math.cos(a) * r, z = out[1] + Math.sin(a) * r; if (geoCacheClear(x, z)) { c.p = glToSphere(x, z, [0, 0, 0]); out[0] = x; out[1] = z; break; } } c.ok = true; }
@@ -5186,7 +5189,8 @@ function geoTick(dt) {
     o.userData.glint.material.size = .35 + .25 * Math.abs(Math.sin(performance.now() / 300 + id)) + d * .004;
     if (d < 2 && Math.abs(o.position.y - P.y) < 2.5) {
       GEO.found.add(id); scene.remove(o); GEO.objs.delete(id); hunt.score += 25; showHuntScore(); geoReward(GEO.found.size);   // what's inside
-      vrBanner("Treeocache found! Level " + GEO.found.size + "  (+25)", 2.5, 2); geoMore();   // (online, no telling how far it goes) if (typeof fxPlay === "function") fxPlay("kill_3", .5); else bing;
+      vrBanner("Treeocache found! Level " + GEO.found.size + "  (+25)", 2.5, 2); geoMore();
+      if (GEO.found.size === 50) { vrBanner("Inside the 50th cache: an old TREASURE MAP! Hold up your map and push the stick to see it", 7, 3); GEO.tmOn = true; TMAP.said = true; }   // (4.76)   // (online, no telling how far it goes) if (typeof fxPlay === "function") fxPlay("kill_3", .5); else bing;
       for (const [k, n] of Object.entries(GEO_UNLOCK)) if (GEO.found.size === n) vrBanner("GPS unlocked: " + (k === "dist" ? "distance" : k === "arrow" ? "direction arrow" : "hot/cold beep"), 4, 3);
       geoTarget(); geoSave();
     }
@@ -5297,8 +5301,212 @@ function geoGlobeBump(U) {                                       // a few hundre
     const sh = Math.max(.5, Math.min(1.35, 1 + 2.4 * (tx * Nx + ty * Ny + tz * Nz) - 1.2 * (1 - dn))); ca.setXYZ(i, sh, sh, sh); }
   ca.needsUpdate = true;
 }
+/* ---- (4.76) The treasure map. Inside the 50th cache: an old map of this planet, brown paper and ink. A red dot is you, a yellow X the next
+   treasure chest. Levels 51 to 60 are ten treasure chests on a trip round the planet, found by the map alone (no GPS, no arrow, no beeps).
+   Each one you open moves the X on. Skull Rock isn't there at all until you have the map; the last chest is on the beach inside it, and
+   opening it opens the wall at the back of the beach into the tunnels and the portals. After that, ordinary caches again. (Dev: Skull Rock
+   is always there and its wall open.) ---- */
+const TMAP = { spots: null, seed: -1, obj: null, objK: -1, parch: null, land: null, drawnK: -1, shownT: 0, said: false, opening: null, wallT: 0 };
+const tmLevel = () => GEO.found ? GEO.found.size : 0;
+const tmHas = () => !!(GEO.on && GLOBE && (tmLevel() >= 50 || GEO.full));            // you have the map
+const tmPhase = () => tmHas() && tmLevel() < 60 && !GEO.full && !GEO.lab;             // looking for the chests (levels 51-60)
+const tmK = () => Math.max(0, Math.min(9, tmLevel() - 50));                          // which chest is next
+const skullShown = () => SKULL.show || (typeof DEV !== "undefined" && DEV.ok) || GEO.full || tmHas() || UNDER.on || !!UNDER.surf;
+const skullOpen = () => SKULL.show || (typeof DEV !== "undefined" && DEV.ok) || GEO.full || tmLevel() >= 60;
+function tmSpots() {                                                 // the ten X's: round the planet on a wobbling great circle from Skull Rock, the last one Skull Rock itself
+  const G = GLOBE; if (!G || !G.skull) return null; if (TMAP.spots && TMAP.seed === G.skull.seed) return TMAP.spots;
+  const s0 = G.skull.c, f = glFrame(s0), r = mulberry32((G.skull.seed || seed) * 17 + 3), o = [];
+  for (let i = 1; i <= 9; i++) { let q = null;
+    for (let t = 0; t < 12 && !q; t++) { const th = (i + (t ? (r() - .5) * .5 : 0)) / 10 * 6.2832, w = Math.sin(i * 1.7) * .35 + (t ? (r() - .5) * .3 : 0);
+      const p = glNorm([s0[0] * Math.cos(th) + f.E[0] * Math.sin(th) + f.N[0] * w, s0[1] * Math.cos(th) + f.E[1] * Math.sin(th) + f.N[1] * w, s0[2] * Math.cos(th) + f.E[2] * Math.sin(th) + f.N[2] * w]);
+      q = geoPickLand(p); }
+    o.push(q || glNorm([s0[0] * Math.cos(i * .628) + f.E[0] * Math.sin(i * .628), s0[1] * Math.cos(i * .628) + f.E[1] * Math.sin(i * .628), s0[2] * Math.cos(i * .628) + f.E[2] * Math.sin(i * .628)])); }
+  o.push(s0.slice()); TMAP.spots = o; TMAP.seed = G.skull.seed; TMAP.land = null; TMAP.drawnK = -1; return o;
+}
+/* the map itself: old paper, ink coasts, the route so far, the next X */
+const tmUV = p => { const ll = glLatLon(p); let u = (ll[1] + 180) / 360; u -= Math.floor(u); return [u, (90 - ll[0]) / 180]; };
+function tmLand() {                                                  // the planet's land and sea in ink, once per planet
+  if (TMAP.land) return TMAP.land; const W = 512, Hh = 256, cv = document.createElement("canvas"); cv.width = W; cv.height = Hh; const g = cv.getContext("2d"), d = g.createImageData(W, Hh), D = d.data, M = new Uint8Array(W * Hh);
+  for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) { const lat = 90 - (j + .5) / Hh * 180, lon = (i + .5) / W * 360 - 180; M[j * W + i] = glHgtAt(glFromLL(lat, lon)) > 0 ? 1 : 0; }
+  for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) { const k = j * W + i, o = k * 4, land = M[k];
+    let coast = false; if (land) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = (i + a + W) % W, jj = Math.max(0, Math.min(Hh - 1, j + b)); if (!M[jj * W + ii]) coast = true; }
+    if (coast) { D[o] = 58; D[o + 1] = 36; D[o + 2] = 18; D[o + 3] = 235; }
+    else if (land) { const h = ugN(i * .09, j * .09, 81); D[o] = 222 - h * 30; D[o + 1] = 196 - h * 30; D[o + 2] = 140 - h * 26; D[o + 3] = 150 + (((i * 7 + j * 3) % 9 === 0 && h > .55) ? 70 : 0); }   // (stippled hills)
+    else { const wv = Math.sin(i * .35 + Math.sin(j * .2) * 2) > .93 && (j % 6 === 0); D[o] = 90; D[o + 1] = 64; D[o + 2] = 34; D[o + 3] = wv ? 110 : 0; } }   // (little waves in the sea)
+  g.putImageData(d, 0, 0); return TMAP.land = cv;
+}
+function tmDraw() {                                                  // paint the map: paper, land, a frame, the compass, the route, the next X
+  const P2 = TMAP.parch, S = tmSpots(); if (!P2 || !S) return; const cv = P2.userData.cv, g = cv.getContext("2d"), W = cv.width, Hh = cv.height, k = tmK(), r = mulberry32(77);
+  const gr = g.createRadialGradient(W / 2, Hh / 2, Hh * .2, W / 2, Hh / 2, W * .62); gr.addColorStop(0, "#e9cf98"); gr.addColorStop(.7, "#cfa766"); gr.addColorStop(1, "#7a5528"); g.fillStyle = gr; g.fillRect(0, 0, W, Hh);
+  for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${90 + r() * 40},${60 + r() * 30},${30},${r() * .08})`; g.fillRect(r() * W, r() * Hh, 1 + r() * 3, 1 + r() * 3); }
+  for (let i = 0; i < 9; i++) { g.fillStyle = `rgba(110,72,30,${.05 + r() * .06})`; g.beginPath(); g.arc(r() * W, r() * Hh, 15 + r() * 60, 0, 6.283); g.fill(); }   // stains
+  const m = 40, mt = 62, mw = W - 2 * m, mh = Hh - m - mt; g.imageSmoothingEnabled = true; g.drawImage(tmLand(), m, mt, mw, mh);
+  g.strokeStyle = "rgba(70,45,20,.18)"; g.lineWidth = 1; for (let i = 1; i < 12; i++) { g.beginPath(); g.moveTo(m + mw * i / 12, mt); g.lineTo(m + mw * i / 12, mt + mh); g.stroke(); } for (let j = 1; j < 6; j++) { g.beginPath(); g.moveTo(m, mt + mh * j / 6); g.lineTo(m + mw, mt + mh * j / 6); g.stroke(); }
+  g.strokeStyle = "#4a2e14"; g.lineWidth = 3; g.strokeRect(m - 8, mt - 8, mw + 16, mh + 16); g.lineWidth = 1.2; g.strokeRect(m - 14, mt - 14, mw + 28, mh + 28);
+  const cx = m + 60, cy = Hh - m - 60; g.save(); g.translate(cx, cy); g.fillStyle = "rgba(60,36,16,.85)"; for (let i = 0; i < 8; i++) { g.rotate(Math.PI / 4); g.beginPath(); g.moveTo(0, i % 2 ? -26 : -46); g.lineTo(6, 0); g.lineTo(-6, 0); g.closePath(); g.fill(); }
+  g.font = "bold 20px serif"; g.textAlign = "center"; g.fillText("N", 0, -52); g.restore();
+  g.fillStyle = "#3a2410"; g.font = "italic bold 34px serif"; g.textAlign = "center"; g.fillText("The Way to the Skull", W / 2, mt - 22);
+  const xy = p => { const [u, v] = tmUV(p); return [m + u * mw, mt + v * mh]; };
+  g.setLineDash([6, 7]); g.strokeStyle = "rgba(120,20,10,.75)"; g.lineWidth = 2.5; g.beginPath();                                   // the route you've taken, to the next X
+  for (let i = 0; i <= k; i++) { const [x, y] = xy(S[i]); if (i === 0) g.moveTo(x, y); else { const [px] = xy(S[i - 1]); if (Math.abs(x - px) > mw / 2) g.moveTo(x, y); else g.lineTo(x, y); } } g.stroke(); g.setLineDash([]);
+  for (let i = 0; i < k; i++) { const [x, y] = xy(S[i]); g.strokeStyle = "#5a3416"; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 7, 0, 6.283); g.stroke(); }   // the ones you've opened
+  const [x, y] = xy(S[k]); g.strokeStyle = "#2a1606"; g.lineWidth = 9; const X = (w, c) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(x - 13, y - 13); g.lineTo(x + 13, y + 13); g.moveTo(x + 13, y - 13); g.lineTo(x - 13, y + 13); g.stroke(); };
+  X(9, "#2a1606"); X(5, "#ffd21e");
+  if (k === 9) { g.fillStyle = "#3a2410"; g.font = "italic 18px serif"; g.fillText("the Skull", x, y + 30); }
+  P2.material.map.needsUpdate = true; TMAP.drawnK = k; P2.userData.m = [m / W, mt / Hh, mw / W, mh / Hh];
+}
+function tmParch() {
+  if (TMAP.parch) return TMAP.parch; const cv = document.createElement("canvas"); cv.width = 1024; cv.height = 512;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(.44, .22), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), fog: false, toneMapped: false, side: THREE.DoubleSide })); m.userData.cv = cv; m.visible = false; m.renderOrder = 5;
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(.0045, 16), new THREE.MeshBasicMaterial({ color: 0xff1a10, fog: false, toneMapped: false })); dot.position.z = .001; m.add(dot); m.userData.dot = dot;
+  scene.add(m); return TMAP.parch = m;
+}
+function tmShow(I) {                                                 // (from geoMapTick) the paper map in your hand, where the map goes
+  const P2 = tmParch(); if (TMAP.drawnK !== tmK() || TMAP.seedD !== TMAP.seed) { tmSpots(); tmDraw(); TMAP.seedD = TMAP.seed; }
+  P2.visible = true; TMAP.shownT = performance.now(); P2.position.copy(vrMap.position); P2.quaternion.copy(vrMap.quaternion);
+  const [u, v] = tmUV(GLOBE.p), M = P2.userData.m || [.04, .08, .92, .84], t = performance.now() / 1000; P2.userData.dot.position.set((M[0] + u * M[2] - .5) * .44, -(M[1] + v * M[3] - .5) * .22, .001); P2.userData.dot.scale.setScalar(1 + .3 * Math.sin(t * 6));
+}
+/* the chests: wood, iron bands, gold; the lid swings open */
+function tmChest() {
+  const g = new THREE.Group(), wood = new THREE.MeshBasicMaterial({ color: 0x7a4e28 }), band = new THREE.MeshBasicMaterial({ color: 0x2e2e32 }), gold = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.4, .45), toneMapped: false });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(.9, .5, .6), wood); base.position.y = .25; g.add(base);
+  for (const x of [-.3, .3]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.06, .52, .62), band); b.position.set(x, .25, 0); g.add(b); }
+  const lid = new THREE.Group(); lid.position.set(0, .5, -.3); g.add(lid);
+  const lt = new THREE.Mesh(new THREE.CylinderGeometry(.3, .3, .9, 16, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).scale(1, .7, 1), wood); lt.position.set(0, 0, .3); lid.add(lt);   // (a rounded lid, hinged at the back)
+  for (const x of [-.3, .3]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(.31, .31, .06, 16, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).scale(1, .7, 1), band); b.position.set(x, 0, .3); lid.add(b); }
+  const lock = new THREE.Mesh(new THREE.BoxGeometry(.12, .14, .04), gold); lock.position.set(0, .45, .31); g.add(lock);
+  const glow = new THREE.Mesh(new THREE.SphereGeometry(.35, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 1.6, .5), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); glow.position.y = .5; g.add(glow);
+  g.userData = { lid, glow }; g.traverse(o => { o.frustumCulled = false; }); return g;
+}
+function tmChestPlace(k) {                                           // where the next chest sits, in the world now (null: not near)
+  const G = GLOBE, S = tmSpots(); if (!S) return null;
+  if (k === 9) { if (!SKULL.on || !SKULL.C || Math.hypot(P.x - SKULL.x, P.z - SKULL.z) > SKULL.C.R * 1.3) return null; const C = SKULL.C, lz = C.z0 + 4.5, c = Math.cos(SKULL.yaw), sn = Math.sin(SKULL.yaw);   // (only once you're inside the skull)
+    return [SKULL.x + lz * sn, water + skBeachH(C, 0, lz), SKULL.z + lz * c, SKULL.yaw]; }
+  if (glArc(G.p, S[k]) * G.R > 600) return null; const o = glFromSphere(S[k], [0, 0]);
+  if (!TMAP.clear || TMAP.clear[0] !== k) { let x = o[0], z = o[1]; for (let i = 0; i < 80; i++) { const a = i * 2.4, rr = i * 1.2, xx = o[0] + Math.cos(a) * rr, zz = o[1] + Math.sin(a) * rr; if (geoCacheClear(xx, zz)) { x = xx; z = zz; break; } } TMAP.clear = [k, x - o[0], z - o[1]]; }
+  let x = o[0] + TMAP.clear[1], z = o[1] + TMAP.clear[2];
+  if (!TMAP.clear[3] && geoSolidAt(x, z)) { TMAP.clear[3] = true; if (!geoCacheClear(x, z)) for (let i = 1; i < 120; i++) { const a = i * 2.4, rr = i * .5, xx = x + Math.cos(a) * rr, zz = z + Math.sin(a) * rr; if (geoCacheClear(xx, zz)) { TMAP.clear[1] = xx - o[0]; TMAP.clear[2] = zz - o[1]; x = xx; z = zz; break; } } }   // (once the rocks and trees there are built: never inside one)
+  return [x, groundAt(x, z), z, (k * 1.7) % 6.283];
+}
+function tmTick(dt) {                                                // (from geoTick) the chest, opening it, the map out of your hand
+  if (TMAP.parch && performance.now() - TMAP.shownT > 120) TMAP.parch.visible = false;
+  if (!tmPhase()) { if (TMAP.obj) { scene.remove(TMAP.obj); TMAP.obj = null; } return; }
+  if (!TMAP.said) { TMAP.said = true; vrBanner("You have the TREASURE MAP. Hold up your map and push the stick to see it", 5, 3); }
+  const k = tmK(), pl = tmChestPlace(k);
+  if (!pl) { if (TMAP.obj) { scene.remove(TMAP.obj); TMAP.obj = null; } return; }
+  if (!TMAP.obj || TMAP.objK !== k) { if (TMAP.obj) scene.remove(TMAP.obj); TMAP.obj = tmChest(); scene.add(TMAP.obj); TMAP.objK = k; TMAP.opening = null; }
+  const o = TMAP.obj, U = o.userData, t = performance.now() / 1000; o.position.set(pl[0], pl[1], pl[2]); o.rotation.y = pl[3]; if (!TMAP.opening) { U.glow.material.opacity = .08 + .07 * Math.abs(Math.sin(t * 2.5)); U.glow.scale.setScalar(1.4); }   // (a faint golden shimmer)
+  const d = Math.hypot(pl[0] - P.x, pl[2] - P.z);
+  if (!TMAP.opening && d < 2 && Math.abs(pl[1] - P.y) < 2.5) { TMAP.opening = { t: 0 }; gunFoley([[0, 180, .4, .3], [.1, 120, .5, .25]]); }
+  if (TMAP.opening) { const O = TMAP.opening; O.t += dt; U.lid.rotation.x = -1.9 * smooth(0, .9, O.t); U.glow.material.opacity = Math.min(.8, O.t) * (1 - smooth(1.6, 2.4, O.t)); U.glow.scale.setScalar(1 + O.t);
+    if (O.t > 1 && !O.did) { O.did = true; let id = 1; while (GEO.found.has(id)) id++; GEO.found.add(id); if (GEO.objs.has(id)) { scene.remove(GEO.objs.get(id)); GEO.objs.delete(id); }
+      hunt.score += 50; showHuntScore(); geoReward(GEO.found.size); geoPop(o.position.clone().add(_v1.set(0, .7, 0)), 0xffd040, 40, "splash");
+      gunFoley([[0, 784, .5, .14], [.15, 988, .5, .14], [.3, 1175, .9, .16], [.3, 1568, .9, .07]]); buzz("L", .6, 200); buzz("R", .6, 200);
+      if (k < 9) vrBanner("Treasure chest! Level " + GEO.found.size + ". The map shows the next X", 4, 2);
+      else { vrBanner("The last treasure! Level " + GEO.found.size + ". The wall behind the beach rumbles open…", 5, 3); TMAP.wallT = .001; gunFoley([[0, 40, 3, .7], [.3, 60, 2.5, .5]]); buzz("L", 1, 600); buzz("R", 1, 600); }
+      geoSave(); geoTarget(); }
+    if (O.t > 4) { scene.remove(o); TMAP.obj = null; TMAP.opening = null; } }
+}
+function tmWallTick(C, dt) {                                          // (from skullTick) the wall that shuts the tunnel until the last chest: it sinks into the floor when that's opened
+  const s = C.sIn + 1.5; C.wS = s; const open = skullOpen();
+  if (!C.wallM) { const h = C.crown + 1.4, m = new THREE.Mesh(new THREE.BoxGeometry(2 * C.hw + 1.6, h, .9), new THREE.MeshBasicMaterial({ map: ugTex("rock"), color: 0x6e6256 })); m.userData.h = h;
+    m.position.set(C.xm(s), C.fm(s) + h / 2 - .3, C.z0 - s); SKULL.g.add(m); C.wallM = m;
+    const sk = new THREE.Mesh(skullGeo(2), new THREE.MeshBasicMaterial({ color: 0x3a2e22 })); sk.scale.setScalar(.5); sk.position.set(0, .3, .47); m.add(sk); }
+  const m = C.wallM, h = m.userData.h; if (TMAP.wallT > 0) { TMAP.wallT += dt; m.position.y = C.fm(s) + h / 2 - .3 - h * smooth(0, 3, TMAP.wallT); if (TMAP.wallT > 3.2) TMAP.wallT = 0; }
+  else m.position.y = C.fm(s) + h / 2 - .3 - (open ? h : 0);
+  m.visible = m.position.y > C.fm(s) - h / 2 + .05; C.shut = !open && !(TMAP.wallT > 1.5);
+}
+/* ---- (4.76) Spooks. Rare. Not described on purpose. ---- */
+const SPK = { s: null, chk: 0, marks: [], seen: 0 };
+const _spF = new THREE.Vector3(), _spD = new THREE.Vector3(), _spO = new THREE.Vector3();
+function spkGaze(p) { _spF.set(0, 0, -1).applyQuaternion(camera.quaternion); _spD.copy(p).sub(camera.position); const d = _spD.length(); return [Math.acos(Math.max(-1, Math.min(1, _spF.dot(_spD) / (d || 1)))) * 180 / Math.PI, d]; }
+function spkSeen(p) { const [a, d] = spkGaze(p); if (a > 55) return false; const h = castShot(camera.position.clone(), _spD.clone().normalize(), Math.max(1, d - 1.2)); return !(h && h.kind && h.kind !== "water"); }
+function spkGoal() {                                                 // where something would want you to go
+  try { if (tmPhase()) { const S = tmSpots(); if (S) return glFromSphere(S[tmK()], [0, 0]); }
+    if (GEO.target && GEO.target.p) return glFromSphere(GEO.target.p, [0, 0]);
+    if (skullShown() && GLOBE.skull) return glFromSphere(GLOBE.skull.c, [0, 0]); } catch (_) {}
+  return null;
+}
+function spkTree(x, z, r) {                                          // a tree trunk near here (to step behind)
+  const cx = Math.floor(x / 8), cz = Math.floor(z / 8), n = Math.ceil(r / 8); let best = null, bd = 1e9;
+  for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const L = obstacles.get(obK(cx + i, cz + j)); if (!L) continue; for (const o of L) if (!o.soft && o.tr !== undefined) { const d = Math.hypot(o.x - x, o.z - z); if (d < r && d < bd) { bd = d; best = o; } } }
+  return best;
+}
+function spkFigure(pale) {
+  const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: pale ? 0x9a9a96 : 0x050506 }), parts = [];
+  const add = (geo, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
+  add(new THREE.CylinderGeometry(.16, .22, 1.5, 8), 0, 1.25, 0); add(new THREE.SphereGeometry(.17, 10, 8).scale(.9, 1.15, .95), 0, 2.15, 0);
+  for (const s of [-1, 1]) { const a = add(new THREE.CylinderGeometry(.045, .035, 1.25, 6), s * .25, 1.35, 0); a.rotation.z = s * .08; add(new THREE.CylinderGeometry(.06, .045, 1.0, 6), s * .09, .45, 0); }
+  if (pale) { const e = new THREE.MeshBasicMaterial({ color: 0x101010 }); for (const s of [-1, 1]) { const o = new THREE.Mesh(new THREE.SphereGeometry(.035, 6, 5), e); o.position.set(s * .06, 2.18, .14); g.add(o); } }
+  g.traverse(o => { o.frustumCulled = false; }); return g;
+}
+function spkStart(kind) {
+  const night = NIGHT_K > .5, f = _spF.set(0, 0, -1).applyQuaternion(camera.quaternion), yaw = Math.atan2(f.x, f.z); let S = null;
+  const at = (ang, d) => { const a = yaw + ang * Math.PI / 180, x = P.x + Math.sin(a) * d, z = P.z + Math.cos(a) * d; return [x, z]; };
+  if (kind === "shade") { const side = Math.random() < .5 ? -1 : 1, [x, z] = at(side * (40 + Math.random() * 25), 70 + Math.random() * 35); S = { kind, x, z, g: spkFigure(false), side, unseen: 0, n: 0 }; }
+  if (kind === "follow") { const [x, z] = at(180, 16); S = { kind, x, z, g: spkFigure(false), ducks: 0, stepT: 0, hide: null, still: 0 }; }
+  if (kind === "lamp") { const [x, z] = at(0, 40); const g = new THREE.Group(), l = new THREE.Mesh(new THREE.SphereGeometry(.12, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.6, .6), toneMapped: false })), h = new THREE.Mesh(new THREE.SphereGeometry(.6, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1, .4), transparent: true, opacity: .25, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); l.position.y = 1.3; h.position.y = 1.3; g.add(l, h); g.userData.h = h;
+    S = { kind, x, z, g, led: 0, wait: 0, goal: spkGoal() }; if (!S.goal) return; }
+  if (kind === "still") { const [x, z] = at((Math.random() - .5) * 60, 130 + Math.random() * 50); S = { kind, x, z, g: spkFigure(true), unseen: 0, n: 0 }; }
+  if (kind === "cone") { const [x, z] = at((Math.random() - .5) * 50, 350 + Math.random() * 200); const g = new THREE.Group(), m = new THREE.MeshLambertMaterial({ color: 0x8a8c90 });
+    const c = new THREE.Mesh(new THREE.ConeGeometry(9, 22, 20).rotateX(Math.PI), m); g.add(c); const pts = []; for (let i = 0; i <= 20; i++) pts.push(new THREE.Vector3(0, -11 - i * 2.5, 0));
+    const t = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x2a2a2a })); g.add(t); g.userData.t = t; S = { kind, x, z, y: 160 + Math.random() * 120, g, off: 0, unseen: 0 }; }
+  if (!S) return; S.age = 0; S.g.traverse(o => { o.frustumCulled = false; }); scene.add(S.g); SPK.s = S; SPK.seen++;
+}
+function spkEnd(quiet) { const S = SPK.s; if (!S) return; scene.remove(S.g); SPK.s = null; if (!quiet) gunFoley([[0, 70, 1.2, .08]]); }
+function spkMark(tr, goal) {                                         // a sign left on a trunk: an arrow cut into the bark, glowing faintly, pointing the way
+  const cv = document.createElement("canvas"); cv.width = cv.height = 64; const g = cv.getContext("2d"); g.strokeStyle = "rgba(255,210,140,.9)"; g.lineWidth = 6; g.beginPath(); g.moveTo(32, 54); g.lineTo(32, 12); g.moveTo(18, 26); g.lineTo(32, 10); g.lineTo(46, 26); g.stroke();
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(.5, .5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+  const dx = P.x - tr.x, dz = P.z - tr.z, l = Math.hypot(dx, dz) || 1, r = (tr.tr || .4) + .03; m.position.set(tr.x + dx / l * r, groundAt(tr.x, tr.z) + 1.5, tr.z + dz / l * r); m.lookAt(P.x, m.position.y, P.z);
+  const gx = goal[0] - tr.x, gz = goal[1] - tr.z, right = (gx * -dz + gz * dx) / l;   // which way round the trunk the goal lies, seen from you: lean the arrow that way
+  m.rotateZ(Math.max(-1.4, Math.min(1.4, -Math.atan2(right, (gx * -dx + gz * -dz) / l)))); scene.add(m); SPK.marks.push({ m, x: tr.x, z: tr.z });
+}
+function spkTick(dt) {                                               // (from geoTick, every frame on the land)
+  for (let i = SPK.marks.length - 1; i >= 0; i--) { const M = SPK.marks[i]; if (Math.hypot(M.x - P.x, M.z - P.z) > 600) { scene.remove(M.m); SPK.marks.splice(i, 1); } }
+  if (!VR_ON || state !== "play" || UNDER.on || UNDER.go || MP.dead > 0 || HV.skyfall) { if (SPK.s) spkEnd(true); return; }
+  const S = SPK.s, dev = typeof DEV !== "undefined" && DEV.ok;
+  if (!S) { if ((SPK.chk -= dt) > 0) return; SPK.chk = 30; const p = dev ? .1 : .006; if (Math.random() > p) return;
+    const night = NIGHT_K > .5, pool = night ? ["shade", "shade", "follow", "lamp", "lamp"] : ["follow", "still", "still", "cone"]; spkStart(pool[Math.floor(Math.random() * pool.length)]); return; }
+  S.age += dt; const g = S.g, t = performance.now() / 1000, dP = Math.hypot(S.x - P.x, S.z - P.z);
+  if (S.age > 240 || dP > 400) { spkEnd(true); return; }
+  if (S.kind === "shade" || S.kind === "still") {                     // there when you aren't looking; closer each time you look away; looked at, or lost from sight: gone
+    g.position.set(S.x, groundAt(S.x, S.z), S.z); g.rotation.y = Math.atan2(P.x - S.x, P.z - S.z);
+    const head = _spO.set(S.x, g.position.y + 2.1, S.z), [a] = spkGaze(head), seen = a < 55 && spkSeen(head);
+    if (S.kind === "shade") { if (seen && a < 16) { spkEnd(true); return; } g.visible = !(seen && a < 30); }
+    else { if (!seen && S.n > 0 && a < 50) { spkEnd(true); return; } g.visible = true; }   // (behind a tree from where you are: gone)
+    if (!seen) S.unseen += dt; else { if (S.unseen > 3) S.n++; S.unseen = 0; }
+    if (S.unseen > 3.2) { S.unseen = 0; const k = S.kind === "shade" ? 12 : 15, dx = P.x - S.x, dz = P.z - S.z, l = Math.hypot(dx, dz) || 1; S.x += dx / l * k; S.z += dz / l * k; S.n++; if (S.kind === "shade") { const a2 = Math.atan2(S.x - P.x, S.z - P.z) + S.side * .25; S.x = P.x + Math.sin(a2) * (l - k); S.z = P.z + Math.cos(a2) * (l - k); } }
+    if (dP < (S.kind === "shade" ? 22 : 28)) { buzz("L", .5, 300); buzz("R", .5, 300); gunFoley([[0, 55, 2, .25], [.4, 3000, .6, .015]]); spkEnd(true); }
+    return; }
+  if (S.kind === "follow") {                                          // behind you: footsteps that stop when you stop; turn round and it's behind a tree
+    const sp = Math.hypot(P.vx || 0, P.vz || 0), moving = (input.jx || input.jy) ? 1 : 0;
+    if (!S.hide) { const dx = P.x - S.x, dz = P.z - S.z, l = Math.hypot(dx, dz) || 1; if (l > 14 && moving) { S.x += dx / l * Math.min(l - 14, 5 * dt); S.z += dz / l * Math.min(l - 14, 5 * dt); }
+      if (moving && l < 30 && (S.stepT -= dt) <= 0) { S.stepT = .55; footstep("grass", .35); } }
+    g.position.set(S.x, groundAt(S.x, S.z), S.z); g.rotation.y = Math.atan2(P.x - S.x, P.z - S.z);
+    const head = _spO.set(S.x, g.position.y + 2, S.z), [a] = spkGaze(head);
+    if (S.hide) { g.visible = false; if (a > 100) { S.hide = null; } return; }
+    g.visible = a > 60;
+    if (a < 60) { const T = spkTree(S.x, S.z, 14); S.ducks++; if (!T || S.ducks >= 3) { const goal = spkGoal(); if (T && goal) spkMark(T, goal); spkEnd(true); return; }
+      const dx = T.x - P.x, dz = T.z - P.z, l = Math.hypot(dx, dz) || 1; S.x = T.x + dx / l * ((T.tr || .4) + .5); S.z = T.z + dz / l * ((T.tr || .4) + .5); S.hide = T; gunFoley([[0, 180, .15, .06]]); }
+    return; }
+  if (S.kind === "lamp") {                                            // a light that leads, and waits for you
+    const gx = S.goal[0] - S.x, gz = S.goal[1] - S.z, gl = Math.hypot(gx, gz) || 1, h = S.g.userData.h;
+    if (dP < 32 && gl > 40) { const k = Math.min(dP < 22 ? 6 : 3, gl) * dt; S.x += gx / gl * k; S.z += gz / gl * k; S.led += k; }
+    S.g.position.set(S.x, groundAt(S.x, S.z) + Math.sin(t * 1.3) * .15, S.z); h.material.opacity = .18 + .1 * Math.sin(t * 7) * Math.sin(t * 3.1);
+    if (dP < 9 || camera.fov < 40 || gl < 40 || S.led > 500) { spkEnd(); return; }
+    return; }
+  if (S.kind === "cone") {                                            // high up; it only moves when you aren't watching; out of sight too long and it's gone
+    g.position.set(S.x, groundAt(S.x, S.z) + S.y, S.z); const T = g.userData.t, pa = T.geometry.attributes.position;
+    for (let i = 0; i <= 20; i++) pa.setX(i, Math.sin(t * .8 + i * .3) * i * .15); pa.needsUpdate = true;
+    const [a] = spkGaze(g.position); if (a > 70) { S.off += dt; S.unseen += dt; } else { S.off = 0; if (S.unseen > 1.5) S.unseen = 0; }
+    if (S.unseen > 1.5 && S.unseen - dt <= 1.5) { const r = 30 + Math.random() * 50, b = Math.random() * 6.283; S.x += Math.cos(b) * r; S.z += Math.sin(b) * r; S.y += (Math.random() - .5) * 30; }
+    if (S.off > 3) spkEnd(true);
+  }
+}
 function geoMapTick(I, main, dt) {                              // (each frame while the map is up, on the globe)
-  if (main && edge("geoTog", Math.abs(main.sy))) { GEO.glOn = !GEO.glOn; buzz(set.hand === "right" ? "R" : "L", .2, 20); gunFoley(TOOL.click[GEO.glOn ? "on" : "off"]); }   // push the stick: map ↔ globe
+  if (main && edge("geoTog", Math.abs(main.sy))) { if (tmHas()) { if (GEO.tmOn) { GEO.tmOn = false; GEO.glOn = false; } else if (GEO.glOn) { GEO.glOn = false; GEO.tmOn = true; } else GEO.glOn = true; } else GEO.glOn = !GEO.glOn;   // push the stick: map ↔ globe (4.76: ↔ the treasure map)
+    buzz(set.hand === "right" ? "R" : "L", .2, 20); gunFoley(TOOL.click[GEO.glOn || GEO.tmOn ? "on" : "off"]); }
+  if (GEO.tmOn && tmHas()) { GEO.mz = 0; vrMap.material.opacity = 0; vrMap.material.transparent = true; const G0 = geoGlobe(); G0.visible = false; G0.userData.spin = 0; tmShow(I); return; }
   GEO.mz = GEO.glOn ? Math.max(.8, Math.min(1, GEO.mz + dt * 2.5)) : 0;
   const Gm = geoGlobe(), U = Gm.userData, k = smooth(.8, .97, GEO.mz);
   vrMap.material.opacity = 1 - k; vrMap.material.transparent = true; vrMap.material.depthWrite = k < .05;
@@ -13359,12 +13567,13 @@ function skullTick(dt) {
     if (SKULL.on && SKULL.C && SKULL.C.tg) { SKULL.devGo = 0; const C = SKULL.C, c = Math.cos(SKULL.yaw), sn = Math.sin(SKULL.yaw), lz = -.62 * C.R;
       P.x = SKULL.x + lz * sn; P.z = SKULL.z + lz * c; P.y = water + skBeachH(C, 0, lz) + .05; P.vy = 0; P.onGround = true; P.yaw = SKULL.yaw + Math.PI;
       vr.ox = P.x; vr.oz = P.z; vr.goodX = undefined; vr.lastL = null; vrBanner("Skull Rock: the way in is behind you, along the torches", 5, 3); } }
-  if (!S || state === "setup" || !G.c) { if (SKULL.g) SKULL.g.visible = false; SKULL.on = false; return; }
+  if (!S || state === "setup" || !G.c || !skullShown()) { if (SKULL.g) SKULL.g.visible = false; SKULL.on = false; return; }   // (4.76: not there at all till you have the treasure map)
   const o = glFromSphere(S.c, SKULL.o), o2 = glFromSphere(S.c2, SKULL.o2), d = Math.min(Math.hypot(o[0] - camera.position.x, o[1] - camera.position.z), Math.hypot(o[0] - P.x, o[1] - P.z));   // (4.59: P too: just back from the Underworld the camera is still down there)
   if (d > 7500) { if (SKULL.g) SKULL.g.visible = false; SKULL.on = false; return; }
   if (SKULL.g && SKULL.seed !== S.seed) { scene.remove(SKULL.g); SKULL.g = null; }   // (a new planet)
   if (!SKULL.g) { if (!SKULL.job || SKULL.jobSeed !== S.seed) { SKULL.job = skullBuildGen(S); SKULL.jobSeed = S.seed; } if (!SKULL.job.next().done) return; SKULL.job = null; }
   const g = SKULL.g; g.visible = true; SKULL.on = true; SKULL.x = o[0]; SKULL.z = o[1]; SKULL.yaw = Math.atan2(o2[0] - o[0], o2[1] - o[1]); g.position.set(o[0], water, o[1]); g.rotation.y = SKULL.yaw;
+  if (SKULL.C && SKULL.C.tg) tmWallTick(SKULL.C, dt || 0);   // (4.76) the wall at the back of the beach
   SKULL.t += dt || 0; const t = SKULL.t, fl = .82 + .1 * Math.sin(t * 7.3) + .06 * Math.sin(t * 13.1 + 1) + .04 * Math.sin(t * 2.1);   // the fire flickers
   const night0 = 1 - smooth(-6, 12, sunPos(G.lat || 0, set.month, hourNow).el); SKULL.inM.color.setScalar(fl * (.3 + .7 * Math.max(night0, STZ.k))); const night = 1 - smooth(-6, 12, sunPos(G.lat || 0, set.month, hourNow).el);
   const far = smooth(SKULL.Rr * 1.4, SKULL.Rr * 4, d);   // (the glow fades as you come close: up close the holes themselves glow)
@@ -13665,7 +13874,7 @@ function skBeachH(C, lx, lz) {                                       // the beac
 function skCaveHit(C, lx, lz, yl, out) {                             // out: [0 nothing | 1 floor | 2 wall, the floor's height, inside the tunnel proper]
   let wall = false, wf = 0; out[2] = false;
   { const s = C.z0 - lz; if (s > -.5 && s < C.L + 1.5) { const f = C.fm(s), lat = Math.abs(lx - C.xm(s));
-      if (yl > f - 1.6 && yl < f + C.crown + .7) { const cv = s > C.sOut - 2; if (lat < C.hw - .3) { out[0] = 1; out[1] = f; out[2] = cv; return out; } if (lat < C.hw + 2.5 && s > C.sIn - .3) { wall = true; wf = f; out[2] = cv; } } } }
+      if (yl > f - 1.6 && yl < f + C.crown + .7) { const cv = s > C.sOut - 2; if (C.shut && s > C.wS - .45 && s < C.wS + 3 && lat < C.hw + 2.5) { wall = true; wf = f; } else if (lat < C.hw - .3) { out[0] = 1; out[1] = f; out[2] = cv; return out; } if (lat < C.hw + 2.5 && s > C.sIn - .3) { wall = true; wf = f; out[2] = cv; } } } }   // (4.76: shut by the wall till the last chest)
   { const d = Math.hypot(lx - C.cx, lz - C.cz); if (d < C.Rc + 2.5 && yl > C.yJ - 1.6 && yl < C.yJ + 5.6) { if (d < C.Rc - .3) { out[0] = 1; out[1] = C.yJ; out[2] = true; return out; } wall = true; wf = C.yJ; out[2] = true; } }
   for (const P of C.ways) { const rk = skRoomHit(P, lx, lz, yl, out); if (rk === 1) return out; if (rk === 2) { wall = true; wf = out[1]; }   // (4.59) the rooms at the ends
     const w = skWayNear(P, lx, lz); if (!w || w[1] > P.L + .9) continue; const lat = w[0], f = skWayF(P, w[1]);                                  // the winding ways

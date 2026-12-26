@@ -8,7 +8,7 @@ from playwright.async_api import async_playwright
 PC = re.search(r'PC = """(.*?)"""', open(sys.path[0] + "/test_357.py").read(), re.S).group(1)
 SETUP = """(seed) => { window.FREEZE = true; D.renderer.setAnimationLoop(null); D.setSeed(seed); D.setVR(true); D.vr.on = true; D.setMode('hunt'); D.MP.code = ''; D.set.geoNet = false;
   Object.assign(D.set, { env: 'climate', land: 'natural', lat: 40, hemi: 1, month: 6, hour: 11, weather: 'clear', density: .6, rough: .5, dino: false }); D.set.huntMap = 'globe'; D.mapRules();
-  D.generate(); D.state = 'play'; D.STZ.off = true; D.geoTeleport(D.GLOBE.skull.c);
+  D.generate(); D.state = 'play'; D.STZ.off = true; D.SKULL.show = true; D.geoTeleport(D.GLOBE.skull.c);   // (4.76: shown and open, as if the treasure map were done)
   for (let i = 0; i < 600 && !(D.SKULL.on && D.SKULL.C && D.SKULL.C.tg); i++) D.skullTick(1 / 30);
   const S = D.SKULL, C = S.C, c = Math.cos(S.yaw), s = Math.sin(S.yaw); window.W = (lx, lz) => [S.x + lx * c + lz * s, S.z - lx * s + lz * c];
   const b = W(0, -.62 * C.R); D.P.x = b[0]; D.P.z = b[1]; D.P.y = D.water + D.skBeachH(C, 0, -.62 * C.R) + .05; D.P.vy = 0; D.P.onGround = true; return { on: S.on, R: +C.R.toFixed(1), torches: C.tg.length }; }"""
