@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.76";              // Just Trees
+const VERSION = "4.77";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -3382,7 +3382,7 @@ function perfApply() {                                             // what's swi
   O.treesWas = !!O.trees;
   for (const t of tiles) { if (t.lo) t.lo.visible = !O.cards; if (t.group && t.group.children[0]) t.group.children[0].visible = !O.ground; }
   if (ENDLESS && ENDLESS.far) ENDLESS.far.visible = !O.far; if (ENDLESS && ENDLESS.water) ENDLESS.water.visible = !O.water;
-  if (animalGroup) { animalGroup.visible = !O.animals; animalGroup.matrixWorldAutoUpdate = !O.animals; } if (sky) sky.visible = !O.sky && (!UNDER.on || !!(UNDER.cur && UNDER.cur.hv === "heaven"));   // (hidden animals: their parts aren't even worked out)
+  if (animalGroup) { animalGroup.visible = !O.animals; animalGroup.matrixWorldAutoUpdate = !O.animals; } if (sky) sky.visible = !O.sky && (!UNDER.on || !!(UNDER.cur && (UNDER.cur.hv === "heaven" || UNDER.cur.dn)));   // (hidden animals: their parts aren't even worked out)
   if (O.rocks || O.rocksWas) { if (NEAR) for (const NS of [NEAR.small, NEAR.mid]) for (const it of NS.items) if (it.mesh) it.mesh.visible = !O.rocks && it.mesh.count > 0;
     if (world) world.traverse(o => { if (o.isMesh && o.material && o.material.userData && o.material.userData.rock) o.visible = !O.rocks; }); }
   O.rocksWas = !!O.rocks;
@@ -5432,13 +5432,27 @@ function spkTree(x, z, r) {                                          // a tree t
   for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const L = obstacles.get(obK(cx + i, cz + j)); if (!L) continue; for (const o of L) if (!o.soft && o.tr !== undefined) { const d = Math.hypot(o.x - x, o.z - z); if (d < r && d < bd) { bd = d; best = o; } } }
   return best;
 }
-function spkFigure(pale) {
-  const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: pale ? 0x9a9a96 : 0x050506 }), parts = [];
-  const add = (geo, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
-  add(new THREE.CylinderGeometry(.16, .22, 1.5, 8), 0, 1.25, 0); add(new THREE.SphereGeometry(.17, 10, 8).scale(.9, 1.15, .95), 0, 2.15, 0);
-  for (const s of [-1, 1]) { const a = add(new THREE.CylinderGeometry(.045, .035, 1.25, 6), s * .25, 1.35, 0); a.rotation.z = s * .08; add(new THREE.CylinderGeometry(.06, .045, 1.0, 6), s * .09, .45, 0); }
-  if (pale) { const e = new THREE.MeshBasicMaterial({ color: 0x101010 }); for (const s of [-1, 1]) { const o = new THREE.Mesh(new THREE.SphereGeometry(.035, 6, 5), e); o.position.set(s * .06, 2.18, .14); g.add(o); } }
-  g.traverse(o => { o.frustumCulled = false; }); return g;
+function spkFigure(pale) {                                           // a person, nearly: too tall or too thin, arms too long, sometimes one too many, the head not quite right
+  const g = new THREE.Group(), body = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: pale ? 0x9a9a96 : 0x050506 }), r = Math.random;
+  const tall = 1 + r() * .45, thin = .7 + r() * .35, arm = 1.1 + r() * .7, arms = r() < .3 ? 3 : 2; g.add(body); body.scale.set(thin, tall, thin);
+  const add = (geo, x, y, z, P2 = body) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); P2.add(o); return o; };
+  add(new THREE.CylinderGeometry(.16, .22, 1.5, 8), 0, 1.25, 0);
+  const head = new THREE.Group(); head.position.set(0, 2.15, 0); head.rotation.z = (r() - .5) * .5; body.add(head); add(new THREE.SphereGeometry(.17, 10, 8).scale(.9, 1.15 + r() * .4, .95), 0, 0, 0, head);
+  for (let i = 0; i < arms; i++) { const s = i === 2 ? (r() < .5 ? -1 : 1) : (i ? 1 : -1), a = add(new THREE.CylinderGeometry(.045, .03, 1.25 * arm, 6), s * (.25 + (i === 2 ? .06 : 0)), 1.9 - .62 * arm - (i === 2 ? .25 : 0), i === 2 ? -.05 : 0); a.rotation.z = s * (.08 + (i === 2 ? .3 : 0)); }
+  for (const s of [-1, 1]) add(new THREE.CylinderGeometry(.06, .045, 1.0, 6), s * .09, .45, 0);
+  if (pale) { const e = new THREE.MeshBasicMaterial({ color: 0x101010 }); for (const s of [-1, 1]) { const o = new THREE.Mesh(new THREE.SphereGeometry(.035, 6, 5), e); o.position.set(s * .06, .03, .14); head.add(o); } }
+  g.userData.head = head; g.userData.body = body; g.traverse(o => { o.frustumCulled = false; }); return g;
+}
+function spkGlitch(S, dt) {                                          // now and then it's wrong for a moment: gone for a frame, in two places, stretched, its head turned round, jumped a little
+  const g = S.g, U = g.userData; if (!U.head) return; S.gl = (S.gl === undefined ? 1 + Math.random() * 3 : S.gl) - dt;
+  if (S.gl <= 0) { S.gl = .5 + Math.random() * (S.kind === "still" ? 6 : 3); const q = Math.random(); S.gk = q < .28 ? "blink" : q < .46 ? "jit" : q < .64 ? "stretch" : q < .82 ? "head" : "double"; S.gt = 0; }
+  if (!S.gk) return; S.gt += dt; const T = { blink: .07, jit: .06, stretch: .14, head: .45, double: .09 }[S.gk];
+  if (S.gk === "blink") g.visible = false;
+  if (S.gk === "jit") g.position.x += (Math.random() - .5) * .6;
+  if (S.gk === "stretch") U.body.scale.y *= 1.35;
+  if (S.gk === "head") U.head.rotation.y = Math.PI;
+  if (S.gk === "double") { if (!S.ghost) { S.ghost = g.clone(); scene.add(S.ghost); } S.ghost.visible = g.visible; S.ghost.position.copy(g.position).add(_spO.set(.9, 0, .4)); S.ghost.rotation.copy(g.rotation); }
+  if (S.gt > T) { if (S.gk === "stretch") U.body.scale.y /= 1.35; if (S.gk === "head") U.head.rotation.y = 0; if (S.ghost) { scene.remove(S.ghost); S.ghost = null; } S.gk = null; }
 }
 function spkStart(kind) {
   const night = NIGHT_K > .5, f = _spF.set(0, 0, -1).applyQuaternion(camera.quaternion), yaw = Math.atan2(f.x, f.z); let S = null;
@@ -5448,12 +5462,13 @@ function spkStart(kind) {
   if (kind === "lamp") { const [x, z] = at(0, 40); const g = new THREE.Group(), l = new THREE.Mesh(new THREE.SphereGeometry(.12, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.6, .6), toneMapped: false })), h = new THREE.Mesh(new THREE.SphereGeometry(.6, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1, .4), transparent: true, opacity: .25, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); l.position.y = 1.3; h.position.y = 1.3; g.add(l, h); g.userData.h = h;
     S = { kind, x, z, g, led: 0, wait: 0, goal: spkGoal() }; if (!S.goal) return; }
   if (kind === "still") { const [x, z] = at((Math.random() - .5) * 60, 130 + Math.random() * 50); S = { kind, x, z, g: spkFigure(true), unseen: 0, n: 0 }; }
+  if (kind === "echo") { const T = SPK.trail, i = T.length - 25; if (i < 0) return; const q = T[i]; if (Math.hypot(q[0] - P.x, q[1] - P.z) < 35) return; S = { kind, x: q[0], z: q[1], g: spkFigure(Math.random() < .3), i, n: 0, gone: 0 }; }
   if (kind === "cone") { const [x, z] = at((Math.random() - .5) * 50, 350 + Math.random() * 200); const g = new THREE.Group(), m = new THREE.MeshLambertMaterial({ color: 0x8a8c90 });
     const c = new THREE.Mesh(new THREE.ConeGeometry(9, 22, 20).rotateX(Math.PI), m); g.add(c); const pts = []; for (let i = 0; i <= 20; i++) pts.push(new THREE.Vector3(0, -11 - i * 2.5, 0));
     const t = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x2a2a2a })); g.add(t); g.userData.t = t; S = { kind, x, z, y: 160 + Math.random() * 120, g, off: 0, unseen: 0 }; }
   if (!S) return; S.age = 0; S.g.traverse(o => { o.frustumCulled = false; }); scene.add(S.g); SPK.s = S; SPK.seen++;
 }
-function spkEnd(quiet) { const S = SPK.s; if (!S) return; scene.remove(S.g); SPK.s = null; if (!quiet) gunFoley([[0, 70, 1.2, .08]]); }
+function spkEnd(quiet) { const S = SPK.s; if (!S) return; scene.remove(S.g); if (S.ghost) scene.remove(S.ghost); SPK.s = null; if (!quiet) gunFoley([[0, 70, 1.2, .08]]); }
 function spkMark(tr, goal) {                                         // a sign left on a trunk: an arrow cut into the bark, glowing faintly, pointing the way
   const cv = document.createElement("canvas"); cv.width = cv.height = 64; const g = cv.getContext("2d"); g.strokeStyle = "rgba(255,210,140,.9)"; g.lineWidth = 6; g.beginPath(); g.moveTo(32, 54); g.lineTo(32, 12); g.moveTo(18, 26); g.lineTo(32, 10); g.lineTo(46, 26); g.stroke();
   const m = new THREE.Mesh(new THREE.PlaneGeometry(.5, .5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
@@ -5462,18 +5477,26 @@ function spkMark(tr, goal) {                                         // a sign l
   m.rotateZ(Math.max(-1.4, Math.min(1.4, -Math.atan2(right, (gx * -dx + gz * -dz) / l)))); scene.add(m); SPK.marks.push({ m, x: tr.x, z: tr.z });
 }
 function spkTick(dt) {                                               // (from geoTick, every frame on the land)
+  if ((SPK.trT = (SPK.trT || 0) - dt) <= 0) { SPK.trT = 2; const T = SPK.trail || (SPK.trail = []), q = T[T.length - 1]; if (!q || Math.hypot(q[0] - P.x, q[1] - P.z) > 3) { T.push([P.x, P.z]); if (T.length > 80) T.shift(); } }   // (where you've walked)
   for (let i = SPK.marks.length - 1; i >= 0; i--) { const M = SPK.marks[i]; if (Math.hypot(M.x - P.x, M.z - P.z) > 600) { scene.remove(M.m); SPK.marks.splice(i, 1); } }
   if (!VR_ON || state !== "play" || UNDER.on || UNDER.go || MP.dead > 0 || HV.skyfall) { if (SPK.s) spkEnd(true); return; }
   const S = SPK.s, dev = typeof DEV !== "undefined" && DEV.ok;
   if (!S) { if ((SPK.chk -= dt) > 0) return; SPK.chk = 30; const p = dev ? .1 : .006; if (Math.random() > p) return;
-    const night = NIGHT_K > .5, pool = night ? ["shade", "shade", "follow", "lamp", "lamp"] : ["follow", "still", "still", "cone"]; spkStart(pool[Math.floor(Math.random() * pool.length)]); return; }
+    const night = NIGHT_K > .5, pool = night ? ["shade", "shade", "follow", "lamp", "lamp", "echo"] : ["follow", "still", "still", "cone", "echo"]; spkStart(pool[Math.floor(Math.random() * pool.length)]); return; }
   S.age += dt; const g = S.g, t = performance.now() / 1000, dP = Math.hypot(S.x - P.x, S.z - P.z);
   if (S.age > 240 || dP > 400) { spkEnd(true); return; }
+  if (S.kind === "echo") {                                            // standing where you were a while ago, facing you; looked at, it's gone, and later it's where you were more recently
+    g.position.set(S.x, groundAt(S.x, S.z), S.z); g.rotation.y = Math.atan2(P.x - S.x, P.z - S.z);
+    const head = _spO.set(S.x, g.position.y + 2.1, S.z), [a] = spkGaze(head), seen = a < 20 && spkSeen(head);
+    if (S.gone > 0) { g.visible = false; if ((S.gone -= dt) <= 0) { const T = SPK.trail, j = Math.min(T.length - 6, S.i + 6 + Math.floor(Math.random() * 5)); if (j <= S.i || ++S.n > 3) { spkEnd(true); return; } S.i = j; S.x = T[j][0]; S.z = T[j][1]; } return; }
+    g.visible = true; if (seen) { S.gone = 8 + Math.random() * 20; g.visible = false; }
+    spkGlitch(S, dt); return; }
   if (S.kind === "shade" || S.kind === "still") {                     // there when you aren't looking; closer each time you look away; looked at, or lost from sight: gone
     g.position.set(S.x, groundAt(S.x, S.z), S.z); g.rotation.y = Math.atan2(P.x - S.x, P.z - S.z);
     const head = _spO.set(S.x, g.position.y + 2.1, S.z), [a] = spkGaze(head), seen = a < 55 && spkSeen(head);
     if (S.kind === "shade") { if (seen && a < 16) { spkEnd(true); return; } g.visible = !(seen && a < 30); }
     else { if (!seen && S.n > 0 && a < 50) { spkEnd(true); return; } g.visible = true; }   // (behind a tree from where you are: gone)
+    spkGlitch(S, dt);
     if (!seen) S.unseen += dt; else { if (S.unseen > 3) S.n++; S.unseen = 0; }
     if (S.unseen > 3.2) { S.unseen = 0; const k = S.kind === "shade" ? 12 : 15, dx = P.x - S.x, dz = P.z - S.z, l = Math.hypot(dx, dz) || 1; S.x += dx / l * k; S.z += dz / l * k; S.n++; if (S.kind === "shade") { const a2 = Math.atan2(S.x - P.x, S.z - P.z) + S.side * .25; S.x = P.x + Math.sin(a2) * (l - k); S.z = P.z + Math.cos(a2) * (l - k); } }
     if (dP < (S.kind === "shade" ? 22 : 28)) { buzz("L", .5, 300); buzz("R", .5, 300); gunFoley([[0, 55, 2, .25], [.4, 3000, .6, .015]]); spkEnd(true); }
@@ -5481,11 +5504,12 @@ function spkTick(dt) {                                               // (from ge
   if (S.kind === "follow") {                                          // behind you: footsteps that stop when you stop; turn round and it's behind a tree
     const sp = Math.hypot(P.vx || 0, P.vz || 0), moving = (input.jx || input.jy) ? 1 : 0;
     if (!S.hide) { const dx = P.x - S.x, dz = P.z - S.z, l = Math.hypot(dx, dz) || 1; if (l > 14 && moving) { S.x += dx / l * Math.min(l - 14, 5 * dt); S.z += dz / l * Math.min(l - 14, 5 * dt); }
+      else if (!moving && l < 30) { S.x -= dx / l * .6 * dt; S.z -= dz / l * .6 * dt; }   // (you stop: it backs away, still facing you)
       if (moving && l < 30 && (S.stepT -= dt) <= 0) { S.stepT = .55; footstep("grass", .35); } }
     g.position.set(S.x, groundAt(S.x, S.z), S.z); g.rotation.y = Math.atan2(P.x - S.x, P.z - S.z);
     const head = _spO.set(S.x, g.position.y + 2, S.z), [a] = spkGaze(head);
     if (S.hide) { g.visible = false; if (a > 100) { S.hide = null; } return; }
-    g.visible = a > 60;
+    g.visible = a > 60; spkGlitch(S, dt);
     if (a < 60) { const T = spkTree(S.x, S.z, 14); S.ducks++; if (!T || S.ducks >= 3) { const goal = spkGoal(); if (T && goal) spkMark(T, goal); spkEnd(true); return; }
       const dx = T.x - P.x, dz = T.z - P.z, l = Math.hypot(dx, dz) || 1; S.x = T.x + dx / l * ((T.tr || .4) + .5); S.z = T.z + dz / l * ((T.tr || .4) + .5); S.hide = T; gunFoley([[0, 180, .15, .06]]); }
     return; }
@@ -8326,7 +8350,7 @@ function dreamWisps(I, on, dt) {
    the centre of the world. Each one smaller than the one above. Everything comes from the planet's seed, so everyone in the room finds
    the same underworld; it's built the moment someone goes in. Underground you're out of the land above (and the others only see you
    if they're down on the same level). ---- */
-const UG_LEVEL = 50, UG_RATE = .05, UG_X = 20000, UG_Z = 20000, UG_Y = [0, -3000, -3700, -4300, -5200, -9000, 6000, 9000, 12000];   // (4.72: 6-8 up high: heaven, the mothership, the alien moon)   // where each level sits (far off, far down: out of the way of the land)
+const UG_LEVEL = 50, UG_RATE = .05, UG_X = 20000, UG_Z = 20000, UG_Y = [0, -3000, -3700, -4300, -5200, -9000, 6000, 9000, 12000, -14000];   // (4.72: 6-8 up high: heaven, the mothership, the alien moon)   // where each level sits (far off, far down: out of the way of the land)
 const UNDER = { on: false, idx: 0, cur: null, L: [], surf: null, fade: 0, go: null, snd: null, pt: new Map(), scanT: 0, labP: null, seen: false, keep: null };
 const ugOK = () => vr.on && (geoNet() || GEO.lab);
 const ugSees = () => GEO.lab || (GEO.found ? GEO.found.size : 0) >= UG_LEVEL;
@@ -9708,7 +9732,7 @@ function hvMove(L, dt) {
   if (hvClimb(L, I, dt)) return;
   let mx = input.jx, my = input.jy, mag = Math.hypot(mx, my); if (mag > 1) { mx /= mag; my /= mag; mag = 1; } if (HV.lock > 0 || UNDER.go) mag = 0;
   const speed = (input.run ? VR_FOOT.run : VR_FOOT.walk) * geoSpeedMul() * mag, here = L.hfn ? null : hvShapeAt(L, lx0, lz0, y0);
-  const ok = (nx, nz) => { if (L.hfn) return Math.hypot(nx, nz) < L.rim;
+  const ok = (nx, nz) => { if (L.hfn) return Math.hypot(nx, nz) < L.rim && (L.wmin === undefined || L.hfn(nx, nz) > L.wmin) && !(L.tgrid && dnTreeHit(L, nx, nz));   // (4.77: not into deep water, not through the trunks)
     for (const S of L.S) if (!S.float && S.y > y0 + .6 && hvIn(S, nx, nz)) return false;
     if (L.lab && hvLabHit(L, nx, nz)) return false;
     if (here && here.rail && hvFloor(L, nx, nz, y0) < y0 - .6) return false; return true; };
@@ -10118,6 +10142,243 @@ function hvShotMesh(kind) {
   if (kind === "plasma") return new THREE.Mesh(new THREE.SphereGeometry(.1, 10, 8).scale(1, 1, 2), gl(new THREE.Color(.4, 2.8, 1)));
   return new THREE.Mesh(hwCyl(.02, .02, 1.8, .9, -.9, 5), gl(new THREE.Color(2.2, .6, 2.8)));
 }
+/* ---- (4.77) The third way: a cave of roots and the green portal, and beyond it the island of the dinosaurs. A ring of jungle islands
+   round a giant volcano, ridges of roots splitting off it down to the sea; trees twice the size; every dinosaur half as big again; crocodiles
+   from the age of dinosaurs, giant hippos, baboons in the trees and bouncing round the ground, raptor packs, a T. rex; birds, crickets,
+   roars in the distance; earthquakes. The mission: five amber stones to the old altar; then the King comes. Die and you wake on Earth. ---- */
+function skBuildDino(C, P, g) {                                     // the root cave at the end of the third way
+  const G = skRoomGroup(P, g), R = P.R, y0 = P.yR, rnd = mulberry32(P.W.seed * 131 + 7), Lr = { amb: [.05, .085, .055] }; ugLights(Lr);
+  const cz = -R.vc, vf = R.vc + R.Rr - 1.9;
+  for (const a of [-2, 2]) { const r = R.Rr - .7; ugLight(Lr, Math.sin(a) * r, y0 + 2.1, cz - Math.cos(a) * r, [1.4, .85, .45], 1, 3.2); }
+  ugLight(Lr, 0, y0 + 2, -(vf - .6), [.2, 1.6, .5], 1.4, 3.8); ugLight(Lr, 0, y0 + 6, cz, [.3, .6, .35], .5, 7);
+  const B = ugBuilder(Lr), rad = (az, h) => R.Rr * (1 + .12 * (skNoise(Math.sin(az) * 3, h * .4, Math.cos(az) * 3, 47) - .2) + .06 * skNoise(Math.sin(az) * 9, h, Math.cos(az) * 9, 49));
+  const rows = [0, .9, 1.8, 2.7, 3.6, 4.9, 6.2, 7.3, 8.1, 8.6], rk = [1, 1, 1, 1, 1, .93, .78, .58, .34, .06], na = 56, half = Math.asin((C.hw + .45) / R.Rr);
+  const pt = (i, j) => { const az = (i / na) * 6.2832 - Math.PI, r = rad(az, rows[j]) * rk[j]; return [Math.sin(az) * r, y0 + rows[j], cz + Math.cos(az) * r]; };
+  for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < na; i++) { const azm = ((i + .5) / na) * 6.2832 - Math.PI, vm = (rows[j] + rows[j + 1]) / 2;
+    if (vm < C.crown + .3 && Math.abs(azm) < half) continue;
+    const a = pt(i, j), b = pt(i + 1, j), c = pt(i + 1, j + 1), d = pt(i, j + 1), mx = (a[0] + c[0]) / 2, my = (a[1] + c[1]) / 2, mz = (a[2] + c[2]) / 2, nl = Math.hypot(-mx, y0 + 3 - my, cz - mz);
+    ugQ(B, "cata", a, b, c, d, [-mx / nl, (y0 + 3 - my) / nl, (cz - mz) / nl], 3, 3); }
+  for (let i = -7; i < 7; i++) for (let j = -7; j < 7; j++) { const x0 = i * 1.5, z0 = cz + j * 1.5; if (Math.hypot(x0 + .75, z0 + .75 - cz) > R.Rr + .4) continue; ugQ(B, "dust", [x0, y0, z0], [x0 + 1.5, y0, z0], [x0 + 1.5, y0, z0 + 1.5], [x0, y0, z0 + 1.5], [0, 1, 0], 2.5, 2.5); }
+  ugFinish(B, G);
+  const root = new THREE.MeshBasicMaterial({ color: 0x3a2a18 }), moss = new THREE.MeshBasicMaterial({ color: 0x2a4a22 });
+  for (let i = 0; i < 26; i++) { const az = (rnd() - .5) * 2 * Math.PI; if (Math.abs(az) < half + .2) continue; const r0 = rad(az, 7) * .6, pts = [];   // roots down the walls from the roof
+    for (let k = 0; k <= 6; k++) { const h = 8.2 - k * 1.4, r = rad(az, Math.max(0, h)) * (h > 4.9 ? rk[Math.min(9, Math.round(h))] || .8 : 1) - .25, a2 = az + Math.sin(k + i) * .08; pts.push(new THREE.Vector3(Math.sin(a2) * Math.min(r, r0 + k * 1.5), y0 + Math.max(.05, h), cz + Math.cos(a2) * Math.min(r, r0 + k * 1.5))); }
+    G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, .08 + rnd() * .14, 6), i % 4 ? root : moss)); }
+  for (let i = 0; i < 40; i++) { const a = rnd() * 6.283, d = rnd() * R.Rr * .8, x = Math.sin(a) * d, z = cz + Math.cos(a) * d, l = .6 + rnd() * 2.2, y = y0 + 8.3 - d / R.Rr * 4;   // roots hanging from the roof
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(.015, .04, l, 5), root); m.position.set(x, y - l / 2, z); G.add(m); }
+  const mush = new THREE.MeshBasicMaterial({ color: new THREE.Color(.3, 1.6, 1.1), toneMapped: false });
+  for (let i = 0; i < 24; i++) { const a = rnd() * 6.283, d = R.Rr - 1 - rnd() * 1.5, s = .06 + rnd() * .1, m = new THREE.Mesh(new THREE.SphereGeometry(s, 8, 5, 0, 6.283, 0, Math.PI / 2), mush); m.position.set(Math.sin(a) * d, y0 + .02 + rnd() * 1.5 * (rnd() < .3 ? 1 : 0), cz + Math.cos(a) * d); G.add(m); }
+  const zf = -vf, ow = 1.2, oh = 3.3;                                 // the green portal in an arch of roots
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(ow * 2 + .2, oh + .9), new THREE.MeshBasicMaterial({ color: 0x020402 })); back.position.set(0, y0 + (oh + .9) / 2, zf - .35); G.add(back);
+  const pm = new THREE.Mesh(new THREE.PlaneGeometry(ow * 2, oh + .7), skPortalMat(2)); pm.position.set(0, y0 + (oh + .7) / 2, zf - .05); pm.renderOrder = 3; G.add(pm);
+  for (let k = 0; k < 5; k++) { const t = new THREE.Mesh(new THREE.TorusGeometry(ow + .25 + k * .12, .1 + rnd() * .06, 6, 20, Math.PI), k % 2 ? root : moss); t.position.set((rnd() - .5) * .1, y0 + oh * .55, zf + .05 + k * .04); t.scale.y = 1.25; G.add(t); }
+  for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.18, .3, oh * .6, 7), root); c.position.set(s * (ow + .35), y0 + oh * .3, zf + .05); G.add(c); }
+  const [px, pz] = skRL(P, 0, vf - .05); C.dportal = { m: pm, x: px, z: pz, y: y0 + 1.5, P, open: 0 };
+  return G;
+}
+function skPlugs(C, g) {                                             // the stone that shuts the third way (and the side way that crosses into it) till Hell and Heaven are both beaten
+  const out = [], mk = (x, z, f, dx, dz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(2 * C.hw + 1.2, C.crown + 1, .8), new THREE.MeshBasicMaterial({ map: ugTex("cata"), color: 0x8a7a68 })); m.position.set(x, f + (C.crown + 1) / 2 - .2, z); m.rotation.y = Math.atan2(dx, dz); g.add(m); out.push(m); };
+  const P = C.ways.find(W => W.room === "dino"); if (P) { const a = P.pts[2], b = P.pts[3]; mk(a.x, a.z, a.f, b.x - a.x, b.z - a.z); }
+  for (const B of C.br) if (B.dEnd !== undefined) { const i = Math.max(1, Math.min(B.pts.length - 2, Math.round(B.dEnd ? B.dEnd - 2.5 : 2.5))), a = B.pts[i], b = B.pts[i + 1]; mk(a.x, a.z, a.f, b.x - a.x, b.z - a.z); }
+  return out;
+}
+/* ---- the island ---- */
+const DN = { amber: 0, placed: 0, stones: [], king: null, quakeT: 60, quake: 0, rocks: [], birdT: 2, spawnT: 0, won: false, wakeT: 0 };
+const DN_R = { volc: 430, crater: 46, isl: [[640, -.5, 110], [700, .7, 90], [660, 1.9, 120], [720, 3.1, 80], [650, 4.3, 100], [690, 5.4, 95]] };
+const DN_ROOTS = (() => {                                            // the ridges of roots off the volcano: seven, each splitting as it goes down to the sea
+  const r = mulberry32(9177), segs = [];
+  const grow = (x, z, a, len, w, h, depth) => { const x2 = x + Math.sin(a) * len, z2 = z + Math.cos(a) * len; segs.push([x, z, x2, z2, w, h]);
+    if (depth < 3) { const n = depth === 0 ? 2 : r() < .7 ? 2 : 1; for (let i = 0; i < n; i++) grow(x2, z2, a + (i ? 1 : -1) * (.25 + r() * .35), len * (.6 + r() * .2), w * .72, h * .7, depth + 1); } };
+  for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283 + r() * .3; grow(Math.sin(a) * 60, Math.cos(a) * 60, a, 130 + r() * 40, 16, 40, 0); }
+  return segs;
+})();
+const DN_ALT = [-48, 336];
+function dnH(x, z) { const da = Math.hypot(x - DN_ALT[0], z - DN_ALT[1]); if (da > 34) return dnH0(x, z); const c = DN.altarH ?? (DN.altarH = dnH0(DN_ALT[0], DN_ALT[1]) + 2); return lerp(c, dnH0(x, z), smooth(13, 34, da)); }   // (the altar stands on a level place)
+function dnH0(x, z) {                                                // the ground: the volcano, its roots, the islands, the sandbars, the sea floor
+  const d = Math.hypot(x, z), n = ugF(x * .01, z * .01, 171), n2 = ugN(x * .05, z * .05, 173);
+  let h = -14 + n * 6;
+  const rc = DN_R.crater, dv = Math.max(d, rc), vk = Math.max(0, 1 - dv / (DN_R.volc + 60 * (n - .5))); h = Math.max(h, -10 + 430 * Math.pow(vk, 2.1) + 8 * n2 * vk);   // the cone, cut off flat at the crater's rim
+  if (d < rc) h += 5 * Math.sin(d / rc * 3.14) - 75 * (1 - (d / rc) ** 2);                                                     // the crater: a lip, then down into the bowl
+  for (const s of DN_ROOTS) { const dx = s[2] - s[0], dz = s[3] - s[1], L2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / L2)), qx = s[0] + dx * t, qz = s[1] + dz * t, dd = Math.hypot(x - qx, z - qz);
+    if (dd < s[4] * 2.2) { const base = -10 + 430 * Math.pow(Math.max(0, 1 - Math.hypot(qx, qz) / DN_R.volc), 2.1); h = Math.max(h, Math.max(base, 2) + s[5] * (1 - t * .35) * Math.exp(-(dd * dd) / (s[4] * s[4] * .5))); } }   // a ridge, like a great root
+  for (const [r, a, R] of DN_R.isl) { const ix = Math.sin(a) * r, iz = Math.cos(a) * r, di = Math.hypot(x - ix, z - iz), k = Math.max(0, 1 - di / (R * (1 + .25 * (n - .5)))); if (k > 0) h = Math.max(h, -6 + 46 * Math.pow(k, 1.3) + 6 * n2 * k);
+    const t = Math.max(0, Math.min(1, (x * ix + z * iz) / (r * r))), qx = ix * t, qz = iz * t, db = Math.hypot(x - qx, z - qz); if (t > .55 && t < .95 && db < 9) h = Math.max(h, -.55 + .3 * n2); }   // (a sandbar out to it)
+  if (Math.hypot(x, z - 470) < 30) h = Math.max(h, lerp(h, 2.2, smooth(30, 18, Math.hypot(x, z - 470))));   // (a beach where you come in)
+  return h;
+}
+function dnLevel(idx) {
+  const L = { idx, Y: UG_Y[idx], fy: 0, amb: [.3, .3, .3], fogC: 0x9aa890, fog: [60, 900], step: "grass", doors: [], rects: [], name: "dino", dn: 1, mats: [], S: [], walls: [], arrive: {}, hfn: dnH, rim: 900, wmin: -1.1 };
+  ugLights(L); L.arrive.top = { x: 0, z: 476, yaw: 0 };
+  L.altar = DN_ALT.slice(); const r = mulberry32(4401), spots = [];
+  spots.push([Math.sin(.4) * DN_R.crater * 1.25, Math.cos(.4) * DN_R.crater * 1.25]);                                        // on the crater's rim
+  for (const k of [1, 4]) { const [rr, a, R] = DN_R.isl[k]; spots.push([Math.sin(a) * rr + R * .2, Math.cos(a) * rr - R * .15]); }   // two out on islands
+  const s = DN_ROOTS[3]; spots.push([s[2], s[3]]);                                                                             // the end of a great root
+  spots.push([-230, 120]);                                                                                                      // deep in the jungle
+  L.amber = spots.map(([x, z]) => { for (let k = 0; k < 40 && dnH(x, z) < 1; k++) { x *= .97; z *= .97; } return [x, z]; });
+  const T = []; for (let i = 0; i < 6000 && T.length < 420; i++) { const a = r() * 6.283, d = 60 + Math.sqrt(r()) * 760, x = Math.sin(a) * d, z = Math.cos(a) * d, h = dnH(x, z);   // the giant trees
+    if (h < 3 || h > 230) continue; const sl = Math.hypot(dnH(x + 3, z) - h, dnH(x, z + 3) - h) / 3; if (sl > .7) continue; if (Math.hypot(x - L.altar[0], z - L.altar[1]) < 22 || Math.hypot(x, z - 476) < 16) continue;
+    if (T.some(t => Math.hypot(t[0] - x, t[1] - z) < 9)) continue; T.push([x, z, h, 1.2 + r() * 1.3, 32 + r() * 26]); }
+  L.trees = T; L.tgrid = new Map(); for (const t of T) { const k = Math.floor(t[0] / 16) + "," + Math.floor(t[1] / 16); if (!L.tgrid.has(k)) L.tgrid.set(k, []); L.tgrid.get(k).push(t); }
+  return L;
+}
+function dnTreeHit(L, x, z) { const gx = Math.floor(x / 16), gz = Math.floor(z / 16); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const A = L.tgrid.get((gx + i) + "," + (gz + j)); if (A) for (const t of A) if (Math.hypot(t[0] - x, t[1] - z) < t[3] + .4) return true; } return false; }
+function dnMesh(L, group) {
+  const N = 260, S = 1800, geo = new THREE.PlaneGeometry(S, S, N, N); geo.rotateX(-Math.PI / 2); const pa = geo.attributes.position;
+  for (let i = 0; i < pa.count; i++) pa.setY(i, dnH(pa.getX(i), pa.getZ(i)));
+  const g = geo.toNonIndexed(); bonePaint(g, (x, y, z, nx, ny) => { const n = .85 + .3 * ugN(x * .12, z * .12, 177), k = .5 + .5 * Math.max(0, ny), sl = 1 - ny;
+    let c = y < 1.6 ? [.78, .7, .5] : y < 3 ? [.5, .55, .3] : [.16 + .1 * n, .34 + .14 * n, .12];                               // sand, then jungle
+    if (sl > .45 || y > 200) c = [.32, .28, .24]; if (y > 300) c = [.2, .18, .17]; if (y < -1) c = [.45, .42, .32];
+    const dr = DN_ROOTS.some(s => { const dx = s[2] - s[0], dz = s[3] - s[1], t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - s[0] - dx * t, z - s[1] - dz * t) < s[4] * .55; });
+    if (dr && y > 2) c = [.34, .24, .14];                                                                                       // the root ridges: bark
+    return [c[0] * k * n, c[1] * k * n, c[2] * k * n]; });
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true })); m.frustumCulled = false; group.add(m); L.ground = m;
+  const wm = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x184c52, transparent: true, opacity: .9 })); wm.position.y = .05; wm.renderOrder = 1; group.add(wm); L.water = wm;
+  const lava = new THREE.Mesh(new THREE.CircleGeometry(DN_R.crater * .7, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, .7, .1), toneMapped: false })); lava.position.y = dnH(0, 0) + 1.5; group.add(lava); L.lava = lava;
+  // the giant trees: trunks with buttress roots, canopies in clumps; palms on the beaches; ferns everywhere
+  const T = L.trees, tg = new THREE.CylinderGeometry(.7, 1, 1, 9, 1).translate(0, .5, 0), cg = new THREE.IcosahedronGeometry(1, 1), bg = new THREE.ConeGeometry(1, 1, 4).translate(0, .5, 0);
+  const trunk = new THREE.InstancedMesh(tg, new THREE.MeshBasicMaterial({ color: 0xffffff }), T.length), can = new THREE.InstancedMesh(cg, new THREE.MeshBasicMaterial({ color: 0xffffff }), T.length * 4), but = new THREE.InstancedMesh(bg, new THREE.MeshBasicMaterial({ color: 0xffffff }), T.length * 4);
+  const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Sv = new THREE.Vector3(), col = new THREE.Color(), r = mulberry32(5511); let ci = 0, bi = 0;
+  T.forEach((t, i) => { M4.compose(V.set(t[0], t[2] - .5, t[1]), Q.identity(), Sv.set(t[3], t[4], t[3])); trunk.setMatrixAt(i, M4); trunk.setColorAt(i, col.setRGB(.3 + r() * .08, .23 + r() * .05, .16));
+    for (let k = 0; k < 4; k++) { const a = k / 4 * 6.283 + r(), rr = r() * 7, s = 7 + r() * 7; M4.compose(V.set(t[0] + Math.sin(a) * rr, t[2] + t[4] - 2 + r() * 6, t[1] + Math.cos(a) * rr), Q.identity(), Sv.set(s, s * .62, s)); can.setMatrixAt(ci, M4); can.setColorAt(ci++, col.setRGB(.1 + r() * .08, .26 + r() * .14, .08 + r() * .05));
+      Q.setFromEuler(new THREE.Euler(0, a, .5)); M4.compose(V.set(t[0] + Math.sin(a) * t[3], t[2] - .3, t[1] + Math.cos(a) * t[3]), Q, Sv.set(t[3] * .45, t[3] * 3.2, t[3] * 1.4)); but.setMatrixAt(bi, M4); but.setColorAt(bi++, col.setRGB(.28, .21, .14)); Q.identity(); } });
+  for (const I of [trunk, can, but]) { I.instanceMatrix.needsUpdate = true; I.instanceColor.needsUpdate = true; I.frustumCulled = false; group.add(I); }
+  const P2 = [], F = []; for (let i = 0; i < 9000 && (P2.length < 160 || F.length < 2200); i++) { const a = r() * 6.283, d = 40 + Math.sqrt(r()) * 780, x = Math.sin(a) * d, z = Math.cos(a) * d, h = dnH(x, z);
+    if (h > 1 && h < 4 && P2.length < 160) P2.push([x, z, h]); else if (h > 3 && h < 220 && F.length < 2200) F.push([x, z, h]); }
+  const pt = new THREE.InstancedMesh(new THREE.CylinderGeometry(.25, .4, 1, 6).translate(0, .5, 0), new THREE.MeshBasicMaterial({ color: 0x8a6a48 }), P2.length), pf = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 3).rotateX(Math.PI / 2).translate(0, 0, .5), new THREE.MeshBasicMaterial({ color: 0xffffff }), P2.length * 7);
+  let fi = 0; P2.forEach((p, i) => { const hh = 14 + r() * 10, lean = (r() - .5) * .4; Q.setFromEuler(new THREE.Euler(lean, 0, lean)); M4.compose(V.set(p[0], p[2] - .3, p[1]), Q, Sv.set(1, hh, 1)); pt.setMatrixAt(i, M4); const top = V.set(0, hh, 0).applyQuaternion(Q).add(_spO.set(p[0], p[2] - .3, p[1])).clone();
+    for (let k = 0; k < 7; k++) { Q.setFromEuler(new THREE.Euler(.5 + r() * .3, k / 7 * 6.283, 0, "YXZ")); M4.compose(top, Q, Sv.set(1.6, .15, 6 + r() * 2)); pf.setMatrixAt(fi, M4); pf.setColorAt(fi++, col.setRGB(.14 + r() * .1, .4 + r() * .15, .1)); } });
+  const fe = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 5).translate(0, .5, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }), F.length);
+  F.forEach((p, i) => { const s = 1.4 + r() * 2.6; M4.compose(V.set(p[0], p[2] - .3, p[1]), Q.setFromEuler(new THREE.Euler(0, r() * 6, 0)), Sv.set(s * 1.4, s * .9, s * 1.4)); fe.setMatrixAt(i, M4); fe.setColorAt(i, col.setRGB(.12 + r() * .1, .32 + r() * .2, .1)); });
+  for (const I of [pt, pf, fe]) { I.instanceMatrix.needsUpdate = true; if (I.instanceColor) I.instanceColor.needsUpdate = true; I.frustumCulled = false; group.add(I); }
+  // the great roots lying along the ridges near the volcano
+  const rm = new THREE.MeshBasicMaterial({ color: 0x3e2c1a });
+  for (const s of DN_ROOTS) { if (s[5] < 20) continue; const pts = []; for (let k = 0; k <= 8; k++) { const u = k / 8, x = s[0] + (s[2] - s[0]) * u, z = s[1] + (s[3] - s[1]) * u; pts.push(new THREE.Vector3(x + Math.sin(u * 7) * 3, dnH(x, z) + 1, z + Math.cos(u * 5) * 3)); }
+    const tb = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, s[4] * .2, 8), rm); tb.frustumCulled = false; group.add(tb); }
+  // the altar: a ring of five standing stones, each with a socket for an amber stone
+  const [ax, az] = L.altar, ah = dnH(ax, az), stM = new THREE.MeshBasicMaterial({ map: ugTex("cata"), color: 0x9a8a78 });
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(9, 10, 1.2, 24), stM); disc.position.set(ax, ah - .3, az); group.add(disc); L.sockets = [];
+  for (let k = 0; k < 5; k++) { const a = k / 5 * 6.283, x = ax + Math.sin(a) * 7, z = az + Math.cos(a) * 7, st = new THREE.Mesh(new THREE.CylinderGeometry(.9, 1.2, 5, 8), stM); st.position.set(x, ah + 2.5, z); group.add(st);
+    const sk = new THREE.Mesh(new THREE.OctahedronGeometry(.45, 0), new THREE.MeshBasicMaterial({ color: 0x3a2a14 })); sk.position.set(x, ah + 5.5, z); group.add(sk); L.sockets.push(sk); }
+  // the amber stones: glowing, with a column of light so you can find them
+  L.amberM = L.amber.map(([x, z]) => { const g2 = new THREE.Group(), h = dnH(x, z); g2.position.set(x, h + 1.2, z);
+    g2.add(new THREE.Mesh(new THREE.OctahedronGeometry(.5, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.1, .2), toneMapped: false })));
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(.6, .6, 140, 10, 1, true).translate(0, 70, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, .8, .2), transparent: true, opacity: .25, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })); g2.add(beam); group.add(g2); return g2; });
+  // smoke over the volcano
+  const sm = []; for (let i = 0; i < 70; i++) sm.push([(Math.random() - .5) * 60, dnH(0, 0) + 40 + i * 8 + Math.random() * 10, (Math.random() - .5) * 60 + i * 1.5, 60 + i * 2.2, 40 + i * 1.4, .9]);
+  const smk = hvSprites(sm, new THREE.Vector3(0, dnH(0, 0) + 300, 30)); smk.material = smk.material.clone(); smk.material.uniforms.uLit.value = new THREE.Color(.34, .32, .3); smk.material.uniforms.uShade.value = new THREE.Color(.12, .11, .1);
+  smk.material.uniforms.uFogC.value = new THREE.Color(.6, .62, .55); group.add(smk); L.smoke = smk;
+}
+const DN_KINDS = {   // the island's animals: how they behave, half as big again for the dinosaurs
+  raptor:      { st: "stalk", hp: 420, dmg: 24, walk: 3, run: 13, reach: 3, sense: 110, orb: 18, size: 1.5, dino: 1, pack: 3 },
+  trex:        { st: "brute", hp: 1800, dmg: 55, walk: 1.8, run: 8, reach: 7.5, sense: 100, size: 1.5, dino: 1 },
+  triceratops: { st: "brute", hp: 1100, dmg: 40, walk: 1.4, run: 8, reach: 5, sense: 38, size: 1.5, dino: 1 },
+  stego:       { st: "brute", hp: 1100, dmg: 38, walk: 1.2, run: 6, reach: 5.5, sense: 26, size: 1.5, dino: 1 },
+  bronto:      { st: "calm", hp: 3000, dmg: 60, walk: 1.4, run: 3, reach: 6, sense: 9, size: 1.5, dino: 1 },
+  parasaur:    { st: "calm", hp: 600, dmg: 0, walk: 1.6, run: 9, reach: 2, sense: 30, size: 1.5, dino: 1, shy: 1 },
+  crocodile:   { st: "lurk", hp: 700, dmg: 42, walk: 1, run: 9, reach: 3.5, sense: 24, size: 2.4, water: 1 },
+  hippo:       { st: "brute", hp: 900, dmg: 44, walk: 1.4, run: 8.5, reach: 3.5, sense: 34, size: 2.7, model: "tapir", flesh: [.62, .48, .5], water: 1 },
+  baboon:      { st: "stalk", hp: 90, dmg: 9, walk: 2.5, run: 10, reach: 1.8, sense: 45, orb: 8, size: 1.35, pack: 4, hop: 1 },
+  panther:     { st: "stalk", hp: 260, dmg: 22, walk: 2.2, run: 11.5, reach: 2.3, sense: 70, orb: 13, size: 1.2 },
+  boar:        { st: "brute", hp: 220, dmg: 18, walk: 2, run: 9.5, reach: 2, sense: 50 } };
+const DN_POOL = ["raptor", "raptor", "baboon", "baboon", "panther", "boar", "triceratops", "stego", "bronto", "parasaur", "parasaur", "crocodile", "crocodile", "hippo", "trex"];
+function dnSpawn(L, kind, rmin, rmax) {
+  const D = DN_KINDS[kind], [px, pz] = ugLocal(P.x, P.z), n = D.pack ? D.pack + Math.floor(Math.random() * 2) : 1; let made = 0, cx = 0, cz = 0;
+  for (let k = 0; k < 60; k++) { const a = Math.random() * 6.283, d = rmin + Math.random() * (rmax - rmin); cx = px + Math.sin(a) * d; cz = pz + Math.cos(a) * d; const h = dnH(cx, cz); if (Math.hypot(cx, cz) > L.rim - 20) continue;
+    if (D.water ? (h > -.9 && h < 3) : h > 2.5 && !dnTreeHit(L, cx, cz)) break; }
+  for (let i = 0; i < n; i++) { const x = cx + (Math.random() - .5) * 8 * (i > 0), z = cz + (Math.random() - .5) * 8 * (i > 0), A = ugBeastMake(D.model || kind, L, x, z, D.size || 1); if (!A) continue;
+    A.dnk = D; A.dnKind = kind; A.hp = A.hpMax = D.hp; A.ugs = { st: "roam", t: 0, goal: null, cd: 0, dir: Math.random() < .5 ? 1 : -1 }; made++;
+    if (D.flesh) A.dnTint = D.flesh; }
+  return made;
+}
+function dnBeastTick(A, dt) {                                        // (adapted from Hell's) stalkers circle and dart in; brutes come on; lurkers wait at the water; the calm ones only if you're right on them
+  const L = UGB.L, K = A.ugs, D = A.dnk, [px, pz] = ugLocal(P.x, P.z), [ax, az] = A.ul, dx = px - ax, dz = pz - az, d = Math.hypot(dx, dz), toP = Math.atan2(dx, dz), alive = !(MP.dead > 0);
+  if (A.dnTint && A.qd && !A.tintQ) { A.tintQ = true; A.qd.wrap.traverse(o => { if (o.isMesh && o.material && o.material.color) { o.material = o.material.clone(); o.material.color.multiply(_hw1.set(...A.dnTint)); } }); }
+  K.t += dt; K.cd -= dt;
+  if (DN.quake > 0 && K.st !== "flee" && Math.random() < dt * .3) { K.st = "flee"; K.fleeT = 3 + Math.random() * 3; }
+  if (K.st === "flee" && (K.fleeT -= dt) <= 0) K.st = "roam";
+  if (A.flinch > .5 && K.st !== "back" && K.st !== "flee") { K.st = D.shy ? "flee" : "back"; K.backT = 1 + Math.random(); K.fleeT = 6; } if (A.flinch) A.flinch = Math.max(0, A.flinch - dt * 2);
+  if (K.st !== "flee" && (!alive || d > Math.max(D.sense, 30) * 1.8)) { if (K.st !== "roam") { K.st = "roam"; K.goal = null; } }
+  let goal = null, sp = 0;
+  if (K.st === "roam") { const sense = D.st === "calm" ? D.sense : D.sense * (A.hitT > 0 ? 3 : 1);
+    if (alive && d < sense && !D.shy) { K.st = D.st === "stalk" ? "circle" : "come"; K.t = 0; K.wait = 3 + Math.random() * 6; if (D.dino) dinoCall(A, "charge"); else predSay(A, false); }
+    else if (alive && d < D.sense && D.shy) { K.st = "flee"; K.fleeT = 8; }
+    if (!K.goal || Math.hypot(K.goal[0] - ax, K.goal[1] - az) < 2 || K.t > 20) { K.t = 0; K.goal = [ax + (Math.random() - .5) * 40, az + (Math.random() - .5) * 40]; }
+    goal = K.goal; sp = D.walk; }
+  else if (K.st === "circle") { const a = Math.atan2(ax - px, az - pz) + K.dir * .5, r = D.orb + 4 * Math.sin(K.t * .7); goal = [px + Math.sin(a) * r, pz + Math.cos(a) * r]; sp = D.run * .5;
+    if (K.t > K.wait) { K.st = "charge"; K.t = 0; if (D.dino) dinoCall(A, "charge"); else predSay(A, true); } }
+  else if (K.st === "come") { goal = [px, pz]; sp = D.walk * 1.7; if (d < 26) { K.st = "charge"; K.t = 0; if (D.dino) dinoCall(A, "charge"); else predSay(A, true); } }
+  else if (K.st === "charge") { const w = Math.sin(K.t * 3.1) * Math.min(1, d / 15) * 5; goal = [px + Math.cos(toP) * w, pz - Math.sin(toP) * w]; sp = D.run;
+    if (d < D.reach * (A.scale || 1) * .8 + 1 && K.cd <= 0 && alive && D.dmg) { K.cd = 1.4; MP.hp -= D.dmg; MP.hurt = Math.max(MP.hurt || 0, .9); buzz("L", 1, 200); buzz("R", 1, 200); gunFoley([[0, 80, .4, .5], [.02, 260, .25, .3]]); if (MP.hp <= 0) GEO.killedBy = "the island";
+      K.st = "back"; K.backT = 1.2 + Math.random(); }
+    if (K.t > 10) { K.st = D.st === "stalk" ? "circle" : "come"; K.t = 0; } }
+  else if (K.st === "back") { goal = [ax - dx, az - dz]; sp = D.run * .6; if ((K.backT -= dt) <= 0) { K.st = D.st === "stalk" ? "circle" : "come"; K.t = 0; K.wait = 3 + Math.random() * 5; K.dir = -K.dir; } }
+  else if (K.st === "flee") { goal = [ax - dx * 2, az - dz * 2]; sp = D.run; }
+  if (D.st === "lurk" && K.st === "roam") { goal = null; sp = 0; if (alive && d < D.sense) { K.st = "charge"; K.t = 0; gunFoley([[0, 60, .6, .5]]); } }   // (it waits, half under, then comes)
+  let h = goal ? Math.atan2(goal[0] - ax, goal[1] - az) : A.yaw, moved = false;
+  if (sp > 0 && goal && Math.hypot(goal[0] - ax, goal[1] - az) > .6) for (const da of [0, .45, -.45, .9, -.9, 1.5, -1.5]) { const hh = h + da, nx = ax + Math.sin(hh) * sp * dt, nz = az + Math.cos(hh) * sp * dt, gh = dnH(nx, nz);
+    if (Math.hypot(nx, nz) < L.rim - 10 && (D.water ? gh < 8 && gh > -6 : gh > -.6) && !(A.scale < 2 && dnTreeHit(L, nx, nz))) { h = hh; A.ul = [nx, nz]; moved = true; break; } }
+  const face = K.st === "circle" || (K.st === "charge" && !moved) ? toP : h;
+  A.yaw += Math.max(-dt * 4, Math.min(dt * 4, angDiff(face, A.yaw)));
+  A.speed += ((moved ? sp : 0) - A.speed) * Math.min(1, dt * 4); A.mode = A.speed > 4 ? "run" : A.speed > .2 ? "walk" : "idle";
+  A.look += ((K.st !== "roam" ? Math.max(-1.2, Math.min(1.2, angDiff(toP, A.yaw))) : 0) - (A.look || 0)) * Math.min(1, dt * 3);
+  ugBeastPlace(A, L); if (D.hop && moved) A.y += Math.abs(Math.sin(K.t * 9)) * .5;   // (the baboons bounce)
+  if (D.water && dnH(A.ul[0], A.ul[1]) < -.2) A.y = L.Y - .45;   // (in the water: low, only the back showing)
+  if (A.perch) { A.y = L.Y + A.perch; A.mode = "idle"; }
+}
+function dnEnter(L) {
+  MP.hp = 100; MP.dead = 0; DN.amber = 0; DN.placed = 0; DN.got = new Set(); DN.king = null; DN.quakeT = 50 + Math.random() * 40; DN.quake = 0; DN.won = false; DN.wakeT = 0; DN.spawnT = 0;
+  for (const R2 of DN.rocks) scene.remove(R2.m); DN.rocks = []; L.won = false;
+  L.amberM.forEach(m => { m.visible = true; }); L.sockets.forEach(s => { s.material.color.setHex(0x3a2a14); });
+  P.y = L.Y + dnH(P.x - UG_X, P.z - UG_Z); P.vy = 0; P.onGround = true;
+  sky.visible = stars.visible = true; const h0 = hourNow; hourNow = 15.2; try { setLighting(set.lat * set.hemi, "rainforest", ENDLESS && ENDLESS.topMix); } catch (_) {} hourNow = h0; L.fogHor = skyMat.uniforms.hor.value.clone();
+  for (const k of ["raptor", "baboon", "triceratops", "bronto", "parasaur", "crocodile", "hippo", "panther", "stego"]) dnSpawn(L, k, 70, 240);
+  const B2 = []; for (const t of L.trees) if (Math.hypot(t[0] - (P.x - UG_X), t[1] - (P.z - UG_Z)) < 260) B2.push(t);                 // baboons sitting up in the trees
+  for (let i = 0; i < 6 && B2.length; i++) { const t = B2[Math.floor(Math.random() * B2.length)], A = ugBeastMake("baboon", L, t[0] + 3, t[1], 1.35); if (!A) continue; A.dnk = Object.assign({}, DN_KINDS.baboon, { st: "calm", sense: 6 }); A.dnKind = "baboon"; A.hp = A.hpMax = 90; A.ugs = { st: "roam", t: 0, goal: null, cd: 0, dir: 1 }; A.perch = t[2] + t[4] * .72 - dnH(t[0] + 3, t[1]); }
+  hellSay("THE ISLAND · Bring the five amber stones to the old altar. Follow the columns of light", 6);
+}
+function dnQuake(L, I, dt) {                                         // the ground shakes: a rumble, the trees sway, rocks come down, the animals bolt, smoke pours from the volcano
+  if (DN.quake <= 0 && (DN.quakeT -= dt) <= 0) { DN.quake = 4.5 + Math.random() * 2; DN.quakeT = 70 + Math.random() * 70; gunFoley([[0, 32, 4.5, .9], [.3, 45, 4, .7], [.8, 70, 3, .4]]);
+    const [px, pz] = ugLocal(P.x, P.z); for (let i = 0; i < 5; i++) { const a = Math.random() * 6.283, d = 12 + Math.random() * 30, x = px + Math.sin(a) * d, z = pz + Math.cos(a) * d, s = 1 + Math.random() * 1.6;
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), new THREE.MeshBasicMaterial({ color: 0x4a4038 })); m.position.set(UG_X + x, L.Y + dnH(x, z) + 35 + Math.random() * 20, UG_Z + z); scene.add(m); DN.rocks.push({ m, v: new THREE.Vector3(), s, t: 0 }); }
+    hellSay("Earthquake!", 2); }
+  if (DN.quake > 0) { DN.quake -= dt; const k = Math.min(1, DN.quake / 2); buzz("L", .4 * k, 60); buzz("R", .4 * k, 60); L.group.position.set(UG_X + (Math.random() - .5) * .08 * k, L.Y + (Math.random() - .5) * .05 * k, UG_Z + (Math.random() - .5) * .08 * k);
+    if (DN.quake <= 0) L.group.position.set(UG_X, L.Y, UG_Z); }
+  for (let i = DN.rocks.length - 1; i >= 0; i--) { const R2 = DN.rocks[i], m = R2.m; R2.t += dt; const lx = m.position.x - UG_X, lz = m.position.z - UG_Z, g = L.Y + dnH(lx, lz) + R2.s * .8;
+    if (m.position.y > g) { R2.v.y -= 20 * dt; } else { m.position.y = g; const gx = dnH(lx + 1, lz) - dnH(lx - 1, lz), gz = dnH(lx, lz + 1) - dnH(lx, lz - 1); R2.v.x -= gx * 6 * dt; R2.v.z -= gz * 6 * dt; R2.v.y = Math.max(0, -R2.v.y * .3); R2.v.multiplyScalar(.985); if (!R2.hitG) { R2.hitG = true; gunFoley([[0, 50, .6, .5]]); geoPop(m.position.clone(), 0x6a5a48, 20, "smoke"); } }
+    m.position.addScaledVector(R2.v, dt); m.rotation.x += R2.v.length() * dt * .5;
+    if (m.position.distanceTo(I.head) < R2.s + 1.2 && R2.v.length() > 3 && !R2.hurt) { R2.hurt = true; MP.hp -= 25; MP.hurt = 1; if (MP.hp <= 0) GEO.killedBy = "a falling rock"; }
+    if (R2.t > 12) { scene.remove(m); DN.rocks.splice(i, 1); } }
+}
+function dnTick(L, I, dt, t) {
+  sky.visible = true; sky.position.copy(camera.position); stars.position.copy(camera.position); scene.fog.color.copy(L.fogHor || scene.fog.color).lerp(_hvC[0].setRGB(.6, .66, .55), .45); renderer.setClearColor(scene.fog.color); scene.fog.near = L.fog[0]; scene.fog.far = L.fog[1];
+  L.lava.material.color.setRGB(2.2 + Math.sin(t * 2) * .3, .6 + Math.sin(t * 3.1) * .1, .1); const SU = L.smoke.material.uniforms; SU.uT.value = t; SU.uFogN.value = scene.fog.near * 4; SU.uFogF.value = scene.fog.far * 3;
+  if (DN.won) { DN.wakeT += dt; const blk = ugBlack(); blk.visible = true; blk.position.copy(I.head); blk.material.color.setRGB(1, .97, .92); blk.material.opacity = Math.min(1, DN.wakeT / .6); if (DN.wakeT > 2) dnComplete(); return; }
+  dnQuake(L, I, dt);
+  const [px, pz] = ugLocal(P.x, P.z);
+  // the sounds of the island: birds, crickets in the low places, something big far off
+  if ((DN.birdT -= dt) <= 0) { DN.birdT = .6 + Math.random() * 2.5; const f0 = 1800 + Math.random() * 2600, n = 2 + Math.floor(Math.random() * 4), seq = []; for (let i = 0; i < n; i++) seq.push([i * .11, f0 * (1 + (Math.random() - .5) * .3), .07, .025 + Math.random() * .02]); gunFoley(seq); }
+  if (dnH(px, pz) < 25 && Math.sin(t * .2 + px * .01) > 0 && (DN.crT = (DN.crT || 0) - dt) <= 0) { DN.crT = .32; gunFoley([[0, 4600, .04, .012], [.06, 4700, .04, .012], [.12, 4600, .04, .01]]); }
+  if ((DN.roarT = (DN.roarT || 25) - dt) <= 0) { DN.roarT = 25 + Math.random() * 40; gunFoley([[0, 70, 2.2, .12], [.1, 110, 1.8, .08], [.3, 55, 2.5, .1]]); }
+  // the amber stones and the altar
+  L.amberM.forEach((m, i) => { if (!m.visible) return; m.children[0].rotation.y += dt * 1.5; m.children[1].material.opacity = .18 + .1 * Math.sin(t * 2 + i);
+    if (Math.hypot(m.position.x - px, m.position.z - pz) < 2.2 && Math.abs(m.position.y - (P.y - L.Y) - 1) < 3) { m.visible = false; DN.amber++; gunFoley([[0, 880, .3, .15], [.12, 1320, .5, .12]]); hellSay("Amber stone " + (DN.amber + DN.placed) + " of 5. Take it to the altar", 3.5); } });
+  const [ax, az] = L.altar; if (DN.amber > 0 && Math.hypot(px - ax, pz - az) < 9) { for (let k = 0; k < DN.amber; k++) L.sockets[DN.placed + k].material.color.setRGB(2.2, 1.1, .2); DN.placed += DN.amber; DN.amber = 0; gunFoley([[0, 523, .8, .15], [.2, 784, 1, .15]]);
+    if (DN.placed >= 5 && !DN.king) { DN.quakeT = 0; hellSay("The altar wakes. The ground shakes. Something enormous is coming…", 5); setTimeout(() => dnKing(L), 4500); } else hellSay(DN.placed + " of 5 on the altar", 3); }
+  // more animals as you go, the dead cleared
+  if ((DN.spawnT -= dt) <= 0) { DN.spawnT = 14 + Math.random() * 12; const live = UGB.list.filter(A => !A.dead).length; if (live < 30) dnSpawn(L, DN_POOL[Math.floor(Math.random() * DN_POOL.length)], 90, 220);
+    for (let i = UGB.list.length - 1; i >= 0; i--) { const A = UGB.list[i]; const far2 = Math.hypot(A.ul[0] - px, A.ul[1] - pz) > 420; if ((A.dead && (A.deadT = (A.deadT || 0) + 14) > 60) || (far2 && A !== DN.king)) { A.gone = true; if (animalGroup) animalGroup.remove(A.root); const j = beasts.indexOf(A); if (j >= 0) beasts.splice(j, 1); UGB.list.splice(i, 1); } } }
+  if (DN.king && DN.king.dead && !DN.won) { DN.won = true; L.won = true; DN.wakeT = 0; hellSay("THE KING IS DEAD", 4); gunFoley([[0, 40, 3, .8], [.2, 1200, 2, .1]]); }
+}
+function dnKing(L) {                                                 // the King: a T. rex like no other
+  if (!UNDER.on || UNDER.cur !== L) return; const [ax, az] = L.altar, x = ax + 40, z = az - 160, A = ugBeastMake("trex", L, x, z, 2.6); if (!A) return;
+  A.dnk = Object.assign({}, DN_KINDS.trex, { hp: 7000, dmg: 70, reach: 12, sense: 400, run: 9.5 }); A.dnKind = "king"; A.hp = A.hpMax = 7000; A.ugs = { st: "come", t: 0, goal: null, cd: 0, dir: 1 }; DN.king = A;
+  dinoCall(A, "charge"); gunFoley([[0, 35, 3, 1], [.1, 60, 2.6, .8]]);
+}
+function dnComplete() {                                              // back on Earth: the island beaten
+  const L = UNDER.cur; ugLeave(UNDER.surf); beyondDone("dino"); hunt.score += 500; showHuntScore();
+  const blk = ugBlack(); HELL.wakeFade = 2.2; blk.visible = true; blk.material.opacity = 1; DN.won = false;
+  hellSay("PREHISTORIC COMPLETE · You took the King's tooth (+500)", 6); gunFoley([[0, 523, 1.2, .2], [.25, 659, 1.2, .2], [.5, 784, 1.8, .22]]);
+}
 /* ---- the Underworld's beasts: skeletons of the land's animals, and charred raptors and a T. rex. Everything hunts you. ---- */
 const UW_KINDS = {
   wolf:    { st: "stalk", hp: 170, dmg: 16, walk: 2.4, run: 10.5, reach: 2.2, sense: 85, orb: 15, size: 1.1 },
@@ -10243,9 +10504,9 @@ function uwBeastTick(A, dt) {                                      // stalkers c
 }
 /* ---- building a level, going in and out ---- */
 function ugBuild(idx) {
-  const L = idx >= 6 ? hvLevel(idx) : idx === 1 ? ugBackrooms() : idx === 2 ? ugBunker() : idx === 4 ? ugUnder() : idx === 5 ? sphLevel() : ugHell(), group = new THREE.Group(), B = ugBuilder(L);
+  const L = idx === 9 ? dnLevel(idx) : idx >= 6 ? hvLevel(idx) : idx === 1 ? ugBackrooms() : idx === 2 ? ugBunker() : idx === 4 ? ugUnder() : idx === 5 ? sphLevel() : ugHell(), group = new THREE.Group(), B = ugBuilder(L);
   group.position.set(UG_X, L.Y, UG_Z);
-  if (L.g) ugGridMesh(L, B); if (idx === 1) ugStairMesh(L, B); if (idx === 3) ugHellMesh(L, B, group); if (idx === 4) uwMesh(L, B, group); if (idx === 5) sphMesh(L, group); if (idx >= 6) hvMesh(L, group);
+  if (L.g) ugGridMesh(L, B); if (idx === 1) ugStairMesh(L, B); if (idx === 3) ugHellMesh(L, B, group); if (idx === 4) uwMesh(L, B, group); if (idx === 5) sphMesh(L, group); if (idx >= 6 && idx < 9) hvMesh(L, group); if (idx === 9) dnMesh(L, group);
   ugFinish(B, group); for (const D of L.doors) { ugDoorMesh(L, D, group); if (L.wrap) uwChunkOf(L, D.x, D.z).g.add(D.g); }
   if (idx === 4) for (const m of L.blocks) { m.material = m.material.clone(); L.mats.push(m.material); }   // (its own, so the lightning can light it up)
   for (const D of L.doors) if (!L.arrive[D.id]) L.arrive[D.id] = { x: D.x + D.nx * 2.4, z: D.z + D.nz * 2.4, y: D.y, yaw: Math.atan2(-D.nx, -D.nz) };
@@ -10260,7 +10521,7 @@ function ugIn(L, x, z) {                                       // what's underfo
 }
 const UG_PROBE = [[1, 0], [-1, 0], [0, 1], [0, -1], [.7, .7], [.7, -.7], [-.7, .7], [-.7, -.7]];
 function ugBlocked(L, x, z, rad = .3, y) {
-  if (L.sph || L.hv) return false;
+  if (L.sph || L.hv || L.dn) return false;
   if (L.uw) { if (uwTreeAt(L, x, z, rad)) return true; if (Math.hypot(uwW(x - UW_LF.x), uwW(z - UW_LF.z)) < 15.5) return true; if (y !== undefined && uwFloor(L, x, z) - y > 1.25) return true; return false; }   // (4.59) the Underworld: the mountains round it, the dead trees, steep rock
   if (L.hell) { if (Math.hypot(x, z) > UG_HR - 6.6) return true;
     for (const p of L.pil) if (Math.hypot(x - p.x, z - p.z) < p.r + rad + .4) return true;
@@ -10272,8 +10533,8 @@ function ugBlocked(L, x, z, rad = .3, y) {
       if (j1 !== j0) { const ej = Math.max(j0, j1); if (G.eH[i0 + ej * G.N] || G.eH[i1 + ej * G.N]) return true; } } }
   return false;
 }
-function ugCeilAt(L, x, z, fl) { if (L.sph || L.hv) return fl + 600; if (L.hell) return fl + 80; if (L.uw) return fl + 300; const G = L.g, c = ugIn(L, x, z); if (G && c === G) { const k = ugCellOf(G, x, z); return L.fy + (k >= 0 ? G.ceil[k] : 3); } return fl + 3.4; }
-function ugFloor(L, x, z) { if (L.sph) return sphFloorAt(L, x, z); if (L.hv) return hvFloor(L, x, z); if (L.hell) return Math.max(ugHellFloor(L, x, z), UG_LAVA - .8); if (L.uw) return Math.max(uwFloor(L, x, z), uwLavaAt(x, z) - .8); const c = ugIn(L, x, z); return c && c.f ? c.f(x, z) : L.fy; }
+function ugCeilAt(L, x, z, fl) { if (L.sph || L.hv || L.dn) return fl + 600; if (L.hell) return fl + 80; if (L.uw) return fl + 300; const G = L.g, c = ugIn(L, x, z); if (G && c === G) { const k = ugCellOf(G, x, z); return L.fy + (k >= 0 ? G.ceil[k] : 3); } return fl + 3.4; }
+function ugFloor(L, x, z) { if (L.sph) return sphFloorAt(L, x, z); if (L.hv || L.dn) return hvFloor(L, x, z); if (L.hell) return Math.max(ugHellFloor(L, x, z), UG_LAVA - .8); if (L.uw) return Math.max(uwFloor(L, x, z), uwLavaAt(x, z) - .8); const c = ugIn(L, x, z); return c && c.f ? c.f(x, z) : L.fy; }
 const ugHB = (x, y, z) => { const L = UNDER.cur; if (!L) return false; const [lx, lz] = ugLocal(x, z); return ugBlocked(L, lx, lz, .12); };
 function ugMove(dt) {                                         // walking underground (instead of the land's own walking)
   const L = UNDER.cur; if (!L || (UNDER.go && !UNDER.fall)) { P.vy = 0; return; }
@@ -10286,7 +10547,7 @@ function ugMove(dt) {                                         // walking undergr
     return;
   }
   if (L.sph) { sphMove(L, dt); return; }                       // (4.63) the inside of the ball
-  if (L.hv) { hvMove(L, dt); return; }                         // (4.72) heaven, the mothership, the moon
+  if (L.hv || L.dn) { hvMove(L, dt); return; }                 // (4.72) heaven, the mothership, the moon (4.77: the island)
   let mx = input.jx, my = input.jy, mag = Math.hypot(mx, my); if (mag > 1) { mx /= mag; my /= mag; mag = 1; }
   const [lx, lz] = ugLocal(P.x, P.z), on = ugIn(L, lx, lz), stair = on && on.stair;
   const speed = (input.run ? VR_FOOT.run : VR_FOOT.walk) * geoSpeedMul() * mag * (stair ? .55 : 1) * ((L.hell || L.uw) && P.y - L.Y < (L.uw ? uwLavaAt(lx, lz) : (L.lava ?? UG_LAVA)) - .05 ? .45 : 1);
@@ -10309,6 +10570,7 @@ function ugSound(kind) {                                      // the hum of each
   if (kind === "backrooms") { osc("sawtooth", 120, .012, 240); osc("sine", 60, .018); osc("sawtooth", 240, .004, 1800); }
   else if (kind === "bunker") { osc("sine", 46, .04); osc("triangle", 92, .008); noise(380, .05); }
   else if (kind === "hell") { noise(110, .22); osc("sine", 31, .06); noise(900, .02); }
+  else if (kind === "dino") { noise(1400, .03); noise(300, .035); osc("sine", 60, .01); }   // (4.77) the jungle's hum and hiss
   else if (kind === "heaven") { osc("sine", 220, .012); osc("sine", 277, .009); osc("sine", 330, .008); osc("triangle", 440, .003); noise(500, .025); }   // (4.72) a soft chord and the wind
   else if (kind === "ship") { osc("sine", 38, .07); osc("sawtooth", 76, .005, 300); osc("sine", 151, .006); noise(200, .04); }
   else if (kind === "moon") { noise(140, .1); osc("sine", 52, .03); osc("sine", 78, .01); }
@@ -10333,9 +10595,11 @@ function ugEnter(idx, at) {
   const D = L.doors.find(o => o.id === at); if (D && D.slam) { D.open = 1; D.want = 0; D.slamT = .25; }
   hemi.intensity = .25; hemi.color.setHex(idx === 5 ? 0xff8040 : idx === 4 ? 0xff5030 : idx === 3 ? 0xff7040 : idx === 2 ? 0xa0b0c0 : 0xd8c890); hemi.groundColor.setHex(0x101010); sunL.intensity = 0;
   scene.fog.color.setHex(L.fogC); renderer.setClearColor(L.fogC); ugSound(L.name);
+  if (L.dn) dnEnter(L);   // (4.77) the island: the sun, its animals
 }
 function ugLeave(to) {
-  if (!UNDER.on) return; UNDER.on = false; UNDER.cur = null; UNDER.idx = 0; UNDER.go = null; UNDER.fall = null; hellWind(false); ugBeastsClear(); hvLeave(); if (typeof hwHideAll === "function") hwHideAll();
+  if (!UNDER.on) return; const L0 = UNDER.cur; if (L0 && L0.dn) { for (const R2 of DN.rocks) scene.remove(R2.m); DN.rocks = []; L0.group.position.set(UG_X, L0.Y, UG_Z); }   // (4.77)
+  UNDER.on = false; UNDER.cur = null; UNDER.idx = 0; UNDER.go = null; UNDER.fall = null; hellWind(false); ugBeastsClear(); hvLeave(); if (typeof hwHideAll === "function") hwHideAll();
   if (HELL.boss && HELL.boss.L) { const BL = HELL.boss.L; HELL.boss.bar.visible = false; BL.blast.visible = false; for (const F of BL.fb) { F.on = false; F.m.visible = false; } }
   for (const o of UNDER.L) if (o) o.group.visible = false;
   if (world) world.visible = true; sky.visible = true; stars.visible = true; const K = UNDER.keep; if (K) { HFOG.uHFog.value.z = K.hf; hemi.intensity = K.hi; hemi.color.copy(K.hc); hemi.groundColor.copy(K.hg); sunL.intensity = K.si; }
@@ -10357,8 +10621,8 @@ function ugTick(I, dt) {                                      // each frame in T
   if (L.emb) { const pa = L.emb.geometry.attributes.position, ca = L.emb.geometry.attributes.color;   // embers rising round you
     L.embS.forEach((q, i) => { const a = q[0] + t * .05, r = 2 + q[2], yy = ((q[1] + t * (1.2 + q[3] * 2)) % 30) - 4; pa.setXYZ(i, I.head.x + Math.cos(a) * r, I.head.y + yy, I.head.z + Math.sin(a) * r);
       const f = .5 + .5 * Math.sin(t * 3 + q[3] * 9); ca.setXYZ(i, 1 * f, .35 * f, .05 * f); }); pa.needsUpdate = ca.needsUpdate = true; }
-  if (L.uw) uwldTick(L, I, dt, t); if (L.sph) sphTick(L, I, dt, t); if (L.hv) hvTick(L, I, dt, t);
-  if ((L.uw || L.sph || L.hv) && MP.hp <= 0 && !(UW.drown > 0) && !L.won) { GEO.killedBy = GEO.killedBy || (L.hv ? "the gods" : "Hell"); UW.drown = .001; UW.red = 1; vrBanner(L.hv ? "You died. Back to Earth: find the portal again" : "Hell took you", 3, 3); buzz("L", 1, 300); buzz("R", 1, 300); }   // (4.64) dead in Hell: straight away, and you wake somewhere random on Earth (geoRespawn)   // (4.59) the storm, the rain, the lightning, the beasts
+  if (L.uw) uwldTick(L, I, dt, t); if (L.sph) sphTick(L, I, dt, t); if (L.hv) hvTick(L, I, dt, t); if (L.dn) dnTick(L, I, dt, t);
+  if ((L.uw || L.sph || L.hv || L.dn) && MP.hp <= 0 && !(UW.drown > 0) && !L.won) { GEO.killedBy = GEO.killedBy || (L.hv ? "the gods" : L.dn ? "the island" : "Hell"); UW.drown = .001; UW.red = 1; vrBanner(L.hv || L.dn ? "You died. Back to Earth: find the portal again" : "Hell took you", 3, 3); buzz("L", 1, 300); buzz("R", 1, 300); }   // (4.64) dead in Hell: straight away, and you wake somewhere random on Earth (geoRespawn)   // (4.59) the storm, the rain, the lightning, the beasts
   if (L.hell || L.uw) { const y = P.y - L.Y; if (!UNDER.fall && y < (L.uw ? uwLavaAt(hx, hz) : (L.lava ?? UG_LAVA)) - .05 && !(MP.dead > 0)) { MP.hp -= 30 * dt * (L.uw ? hellArmor() : 1); MP.hurt = Math.max(MP.hurt, .6); if ((UNDER.burnT = (UNDER.burnT || 0) - dt) <= 0) { UNDER.burnT = .5; buzz("L", .5, 80); buzz("R", .5, 80); gunFoley([[0, 300, .3, .2]]); if (MP.hp < 0) GEO.killedBy = "The lava"; } } }
   if ((L.name === "hell" || L.uw) && (UNDER.roarT = (UNDER.roarT || 6) - dt) <= 0) { UNDER.roarT = 8 + Math.random() * 12; gunFoley([[0, 70, 2.4, .35], [.3, 110, 2, .2], [.5, 50, 2.6, .3]]); }
   for (const D of L.doors) {                                    // doors open as you come up to them; through one and you're on the next level
@@ -10400,7 +10664,8 @@ function ugBeastsClear() {
   UGB.list = []; UGB.L = null; UGB.wait = 0;
 }
 function ugBeastsEnter(L) {                                    // arriving on a level: a raptor on its way in a minute or so, or the T. rex already about
-  ugBeastsClear(); UGB.L = L;
+  ugBeastsClear(); UGB.L = L; UGB.wait = 0;
+  if (L.dn) return;   // (4.77) the island brings its own (dnEnter)
   if (L.uw) { uwBeastsEnter(L); return; }   // (4.59)
   if (L.hell) { const [px, pz] = ugLocal(P.x, P.z); let best = null;
     for (let k = 0; k < 200; k++) { const a = Math.random() * 6.283, r = 25 + Math.random() * 40, x = Math.cos(a) * r, z = Math.sin(a) * r;
@@ -10479,7 +10744,7 @@ function ugBeastsTick(dt) {                                    // each frame und
   const far = (L.fog ? L.fog[1] : 70) + 15;
   for (const A of UGB.list) {
     if (A.dead) { deadPose(A, dt); ugEyesTick(A); continue; }
-    if (A.uwk) uwBeastTick(A, dt); else if (A.kind === "raptor") ugRaptorTick(A, dt); else ugRexTick(A, dt);
+    if (A.dnk) dnBeastTick(A, dt); else if (A.uwk) uwBeastTick(A, dt); else if (A.kind === "raptor") ugRaptorTick(A, dt); else ugRexTick(A, dt);
     const cd = Math.hypot(A.x - camera.position.x, A.z - camera.position.z);
     A.root.visible = cd < far;
     A.root.position.set(A.x, A.y, A.z); A.root.rotation.set(0, A.yaw, 0);
@@ -13593,8 +13858,13 @@ function skullTick(dt) {
     if (Ph.open > .7 && GEO.on && !UNDER.go && !UNDER.on && Math.hypot(lx - Ph.x, lz - Ph.z) < .95 && Math.abs(P.y - water - Ph.P.yR - Ph.yd) < 2) {
       const Q = Ph.P, [bx, bz] = skRL(Q, 0, 18), c = Math.cos(SKULL.yaw), sn = Math.sin(SKULL.yaw), wx = SKULL.x + bx * c + bz * sn, wz = SKULL.z - bx * sn + bz * c;
       const fx = -(Q.dx * c + Q.dz * sn), fz = -(-Q.dx * sn + Q.dz * c); UNDER.surf = { x: wx, z: wz, y: water + Q.yR, yaw: Math.atan2(-fx, -fz) }; beyondPick("heaven"); gunFoley([[0, 523, 2, .15], [.1, 784, 2, .12], [.2, 1047, 2.4, .1]]); ugGo(6, "glow"); } }
-  const Pg = C.green; if (Pg) { Pg.m.visible = inC && !!(BEYOND.hell && BEYOND.heaven); if (Pg.m.visible) { const U = Pg.m.material.uniforms; U.uT.value = t; U.uOpen.value = .9 + .1 * Math.sin(t * 1.5);
-      const [lx, lz] = skullLocal(P.x, P.z); if (Math.hypot(lx - Pg.x, lz - Pg.z) < 1.2 && (SKULL.greenT = (SKULL.greenT || 0) - dt) <= 0) { SKULL.greenT = 6; hellSay("The green portal hums. A world of many-sided blocks waits beyond… (coming soon)", 4.5); } } }
+  C.dshut = !(devO || (BEYOND.hell && BEYOND.heaven)); if (C.plugs) for (const m of C.plugs) m.visible = C.dshut;   // (4.77) the third way: stone till Hell and Heaven are both beaten
+  const Pd = C.dportal; if (Pd && inC) { const can = devO || (!C.dshut && beyondCan("dino")), want = can ? 1 : 0; Pd.open += (want - Pd.open) * Math.min(1, dt * .7);
+    const U = Pd.m.material.uniforms; U.uT.value = t; U.uOpen.value = Pd.open * (.88 + .12 * Math.sin(t * 1.3)); Pd.m.visible = Pd.open > .01;
+    const [lx, lz] = skullLocal(P.x, P.z);
+    if (Pd.open > .7 && GEO.on && !UNDER.go && !UNDER.on && Math.hypot(lx - Pd.x, lz - Pd.z) < .95 && Math.abs(P.y - water - Pd.P.yR) < 2) {
+      const Q = Pd.P, [bx, bz] = skRL(Q, 0, Q.R.vc), c = Math.cos(SKULL.yaw), sn = Math.sin(SKULL.yaw), wx = SKULL.x + bx * c + bz * sn, wz = SKULL.z - bx * sn + bz * c;
+      const fx = -(Q.dx * c + Q.dz * sn), fz = -(-Q.dx * sn + Q.dz * c); UNDER.surf = { x: wx, z: wz, y: water + Q.yR, yaw: Math.atan2(-fx, -fz) }; beyondPick("dino"); gunFoley([[0, 220, 2, .2], [.2, 330, 2, .15]]); ugGo(9, "glow"); } }
   const Po = C.portal; if (Po && inC) {                                // the gate of bones: open at night (always, in Dev)
     const canH = devO || beyondCan("hell"); if (Po.wall) Po.wall.visible = !canH;
     const want = canH && (night0 > .55 || devO || SKULL.openAll) ? 1 : 0; Po.open += (want - Po.open) * Math.min(1, dt * .7);
@@ -13705,7 +13975,8 @@ function boneTree(Pl, x, y, z, h, rnd) {                             // a tree o
 /* ---- (4.59) the ways on from the round room under Skull Rock, and what's at the end of each. A list, so more can open later: a third
    way can go further round to the left (ang about -1.9) once the first two are done, with nothing of it in the rock until then. ---- */
 const SK_WAYS = [ { ang: -.9, room: "cata", seed: 31 },      // left: down (the underworld)
-                  { ang: .9, room: "tomb", seed: 57 } ];     // right: up
+                  { ang: .9, room: "tomb", seed: 57 },       // right: up
+                  { ang: -1.9, room: "dino", seed: 83 } ];   // (4.77) the third, further to the left: the green portal, the island of the dinosaurs (shut till Hell and Heaven are both beaten)
 function skWayPlan(C, W) {                                          // a winding way: a line of points, each with its floor height
   const L = 48, h0 = W.ang, sx = C.cx + Math.sin(h0) * (C.Rc - 1), sz = C.cz - Math.cos(h0) * (C.Rc - 1), pts = [];
   let x = sx, z = sz, h = h0; const sd = W.seed;
@@ -13715,7 +13986,7 @@ function skWayPlan(C, W) {                                          // a winding
   const e = pts[pts.length - 1], hb = Math.atan2(e.x - pts[pts.length - 4].x, -(e.z - pts[pts.length - 4].z));   // the way it's heading at the end
   const P = { W, pts, L, room: W.room, end: e, hd: hb, dx: Math.sin(hb), dz: -Math.cos(hb), rx: Math.cos(hb), rz: Math.sin(hb), yR: e.f };
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const q of pts) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z); } P.bb = [x0 - 5, x1 + 5, z0 - 5, z1 + 5];
-  P.R = W.room === "cata" ? { Rr: 11, vc: 11 - 1.2 } : { hall: [7, 26.6], hw: 5.5, dw: 1.6 };
+  P.R = W.room === "cata" ? { Rr: 11, vc: 11 - 1.2 } : W.room === "dino" ? { Rr: 9, vc: 9 - 1.2 } : { hall: [7, 26.6], hw: 5.5, dw: 1.6 };
   if (W.room === "cata") { const rr = mulberry32(W.seed * 977 + 13); P.trees = [];          // where the bone trees stand (across, along, how wide)
     for (let k = 0; k < 400 && P.trees.length < 6; k++) { const a = rr() * 6.283, r = 3 + rr() * 5, u = Math.sin(a) * r, v = P.R.vc + Math.cos(a) * r;
       if (Math.abs(u) < 2.6 || v < 2.5 || v > P.R.vc + P.R.Rr - 3.5) continue; if (P.trees.some(T => Math.hypot(T[0] - u, T[1] - v) < 3.4)) continue; P.trees.push([u, v, .75, 3.2 + rr() * 2]); } }
@@ -13739,6 +14010,8 @@ function skRoomHit(P, lx, lz, yl, out) {                            // in a room
     if (fl) for (const T of P.trees || []) if (Math.hypot(u - T[0], v - T[1]) < T[2]) { fl = false; break; }
     if (v < .5 && Math.abs(u) < C_HW - .3) fl = true;                // (where the way comes in)
     out[0] = fl ? 1 : 2; out[1] = y0; out[2] = true; return out[0]; }
+  if (P.room === "dino") { const d = Math.hypot(u, v - R.vc); if (d > R.Rr + 2.5 || v < -1.5) return 0;   // (4.77) the root cave: round, the green portal at the far side
+    let fl = d < R.Rr - 1.3 && v < R.vc + R.Rr - 1.9; if (v < .5 && Math.abs(u) < C_HW - .3) fl = true; out[0] = fl ? 1 : 2; out[1] = y0; out[2] = true; return out[0]; }
   const H = R.hall; if (v < -1.5 || v > H[1] + 2.5 || Math.abs(u) > R.hw + 2.5) return 0;
   let fl = false, f = y0;
   if (v < H[0] + .3) fl = Math.abs(u) < R.dw - .3;                   // the brick passage
@@ -13750,6 +14023,7 @@ function skRoomHit(P, lx, lz, yl, out) {                            // in a room
 const C_HW = 1.6;
 function skRL(P, u, v) { return [P.end.x + u * P.rx + v * P.dx, P.end.z + u * P.rz + v * P.dz]; }   // a room's (across, along) to the skull's frame
 function skRoomTorches(C, P, tq) {                                  // the room's flames go in with the tunnel's torches (they light its walls too)
+  if (P.room === "dino") { const R = P.R; for (const a of [-2, 2]) { const r = R.Rr - .45, u = Math.sin(a) * r, v = R.vc + Math.cos(a) * r, [x, z] = skRL(P, u, v), [ix, iz] = skRL(P, 0, R.vc); const nx = ix - x, nz = iz - z, l = Math.hypot(nx, nz); tq(x, P.yR + 2.1, z, nx / l, nz / l, false, true); } return; }
   if (P.room === "cata") { const R = P.R; for (const a of [-1.9, 1.9, -2.75, 2.75]) { const r = R.Rr - .45, u = Math.sin(a) * r, v = R.vc + Math.cos(a) * r, [x, z] = skRL(P, u, v), [ix, iz] = skRL(P, 0, R.vc);
       const nx = ix - x, nz = iz - z, l = Math.hypot(nx, nz); tq(x, P.yR + 2.1, z, nx / l, nz / l, false, true); } return; }
   for (const v of [9, 13, 17, 21]) for (const s of [-1, 1]) { const [x, z] = skRL(P, s * 5.38, v); tq(x, P.yR + 2.3, z, -s * P.rx, -s * P.rz, true); }   // blue flames down the hall
@@ -13846,11 +14120,6 @@ function skBuildTomb(C, P, g) {                                     // the tomb:
     if (k % 2 === 0) { const a = (a0 + a1) / 2; q("marble", [Math.cos(a - .06) * r1, cy + Math.sin(a - .06) * r1, -26.58], [Math.cos(a + .06) * r1, cy + Math.sin(a + .06) * r1, -26.58], [Math.cos(a) * 1.35, cy + Math.sin(a) * 1.35, -26.58], [Math.cos(a) * 1.35, cy + Math.sin(a) * 1.35, -26.58], [0, 0, 1], 1); } }
   ugFinish(B, G); return G;
 }
-function skGreenPortal(C, g) {                                      // (4.72) the third way, to the left in the round room: green, once Hell and Heaven are both beaten
-  const a = -1.9, r = C.Rc - .15, x = C.cx + Math.sin(a) * r, z = C.cz - Math.cos(a) * r, m = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 3.3), skPortalMat(2));
-  m.position.set(x, C.yJ + 1.7, z); m.rotation.y = Math.atan2(C.cx - x, C.cz - z); m.renderOrder = 3; m.visible = false; g.add(m); return { m, x, z };
-}
-const _skO = [0, 0, false];
 function skBackZ(K) {                                                // how far back the skull's back wall is, at the tunnel's height
   const p = [0, 0, 0]; let bz = 0;
   for (let el = -.7; el <= .7; el += .005) { const d = [0, Math.sin(el), -Math.cos(el)]; skPos(K, d, skRad(K, d), p); if (p[1] > -.5 && p[1] < 5.5) bz = Math.min(bz, p[2]); }   // (the furthest back it reaches where the tunnel goes through)
@@ -13864,6 +14133,7 @@ function skCavePlan(K) {                                             // the beac
   C.fb = t => C.yJ - 3 * smooth(0, C.Lb, t);
   C.cx = 0; C.cz = C.z0 - C.L - (C.Rc - 1);   // (each tunnel runs 1 m into the room, its rim hiding the join)                          // the round room
   C.ways = SK_WAYS.map(W => skWayPlan(C, W));   // (4.59) the winding ways on, each to its room
+  C.br = skBranches(C); C.holes = []; for (const B of C.br) for (const E of B.ends) C.holes.push(E.hole);   // (4.77) the side ways: they split off and come back (one crosses over to another way)
   let s1 = C.sD; while (s1 < C.L && C.fm(s1) + C.crown + .35 > 0) s1 += .25; C.s1 = s1;   // where the roof goes under the sea
   return C;
 }
@@ -13878,13 +14148,37 @@ function skCaveHit(C, lx, lz, yl, out) {                             // out: [0 
   { const d = Math.hypot(lx - C.cx, lz - C.cz); if (d < C.Rc + 2.5 && yl > C.yJ - 1.6 && yl < C.yJ + 5.6) { if (d < C.Rc - .3) { out[0] = 1; out[1] = C.yJ; out[2] = true; return out; } wall = true; wf = C.yJ; out[2] = true; } }
   for (const P of C.ways) { const rk = skRoomHit(P, lx, lz, yl, out); if (rk === 1) return out; if (rk === 2) { wall = true; wf = out[1]; }   // (4.59) the rooms at the ends
     const w = skWayNear(P, lx, lz); if (!w || w[1] > P.L + .9) continue; const lat = w[0], f = skWayF(P, w[1]);                                  // the winding ways
+    if (C.dshut && P.room === "dino" && w[1] < 3.2 && lat < C.hw + 2.5) { wall = true; wf = f; continue; }                                     // (4.77) shut by stone
+    if (yl > f - 1.6 && yl < f + C.crown + .7) { if (lat < C.hw - .3) { out[0] = 1; out[1] = f; out[2] = true; return out; } if (lat < C.hw + 2.5) { wall = true; wf = f; out[2] = true; } } }
+  for (const P of C.br || []) { const w = skWayNear(P, lx, lz); if (!w || w[1] > P.L + .5) continue; const lat = w[0], f = skWayF(P, w[1]);   // (4.77) the side ways
+    if (C.dshut && P.dEnd !== undefined && Math.abs(w[1] - P.dEnd) < 3.2 && lat < C.hw + 2.5) { wall = true; wf = f; continue; }
     if (yl > f - 1.6 && yl < f + C.crown + .7) { if (lat < C.hw - .3) { out[0] = 1; out[1] = f; out[2] = true; return out; } if (lat < C.hw + 2.5) { wall = true; wf = f; out[2] = true; } } }
   out[0] = wall ? 2 : 0; out[1] = wf; return out;
+}
+function skBranches(C) {                                             // (4.77) side ways: two on each way that wander off and come back to it, and one that crosses over to another way
+  const r = mulberry32(Math.round(C.R * 977) + 91), out = [], W = C.ways, at = (P, t) => P.pts[Math.max(0, Math.min(P.pts.length - 1, Math.round(t)))];
+  const clear = (pts, skip) => { for (const q of pts) { if (Math.hypot(q.x - C.cx, q.z - C.cz) < C.Rc + 5) return false;
+      for (const P of W) { if (skip.includes(P)) continue; for (const p of P.pts) if (Math.hypot(q.x - p.x, q.z - p.z) < 6.5) return false; const [rx, rz] = skRL(P, 0, P.R.vc || 14); if (Math.hypot(q.x - rx, q.z - rz) < 19) return false; }
+      for (const B of out) for (const p of B.pts) if (Math.hypot(q.x - p.x, q.z - p.z) < 6) return false; } return true; };
+  const make = (A, Bp, off, side, from, to) => { const dx = Bp.x - A.x, dz = Bp.z - A.z, l = Math.hypot(dx, dz) || 1, nx = -dz / l * side, nz = dx / l * side, n = Math.ceil(l * 1.35 + Math.abs(off)), pts = [];
+    for (let i = 0; i <= n; i++) { const u = i / n, b = Math.sin(Math.PI * u), w = Math.sin(u * 9 + side) * .8 * b; pts.push({ x: A.x + dx * u + (nx * off + nz * w) * b, z: A.z + dz * u + (nz * off - nx * w) * b, f: A.f + (Bp.f - A.f) * u - .6 * b, t: 0 }); }
+    for (let i = 1; i < pts.length; i++) pts[i].t = pts[i - 1].t + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);   // (t: metres along)
+    const L = pts[pts.length - 1].t, rs = []; for (let d = 0; d <= L; d += 1) { let i = 0; while (i < pts.length - 2 && pts[i + 1].t < d) i++; const a = pts[i], b = pts[i + 1], u = (d - a.t) / Math.max(1e-6, b.t - a.t); rs.push({ x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, f: a.f + (b.f - a.f) * u, t: d }); }
+    return { branch: true, pts: rs, L: rs.length - 1, from, to }; };
+  const fin = (B, A, Bp) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const q of B.pts) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z); } B.bb = [x0 - 5, x1 + 5, z0 - 5, z1 + 5];
+    const end = (E, q) => { const dx = q.x - E.x, dz = q.z - E.z, l = Math.hypot(dx, dz) || 1; return { x: E.x, z: E.z, f: E.f, hole: { x: E.x + dx / l * C.hw, y: E.f + 1.5, z: E.z + dz / l * C.hw } }; };
+    B.ends = [end(A, B.pts[3]), end(Bp, B.pts[B.pts.length - 4])]; if (B.to === "dino" || B.from === "dino") B.dEnd = B.to === "dino" ? B.L : 0; out.push(B); };
+  for (const P of W) for (const [a, b] of [[7, 19], [26, 40]]) { const A = at(P, a + Math.floor(r() * 3)), Bp = at(P, b + Math.floor(r() * 3));
+    for (const side of r() < .5 ? [1, -1] : [-1, 1]) { let ok = false; for (const off of [9, 7]) { const B = make(A, Bp, off, side, P.room, P.room); if (clear(B.pts, [P])) { fin(B, A, Bp); ok = true; break; } } if (ok) break; } }
+  const X = (P, Q) => { for (let k = 0; k < 14; k++) { const A = at(P, 12 + Math.floor(r() * 16)), Bp = at(Q, 12 + Math.floor(r() * 16)); for (const off of [8, -8, 4, -4]) { const B = make(A, Bp, Math.abs(off), Math.sign(off), P.room, Q.room); if (clear(B.pts, [P, Q])) { fin(B, A, Bp); return; } } } };
+  const by = k => W.find(P => P.room === k); X(by("cata"), by("tomb")); X(by("dino"), by("cata"));   // (the ones that cross over)
+  return out;
 }
 function skCaveNear(C, x, z, r, y0, y1) {                            // would a rock (centre x z, reach r, from y0 up to y1) stick into the tunnel?
   const m = r + C.hw + 1.5;
   { const s = C.z0 - z; if (s > C.sIn - r && s < C.L + r) { const ss = Math.max(C.sIn, Math.min(C.L, s)), f = C.fm(ss); if (Math.abs(x - C.xm(ss)) < m && y0 < f + C.crown + 1 && y1 > f - 1) return true; } }
   if (Math.hypot(x - C.cx, z - C.cz) < C.Rc + r + 1.5 && y0 < C.yJ + 6 && y1 > C.yJ - 1) return true;
+  for (const P of C.br || []) for (let i = 0; i < P.pts.length; i += 2) { const q = P.pts[i]; if (Math.hypot(x - q.x, z - q.z) < m && y0 < q.f + C.crown + 1 && y1 > q.f - 1) return true; }   // (4.77) the side ways
   for (const P of C.ways) { for (let i = 0; i < P.pts.length; i += 2) { const q = P.pts[i]; if (Math.hypot(x - q.x, z - q.z) < m && y0 < q.f + C.crown + 1 && y1 > q.f - 1) return true; }   // (4.59) the ways and their rooms
     const [rx, rz] = skRL(P, 0, 12); if (Math.hypot(x - rx, z - rz) < 17 + r && y0 < P.yR + 10 && y1 > P.yR - 1) return true; }
   return false;
@@ -13938,8 +14232,12 @@ function* skCaveBuildGen(K, C, g, bin) {                             // the beac
     const n = Math.max(2, Math.ceil((t1 - t0) / step)), R2 = [];
     for (let i = 0; i <= n; i++) { const t = t0 + (t1 - t0) * i / n, c = cf(t), c2 = cf(t + .05); let tx = c2[0] - c[0], tz = c2[2] - c[2]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
       R2.push({ ids: ring(c, -tz, tx), c, tx, tz }); }
+    const HO = o && o.holes, FH = o && o.fh;
     for (let i = 0; i < n; i++) { const A = R2[i], B = R2[i + 1], ix = (A.c[0] + B.c[0]) / 2, iy = (A.c[1] + B.c[1]) / 2 + 1.6, iz = (A.c[2] + B.c[2]) / 2;
-      for (let j = 0; j < m; j++) { const j2 = (j + 1) % m; tri(A.ids[j], A.ids[j2], B.ids[j2], ix, iy, iz); tri(A.ids[j], B.ids[j2], B.ids[j], ix, iy, iz); } }
+      for (let j = 0; j < m; j++) { const j2 = (j + 1) % m;
+        if (HO || FH) { const a = A.ids[j], b = B.ids[j2], qx = (pos[a * 3] + pos[b * 3]) / 2, qy = (pos[a * 3 + 1] + pos[b * 3 + 1]) / 2, qz = (pos[a * 3 + 2] + pos[b * 3 + 2]) / 2;   // (4.77) open where a side way joins
+          if (j >= 4 && HO && HO.some(h => (qx - h.x) ** 2 + (qy - h.y) ** 2 + (qz - h.z) ** 2 < 6.8)) continue; if (j < 4 && FH && FH.some(h => (qx - h.x) ** 2 + (qz - h.z) ** 2 < 3.6)) continue; }
+        tri(A.ids[j], A.ids[j2], B.ids[j2], ix, iy, iz); tri(A.ids[j], B.ids[j2], B.ids[j], ix, iy, iz); } }
     if (o && o.cap) { const E = R2[n], tip = V(E.c[0] + E.tx * 1.6, E.c[1] + 1.5, E.c[2] + E.tz * 1.6, 0), ix = E.c[0] - E.tx, iy = E.c[1] + 1.5, iz = E.c[2] - E.tz;   // a dead end, rounded off
       for (let j = 0; j < m; j++) tri(E.ids[j], E.ids[(j + 1) % m], tip, ix, iy, iz); }
     return R2; };
@@ -13951,7 +14249,9 @@ function* skCaveBuildGen(K, C, g, bin) {                             // the beac
   yield;
   // the two dead ends
   for (const P of C.ways) { const Q = P.pts, wc = t => { if (t > P.L) { const e = P.end, k = t - P.L; return [e.x + P.dx * k, e.f, e.z + P.dz * k]; } const i = Math.min(Q.length - 2, Math.floor(t)), u = t - i; return [Q[i].x + (Q[i + 1].x - Q[i].x) * u, Q[i].f + (Q[i + 1].f - Q[i].f) * u, Q[i].z + (Q[i + 1].z - Q[i].z) * u]; };
-    const BR = sweep(wc, 0, P.L + 1.2, .8); collar(BR[0].ids, BR[0].c, 1.3); collar(BR[BR.length - 1].ids, BR[BR.length - 1].c, 1.6); }   // (4.59) the winding ways, open into their rooms
+    const BR = sweep(wc, 0, P.L + 1.2, .8, { holes: C.holes }); collar(BR[0].ids, BR[0].c, 1.3); collar(BR[BR.length - 1].ids, BR[BR.length - 1].c, 1.6); }   // (4.59) the winding ways, open into their rooms
+  for (const B of C.br) { const Q = B.pts, wc = t => { const i = Math.max(0, Math.min(Q.length - 2, Math.floor(t))), u = Math.max(0, Math.min(1, t - i)); return [Q[i].x + (Q[i + 1].x - Q[i].x) * u, Q[i].f + (Q[i + 1].f - Q[i].f) * u, Q[i].z + (Q[i + 1].z - Q[i].z) * u]; };
+    sweep(wc, .6, B.L - .6, .8, { holes: C.holes, fh: B.ends.map(E => ({ x: E.x, z: E.z })) }); }   // (4.77) the side ways (open at both ends into their ways)
   // the round room where it splits: a floor and a dome, open where the three tunnels come in
   { const na = 48, rows = [[C.Rc, 0], [C.Rc, .8], [C.Rc, 1.6], [C.Rc, 2.4], [C.Rc * .87, 3.6], [C.Rc * .5, 4.6], [.05, 4.95]], ids = [], ix = C.cx, iy = C.yJ + 2, iz = C.cz;
     const opn = [0, ...C.ways.map(P => Math.atan2(Math.sin(P.W.ang), -Math.cos(P.W.ang)))], half = Math.asin(Math.min(.95, (C.hw + .3) / C.Rc));
@@ -13967,7 +14267,7 @@ function* skCaveBuildGen(K, C, g, bin) {                             // the beac
   const tIn = new THREE.Mesh(geo, C.tM), tMask = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.BackSide })); tMask.renderOrder = 1; tIn.renderOrder = 2; C.mask = tMask;   // (the sea is see-through: from outside, the tunnel's outside hides its lit inside, and leaves the sea looking like sea)
   g.add(tIn, tMask, new THREE.Mesh(go, new THREE.MeshLambertMaterial({ color: 0x2e2a25, side: THREE.BackSide })));   // (its outside, where it shows above the sea behind the skull, is plain rock)
   yield;
-  yield; C.roomG = C.ways.map(P => P.room === "cata" ? skBuildCata(C, P, g) : skBuildTomb(C, P, g)); C.green = skGreenPortal(C, g); yield;   // (4.59) the catacomb and the tomb
+  yield; C.roomG = C.ways.map(P => P.room === "cata" ? skBuildCata(C, P, g) : P.room === "dino" ? skBuildDino(C, P, g) : skBuildTomb(C, P, g)); C.plugs = skPlugs(C, g); yield;   // (4.59) the catacomb and the tomb
   // the beach: a crescent of dark sand along the back of the hollow, wet at the water's edge, in the firelight
   { const st = 1.2, R = C.R, bp = [], bc = [], bi = [], nx = Math.ceil(2.1 * R / st), x0 = -1.05 * R, z0 = -1.02 * R, nz = Math.ceil((1.3 * R) / st), E = [];
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = x0 + i * st, z = z0 + j * st, h = skBeachH(C, x, z), e = Math.hypot(x, z) / binAt(x, z), n = skNoise(x * .7, 0, z * .7, sd + 91);
