@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.72";              // Just Trees
+const VERSION = "4.73";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -9131,14 +9131,13 @@ const beyondCan = k => !BEYOND.pick || BEYOND.pick === k;          // open unles
 function beyondPick(k) { if (!BEYOND.pick) { BEYOND.pick = k; beyondSave(); } }
 function beyondDone(k) { BEYOND[k] = 1; if (BEYOND.pick === k) BEYOND.pick = ""; beyondSave(); }
 const UG_HV = { 6: "heaven", 7: "ship", 8: "moon" };
-const HV = { medals: 0, done: new Set(), trial: null, sky: 0, skyGo: 0, alien: 0, alienGo: 0, phase: "trials", tg: [], orbs: [], grip: {}, gripWas: {}, climbing: false, back: 0, say: [], sayT: 0, lock: 0, tpT: 0, tpQ: null, boss: null, worm: null, crawl: [], crawlT: 0, beamT: 0, won: 0 };
+const HV = { vel: new THREE.Vector3(), pv: new THREE.Vector3(), hang: null, last: null, ride: null, medals: 0, done: new Set(), trial: null, sky: 0, skyGo: 0, alien: 0, alienGo: 0, phase: "trials", tg: [], orbs: [], grip: {}, gripWas: {}, climbing: false, back: 0, say: [], sayT: 0, lock: 0, tpT: 0, tpQ: null, boss: null, worm: null, crawl: [], crawlT: 0, beamT: 0, won: 0 };
 const HV_TRIALS = {
-  climb: { name: "THE CLIMB", time: 150, pad: [0, -64], y: 0, tip: "Climb the cliff and ring the golden bell. Grip the wall and pull yourself up" },
-  bow:   { name: "THE GOLDEN BOW", time: 80, pad: [64, 0], y: 0, need: 12, tip: "Hit 12 golden targets with the golden bow" },
-  run:   { name: "THE RUN", time: 120, pad: [-64, 0], y: 0, need: 5, tip: "Run the sky path, climb the wall, hit all 5 targets on the way, and reach the arch" } };
-const HV_RUN = [[-76, 0], [-96, 14], [-116, 0], [-136, -16], [-149.4, -16]];   // the sky path to the wall
-const HV_RUN2 = [[-160, -16], [-176, 0], [-196, 16], [-212, 16]];            // and on from the top of it
-const HV_RUNT = [[-100, 3.5, 22], [-126, 4, -14], [-158, 13, -34], [-184, 12, 12], [-206, 12.5, 30]];   // its five targets
+  stones: { name: "THE STONES", time: 420, pad: [0, -63], y: 0, tip: "Grab the floating stones and fling yourself up through the clouds to the bell. Clouds can't be grabbed" },
+  horse:  { name: "THE WHITE HORSE", time: 0, pad: [62, 0], y: 0, need: 16, tip: "Ride the white horse through the clouds. Hit 16 of the 24 golden targets with your bow" },
+  maze:   { name: "THE CLOUD MAZE", time: 300, pad: [-56, 0], y: 0, tip: "Find your way through the cloud maze to the golden ring" } };
+const HV_MZ = { N: 14, C: 7, x0: -58, z0: -52.5 };                          // the maze: 14 by 14 cells of 7 m, west of the plaza
+const HV_ST = { x: 0, z: -96, top: 124 };                                // the stones: a spiral up round this point, the bell at the top
 const _hv1 = new THREE.Vector3(), _hv2 = new THREE.Vector3(), _hv3 = new THREE.Vector3(), _hvR = new THREE.Raycaster(), _hvQ = new THREE.Quaternion();
 const hvL = () => { const L = UNDER.cur; return UNDER.on && L && L.hv ? L : null; };
 /* the shapes you stand on: solid columns of marble (a circle, a box, or a path between two points), each with its top height */
@@ -9165,19 +9164,46 @@ function hvLevel(idx) {
   const kind = UG_HV[idx], L = { idx, Y: UG_Y[idx], fy: 0, amb: [.3, .3, .3], fogC: 0xcfe0ff, fog: [300, 3000], step: "rock", doors: [], rects: [], name: kind, hv: kind, mats: [], S: [], walls: [], arrive: {} };
   ugLights(L);
   if (kind === "heaven") {
-    const c = (x, z, r, y = 0, rail = 1) => L.S.push({ k: "c", x, z, r, y, rail }), b = (x0, z0, x1, z1, y = 0, rail = 1) => L.S.push({ k: "b", x0, z0, x1, z1, y, rail }), p = (A, B, y, w = 1.3) => L.S.push({ k: "p", ax: A[0], az: A[1], bx: B[0], bz: B[1], w, y, rail: 0 });
-    c(0, 0, 26); b(-3, 14, 3, 20, 2.6);                                        // the plaza; the statue's plinth
-    b(-2.5, -60, 2.5, -24); c(0, -68, 12); b(-9, -96, 9, -78, 36); c(0, -88, 7, 36);   // the bridge to THE CLIMB, its island, the cliff and the top
-    b(24, -2.5, 58, 2.5); c(68, 0, 13);                                           // to THE GOLDEN BOW
-    b(-58, -2.5, -24, 2.5); c(-68, 0, 10);                                        // to THE RUN, and its course
-    for (let i = 0; i < HV_RUN.length - 1; i++) p(HV_RUN[i], HV_RUN[i + 1], 0);
-    b(-170, -24, -150, -8, 8, 0); for (let i = 0; i < HV_RUN2.length - 1; i++) p(HV_RUN2[i], HV_RUN2[i + 1], 8); c(-212, 16, 8, 8, 0);
-    L.walls.push({ ax: "z", at: -78, n: 1, a0: -5, a1: 5, y0: 0, y1: 36 }, { ax: "x", at: -150, n: 1, a0: -20, a1: -12, y0: 0, y1: 8 });
+    const c = (x, z, r, y = 0, rail = 1, fl = 0) => L.S.push({ k: "c", x, z, r, y, rail, float: fl }), b = (x0, z0, x1, z1, y = 0, rail = 1) => L.S.push({ k: "b", x0, z0, x1, z1, y, rail });
+    c(0, 0, 26); b(-3, 14, 3, 20, 2.6);                                        // the plaza (a cloud); the statue's plinth
+    b(-3, -62, 3, -24); c(HV_ST.x, HV_ST.z, 34);                               // to THE STONES: the cloud under them catches you
+    for (const y of [32, 64, 96]) c(HV_ST.x, HV_ST.z, 9.5, y, 0, 1);          // resting clouds on the way up (you land on them; you can't hold them)
+    c(HV_ST.x, HV_ST.z, 6.5, HV_ST.top, 1, 1);                                // the top, with the bell
+    L.stones = hvStones(); L.bell = new THREE.Vector3(HV_ST.x, HV_ST.top + 2.6, HV_ST.z - 2);
+    b(24, -3, 60, 3); c(68, 0, 10);                                            // to THE WHITE HORSE
+    L.road = hvRoad();
+    b(-60, -3, -24, 3); hvMaze(L);                                             // to THE CLOUD MAZE
     L.arrive.top = { x: 0, z: -6, yaw: Math.PI }; L.arrive.back = { x: 0, z: 4, yaw: Math.PI };
   } else if (kind === "ship") {
     L.S.push({ k: "c", x: 0, z: 0, r: 58, y: 0, rail: 1 }, { k: "c", x: 0, z: 0, r: 8, y: 7, rail: 0 }); L.fogC = 0x1a0830; L.arrive.top = { x: 0, z: 42, yaw: 0 };
   } else { L.hfn = moonH; L.rim = 270; L.fogC = 0x140a24; L.fog = [200, 1100]; L.arrive.top = { x: 0, z: 200, yaw: 0 }; }
   return L;
+}
+function hvStones() {                                                // a spiral of floating stones, a fling apart
+  const o = [], r = mulberry32(seed * 13 + 5); let a = 0;
+  for (let y = 2.4; y < HV_ST.top - 1; ) { const rr = 6.2 + 1.6 * Math.sin(a * 1.3); o.push({ c: new THREE.Vector3(HV_ST.x + Math.cos(a) * rr, y, HV_ST.z + Math.sin(a) * rr), r: .55 + r() * .2 });
+    a += .42 + r() * .14; y += 1.35 + r() * .5; if (o.length % 9 === 4) o.push({ c: new THREE.Vector3(HV_ST.x + Math.cos(a + 2.6) * (rr + 1), y - .5, HV_ST.z + Math.sin(a + 2.6) * (rr + 1)), r: .6 }); }   // (a few off the line: other ways up)
+  return o;
+}
+function hvRoad() {                                                  // the white horse's road: a long wander east through the clouds
+  const pts = []; for (let i = 0; i <= 34; i++) pts.push(new THREE.Vector3(76 + i * 28, 3 * Math.sin(i * .35), 55 * Math.sin(i * .4) + 20 * Math.sin(i * 1.05 + 1)));
+  pts[0].set(74, 0, 0); pts[1].z *= .3; const c = new THREE.CatmullRomCurve3(pts); c.len = c.getLength(); return c;
+}
+function hvMaze(L) {                                                 // a maze carved from the clouds: in on the east side, out somewhere on the west
+  const M = HV_MZ, N = M.N, rnd = mulberry32(seed * 7 + 41), V = new Uint8Array(N * N), E = new Set(), key = (a, b) => a < b ? a + "," + b : b + "," + a;
+  const ent = Math.floor(N / 2) * N, st = [ent]; V[ent] = 1;
+  while (st.length) { const k = st[st.length - 1], i = k % N, j = (k - i) / N, nb = [];
+    if (i > 0 && !V[k - 1]) nb.push(k - 1); if (i < N - 1 && !V[k + 1]) nb.push(k + 1); if (j > 0 && !V[k - N]) nb.push(k - N); if (j < N - 1 && !V[k + N]) nb.push(k + N);
+    if (!nb.length) { st.pop(); continue; } const n = nb[Math.floor(rnd() * nb.length)]; E.add(key(k, n)); V[n] = 1; st.push(n); }
+  const ej = 1 + Math.floor(rnd() * (N - 2)), cx = i => M.x0 - (i + .5) * M.C, cz = j => M.z0 + (j + .5) * M.C, W = [], t = .8;
+  L.S.push({ k: "b", x0: M.x0 - N * M.C, z0: M.z0, x1: M.x0, z1: M.z0 + N * M.C, y: 0, rail: 1 });
+  const wall = (x0, z0, x1, z1) => { L.S.push({ k: "b", x0: Math.min(x0, x1) - t, z0: Math.min(z0, z1) - t, x1: Math.max(x0, x1) + t, z1: Math.max(z0, z1) + t, y: 3.6, rail: 0 }); W.push([x0, z0, x1, z1]); };
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = i + j * N, x = cx(i), z = cz(j), h = M.C / 2;
+    if (i === 0 && j !== Math.floor(N / 2)) wall(x + h, z - h, x + h, z + h);                                        // the east side, but the way in
+    if (!(i === N - 1 && j === ej) && (i === N - 1 || !E.has(key(k, k + 1)))) wall(x - h, z - h, x - h, z + h);      // west of this cell (the far side: the way out)
+    if (j === 0) wall(x - h, z - h, x + h, z - h);
+    if (j === N - 1 || !E.has(key(k, k + N))) wall(x - h, z + h, x + h, z + h); }
+  L.maze = { W, ex: M.x0 - N * M.C - 5, ez: cz(ej) }; L.S.push({ k: "c", x: L.maze.ex, z: L.maze.ez, r: 5.5, y: 0, rail: 1 });
 }
 function hvSkyMat() {
   return new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uBot: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uStar: { value: 0 }, uNeb: { value: 0 }, uT: { value: 0 } },
@@ -9206,19 +9232,22 @@ function hvAddSky(L, group) {
 }
 const HVC = { marble: [.95, .93, .89], gold: [1, .76, .3], rock: [.86, .83, .8], steel: [.36, .34, .42], dark: [.16, .14, .2], moon: [.5, .47, .55] };
 function hvBuild(L, group, list) {                                   // merge each material's parts into one mesh
-  const out = {}; for (const k in list) { if (!list[k].length) continue; const m = new THREE.Mesh(boneMerge(list[k]), new THREE.MeshBasicMaterial({ vertexColors: true })); m.frustumCulled = false; group.add(m); out[k] = m; L.mats.push(m.material); } return out;
+  const out = {}; for (const k in list) { if (!list[k].length) continue; const m = new THREE.Mesh(boneMerge(list[k]), new THREE.MeshBasicMaterial({ vertexColors: true })); group.add(m); out[k] = m; L.mats.push(m.material); } return out;
 }
 const hvT = (g, x, y, z, ry = 0, sx = 1, sy = sx, sz = sx) => { g.scale(sx, sy, sz); if (ry) g.rotateY(ry); g.translate(x, y, z); return g; };
+function hvPuffGeo() { const g = new THREE.IcosahedronGeometry(1, 1).toNonIndexed(); return bonePaint(g, (x, y, z) => { const k = 1.02 + .2 * y + .05 * x; return [k * 1.02, k, k * .98 + .05]; }); }
 function hvHeavenMesh(L, group) {
-  const M = { marble: [], gold: [], rock: [] }, add = (k, g, sp = .12) => M[k].push(hwPart(g, HVC[k], sp)), rnd = mulberry32(seed * 31 + 72);
-  const disc = (x, z, r, y, rock = 1) => { add("marble", hvT(new THREE.CylinderGeometry(r, r, 1, Math.max(24, Math.round(r * 4))), x, y - .5, z), .1);
-    if (rock) add("rock", hvT(new THREE.ConeGeometry(r * .98, r * 1.3, 18).rotateX(Math.PI), x, y - 1 - r * .65, z), .3); };
+  const M = { marble: [], gold: [], rock: [], cloud: [], cloudS: [], cloudR: [], cloudM: [], cloudF: [] }, add = (k, g, sp = .12) => M[k].push(hwPart(g, HVC[k], sp)), rnd = mulberry32(seed * 31 + 72), PG = hvPuffGeo();
+  let CL = M.cloud; const puff = (x, y, z, r, sy = .7) => { const g = PG.clone(); g.scale(r, r * sy, r); g.translate(x, y, z); CL.push(g); };
+  const cloudDisc = (x, z, r, y) => { CL.push(bonePaint(new THREE.CylinderGeometry(r, r * .92, 1.2, Math.max(24, Math.round(r * 3))).toNonIndexed(), (px, py) => { const k = 1 + .12 * Math.max(0, py); return [k, k, k + .03]; }).translate(x, y - .6, z));
+    const n = Math.round(r * 1.1); for (let i = 0; i < n; i++) { const a = i / n * 6.283 + rnd() * .3, rr = r * (.95 + rnd() * .1), s = 1.2 + rnd() * 1.6; puff(x + Math.cos(a) * rr, y - .4 + rnd() * .4, z + Math.sin(a) * rr, s, .6); }
+    for (let i = 0; i < n * .6; i++) { const a = rnd() * 6.283, rr = rnd() * r * .9, s = 2 + rnd() * r * .25; puff(x + Math.cos(a) * rr, y - 2 - rnd() * 3, z + Math.sin(a) * rr, s, .55); } };
   const col = (x, z, y, h, r = .62) => { add("marble", hvT(new THREE.BoxGeometry(r * 2.4, .35, r * 2.4), x, y + .17, z)); add("marble", hvT(new THREE.CylinderGeometry(r * .9, r, h, 14), x, y + .35 + h / 2, z), .08); add("gold", hvT(new THREE.BoxGeometry(r * 2.5, .4, r * 2.5), x, y + .35 + h + .2, z)); };
   const box = (k, x0, y0, z0, x1, y1, z1, sp) => add(k, hvT(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), sp);
-  // the plaza: a ring of columns under a golden ring, a mosaic of gold in the floor
-  disc(0, 0, 26, 0); for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; if (Math.abs(Math.sin(a)) > .97 || Math.abs(Math.cos(a)) > .97) continue; col(Math.sin(a) * 23.5, Math.cos(a) * 23.5, 0, 8.5); }
+  // the plaza: a cloud ringed by columns under a golden ring
+  cloudDisc(0, 0, 26, 0); for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; if (Math.abs(Math.sin(a)) > .97 || Math.abs(Math.cos(a)) > .97) continue; col(Math.sin(a) * 23.5, Math.cos(a) * 23.5, 0, 8.5); }
   add("gold", hvT(new THREE.TorusGeometry(23.5, .45, 6, 72).rotateX(Math.PI / 2), 0, 9.6, 0), .1);
-  add("gold", hvT(new THREE.RingGeometry(5, 5.6, 48).rotateX(-Math.PI / 2), 0, .02, 0), 0); add("gold", hvT(new THREE.RingGeometry(14, 14.4, 64).rotateX(-Math.PI / 2), 0, .02, 0), 0);
+  add("gold", hvT(new THREE.RingGeometry(5, 5.6, 48).rotateX(-Math.PI / 2), 0, .03, 0), 0);
   // the statue of the god, on its plinth, a bolt held high (its head and eyes are their own: they change)
   box("marble", -3, 0, 14, 3, 2.6, 20); box("gold", -3.2, 2.4, 13.8, 3.2, 2.7, 20.2);
   const S = new THREE.Group(); S.position.set(0, 2.7, 17); S.rotation.y = Math.PI; group.add(S); L.statue = S; const SP = [];
@@ -9232,42 +9261,59 @@ function hvHeavenMesh(L, group) {
   const beard = new THREE.Mesh(hwPart(new THREE.ConeGeometry(.75, 1.6, 10).rotateX(Math.PI).translate(0, -.95, .35), HVC.gold, .2), body.material); head.add(beard); L.sBeard = beard;
   L.sEyes = []; const em = new THREE.MeshBasicMaterial({ color: new THREE.Color(.25, .2, .1), toneMapped: false }); L.sEyeM = em;
   for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.16, 10, 8).scale(1.2, .8, .6), em); e.position.set(s * .36, .12, .82); head.add(e); L.sEyes.push(e); }
-  // the altar with the three medals
-  box("marble", -1.6, 0, 7.4, 1.6, 1.1, 8.6); box("gold", -1.7, 1.05, 7.3, 1.7, 1.2, 8.7);
+  box("marble", -1.6, 0, 7.4, 1.6, 1.1, 8.6); box("gold", -1.7, 1.05, 7.3, 1.7, 1.2, 8.7);                     // the altar with the three medals
   L.medals = []; const mm = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.5, .5), toneMapped: false });
   for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.32, .32, .06, 24).rotateX(Math.PI / 2), mm); m.position.set(-1 + i, 1.6, 8); m.visible = false; group.add(m); L.medals.push(m); }
-  // the bridges, the gates over them, the islands
-  const bridge = (x0, z0, x1, z1) => { box("marble", x0, -1.2, z0, x1, 0, z1, .1); const al = x1 - x0 > z1 - z0; const n = Math.floor((al ? x1 - x0 : z1 - z0) / 2.2);
-    for (let i = 0; i <= n; i++) for (const s of [0, 1]) { const u = i / n, x = al ? x0 + (x1 - x0) * u : (s ? x1 - .2 : x0 + .2), z = al ? (s ? z1 - .2 : z0 + .2) : z0 + (z1 - z0) * u; add("marble", hvT(new THREE.CylinderGeometry(.12, .16, .9, 6), x, .45, z)); }
-    for (const s of [0, 1]) box("gold", al ? x0 : (s ? x1 - .32 : x0 + .08), .9, al ? (s ? z1 - .32 : z0 + .08) : z0, al ? x1 : (s ? x1 - .08 : x0 + .32), 1.05, al ? (s ? z1 - .08 : z0 + .32) : z1, 0); };
-  bridge(-2.5, -60, 2.5, -24); bridge(24, -2.5, 58, 2.5); bridge(-58, -2.5, -24, 2.5);
-  const gate = (x, z, ry) => { const g = new THREE.TorusGeometry(3.1, .32, 8, 24, Math.PI); g.rotateY(ry); g.translate(x, 4.2, z); add("gold", g, .1); for (const s of [-1, 1]) { const px = x + Math.cos(ry) * s * 3.1, pz = z - Math.sin(ry) * s * 3.1; add("gold", hvT(new THREE.CylinderGeometry(.3, .36, 4.2, 10), px, 2.1, pz), .1); } };
+  // cloud paths out to each trial, a golden gate over each
+  const path = (x0, z0, x1, z1) => { const al = x1 - x0 > z1 - z0, len = al ? x1 - x0 : z1 - z0; M.cloud.push(bonePaint(new THREE.BoxGeometry(x1 - x0, 1, z1 - z0).toNonIndexed(), (px, py) => { const k = 1 + .12 * Math.max(0, py * 2); return [k, k, k + .03]; }).translate((x0 + x1) / 2, -.5, (z0 + z1) / 2));
+    for (let d = 0; d <= len; d += 2.2) for (const s of [0, 1]) { const x = al ? x0 + d : (s ? x1 : x0), z = al ? (s ? z1 : z0) : z0 + d; puff(x, .2, z, 1 + rnd() * .7, .7); puff(x + (rnd() - .5) * 2, -1.5, z + (rnd() - .5) * 2, 2, .6); } };
+  path(-3, -62, 3, -24); path(24, -3, 60, 3); path(-60, -3, -24, 3);
+  const gate = (x, z, ry) => { const g = new THREE.TorusGeometry(3.4, .32, 8, 24, Math.PI); g.rotateY(ry); g.translate(x, 4.2, z); add("gold", g, .1); for (const s of [-1, 1]) { const px = x + Math.cos(ry) * s * 3.4, pz = z - Math.sin(ry) * s * 3.4; add("gold", hvT(new THREE.CylinderGeometry(.3, .36, 4.2, 10), px, 2.1, pz), .1); } };
   gate(0, -24.5, 0); gate(24.5, 0, Math.PI / 2); gate(-24.5, 0, Math.PI / 2);
-  disc(0, -68, 12, 0); disc(68, 0, 13, 0); disc(-68, 0, 10, 0); disc(-212, 16, 8, 8);
-  // THE CLIMB: a cliff of rough marble, golden holds up its face, a temple top with the bell
-  box("rock", -9, -60, -96, 9, 36, -78.4, .35); disc(0, -88, 7, 36, 0);
-  for (let y = .6; y < 35.6; y += .55) for (let i = 0; i < 5; i++) { const x = -4.3 + i * 2.15 + (rnd() - .5) * 1.4; add("gold", hvT(new THREE.SphereGeometry(.12, 6, 4).scale(1.4, .8, 1), x, y + (rnd() - .5) * .25, -78.32), .2); }
-  for (const s of [-1, 1]) for (const z of [-82, -92]) col(s * 5.5, z, 36, 5, .45); box("gold", -6.3, 41.6, -93, 6.3, 42.2, -81);
-  L.bell = new THREE.Vector3(0, 39, -86.5); const bell = new THREE.Mesh(hwPart(new THREE.CylinderGeometry(.35, 1.0, 1.4, 16, 1, true).translate(0, -.7, 0), [1.4, 1.1, .4], .1), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); bell.position.set(0, 40.2, -86.5); group.add(bell); L.bellM = bell; L.mats.push(bell.material);
-  add("gold", hvT(new THREE.CylinderGeometry(.05, .05, 1.6, 6), 0, 41, -86.5), 0);
-  // THE RUN: a narrow sky path, a wall to climb, more path, the arch
-  const path = (A, B, y) => { const dx = B[0] - A[0], dz = B[1] - A[1], l = Math.hypot(dx, dz); const g = new THREE.BoxGeometry(2.6, .8, l + 1.3); g.rotateY(Math.atan2(dx, dz)); g.translate((A[0] + B[0]) / 2, y - .4, (A[1] + B[1]) / 2); add("marble", g, .1);
-    const k = new THREE.CylinderGeometry(1.3, 1.3, .8, 16); k.translate(B[0], y - .4, B[1]); add("marble", k, .1); };
-  for (let i = 0; i < HV_RUN.length - 1; i++) path(HV_RUN[i], HV_RUN[i + 1], 0); for (let i = 0; i < HV_RUN2.length - 1; i++) path(HV_RUN2[i], HV_RUN2[i + 1], 8);
-  box("rock", -170, -30, -24, -150.4, 8, -8, .35); for (let z = -19.6; z < -12; z += 1.6) for (let y = .5; y < 8; y += .5) add("gold", hvT(new THREE.SphereGeometry(.12, 6, 4).scale(1, .8, 1.4), -150.32, y + (rnd() - .5) * .2, z + (rnd() - .5) * .6), .2);
-  const fa = new THREE.TorusGeometry(3, .35, 8, 24, Math.PI); fa.translate(-212, 8 + 1.8, 16); add("gold", fa, .1); for (const s of [-1, 1]) add("gold", hvT(new THREE.CylinderGeometry(.32, .36, 1.8, 10), -212 + s * 3, 8.9, 16), .1);
-  // a few floating rocks and little temples far off in the clouds
-  for (let i = 0; i < 14; i++) { const a = rnd() * 6.283, d = 160 + rnd() * 500, x = Math.cos(a) * d, z = Math.sin(a) * d, r = 6 + rnd() * 18, y = -10 + rnd() * 50; if (Math.hypot(x + 140, z) < 110) continue; disc(x, z, r, y); if (rnd() < .6) for (let k = 0; k < 6; k++) { const b = k / 6 * 6.283; col(x + Math.cos(b) * r * .6, z + Math.sin(b) * r * .6, y, r * .4, r * .05 + .3); } }
-  L.parts = hvBuild(L, group, M); L.matsHV = [L.parts.marble.material, L.parts.rock.material, L.statueM, bell.material]; L.matsG = [L.parts.gold.material];
-  // the pads that start each trial
+  // THE STONES: the cloud under them, floating rocks winding up, resting clouds, a little temple and the bell at the top
+  CL = M.cloudS; cloudDisc(HV_ST.x, HV_ST.z, 34, 0); for (const y of [32, 64, 96]) cloudDisc(HV_ST.x, HV_ST.z, 9.5, y); cloudDisc(HV_ST.x, HV_ST.z, 6.5, HV_ST.top);
+  for (const T of L.stones) { const g = new THREE.DodecahedronGeometry(T.r, 1), pa = g.attributes.position; for (let i = 0; i < pa.count; i++) { const k = .8 + .35 * ugN(pa.getX(i) * 3 + T.c.x, pa.getY(i) * 3 + T.c.y, 71); pa.setXYZ(i, pa.getX(i) * k, pa.getY(i) * k * .8, pa.getZ(i) * k); } add("rock", hvT(g, T.c.x, T.c.y, T.c.z, rnd() * 6), .45);
+    if (rnd() < .5) puff(T.c.x + (rnd() - .5) * 4, T.c.y - 1 - rnd() * 2, T.c.z + (rnd() - .5) * 4, 1.2 + rnd() * 1.5, .5); }
+  for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; col(HV_ST.x + Math.cos(a) * 5, HV_ST.z + Math.sin(a) * 5, HV_ST.top, 4.4, .4); } add("gold", hvT(new THREE.TorusGeometry(5, .35, 6, 48).rotateX(Math.PI / 2), HV_ST.x, HV_ST.top + 5.3, HV_ST.z), .1);
+  const bell = new THREE.Mesh(hwPart(new THREE.CylinderGeometry(.35, 1.0, 1.4, 16, 1, true).translate(0, -.7, 0), [1.4, 1.1, .4], .1), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); bell.position.copy(L.bell).add(_hv1.set(0, 1.2, 0)); group.add(bell); L.bellM = bell; L.mats.push(bell.material);
+  // THE WHITE HORSE: its island, its road of cloud with puffs along it
+  CL = M.cloudR; cloudDisc(68, 0, 10, 0); const R = L.road;
+  for (let d = 0; d < R.len; d += 5) { const u = d / R.len, p = R.getPointAt(u), tg = R.getTangentAt(u), sx = tg.z, sz = -tg.x; for (const s of [-1, 1]) puff(p.x + sx * s * (3 + rnd()), p.y - .3 + rnd() * .4, p.z + sz * s * (3 + rnd()), 1 + rnd() * .9, .65);
+    puff(p.x, p.y - 1.6, p.z, 3.2, .45); if (rnd() < .25) { const s = rnd() < .5 ? -1 : 1, o = 14 + rnd() * 30; puff(p.x + sx * s * o, p.y - 6 + rnd() * 14, p.z + sz * s * o, 3 + rnd() * 5, .6); } }
+  cloudDisc(R.getPointAt(1).x + 6, R.getPointAt(1).z, 9, R.getPointAt(1).y);
+  // THE CLOUD MAZE: walls of cloud you can't see over (or grab)
+  CL = M.cloudM; CL.push(bonePaint(new THREE.BoxGeometry(HV_MZ.N * HV_MZ.C, 1, HV_MZ.N * HV_MZ.C).toNonIndexed(), (px, py) => { const k = 1 + .12 * Math.max(0, py * 2); return [k, k, k + .03]; }).translate(HV_MZ.x0 - HV_MZ.N * HV_MZ.C / 2, -.5, HV_MZ.z0 + HV_MZ.N * HV_MZ.C / 2));
+  for (const [x0, z0, x1, z1] of L.maze.W) { const n = 3; for (let i = 0; i <= n; i++) { const u = i / n, x = x0 + (x1 - x0) * u, z = z0 + (z1 - z0) * u; puff(x + (rnd() - .5) * .5, 1.1 + rnd() * .5, z + (rnd() - .5) * .5, 1.6 + rnd() * .4, 1); if (i % 2 === 1) puff(x, 2.9 + rnd() * .5, z, 1.3 + rnd() * .3, .9); } }
+  cloudDisc(L.maze.ex, L.maze.ez, 5.5, 0);
+  // far-off floating rocks, little temples, big clouds
+  CL = M.cloudF;
+  for (let i = 0; i < 12; i++) { const a = rnd() * 6.283, d = 200 + rnd() * 500, x = Math.cos(a) * d, z = Math.sin(a) * d, r = 6 + rnd() * 16, y = -10 + rnd() * 50; if (x > 40 && Math.abs(z) < 140) continue;
+    add("rock", hvT(new THREE.ConeGeometry(r * .98, r * 1.3, 14).rotateX(Math.PI), x, y - 1 - r * .65, z), .3); cloudDisc(x, z, r, y); if (rnd() < .6) for (let k = 0; k < 6; k++) { const b = k / 6 * 6.283; col(x + Math.cos(b) * r * .6, z + Math.sin(b) * r * .6, y, r * .4, r * .05 + .3); } }
+  for (let i = 0; i < 70; i++) { const a = rnd() * 6.283, d = 60 + rnd() * 700; puff(Math.cos(a) * d, -14 + rnd() * 30, Math.sin(a) * d, 6 + rnd() * 14, .5); }
+  L.parts = hvBuild(L, group, M); for (const k in L.parts) if (k.startsWith("cloud")) { L.parts[k].material.toneMapped = false; L.parts[k].material.needsUpdate = true; }   // (white clouds stay white)
+  L.matsHV = [L.parts.marble.material, L.parts.rock.material, L.statueM, bell.material, ...["cloud", "cloudS", "cloudR", "cloudM", "cloudF"].filter(k => L.parts[k]).map(k => L.parts[k].material)]; L.matsG = [L.parts.gold.material];
+  // the rings that start each trial; the maze's way out
   L.pads = {}; const pm = new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 1.6, .5), transparent: true, opacity: .8, toneMapped: false, depthWrite: false });
-  for (const k in HV_TRIALS) { const T = HV_TRIALS[k], m = new THREE.Mesh(new THREE.RingGeometry(.9, 1.4, 32).rotateX(-Math.PI / 2), pm.clone()); m.position.set(T.pad[0], T.y + .04, T.pad[1]); group.add(m); L.pads[k] = m; }
-  L.finish = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.2, 32).rotateX(-Math.PI / 2), pm.clone()); L.finish.position.set(-212, 8.04, 16); group.add(L.finish);
-  // the alien underneath: glowing seams that show through as the marble fades
-  const lp = []; for (let i = 0; i < 60; i++) { const a = rnd() * 6.283, r = 4 + rnd() * 21; lp.push(new THREE.Vector3(Math.cos(a) * r, .05, Math.sin(a) * r), new THREE.Vector3(Math.cos(a + .3) * r, .05, Math.sin(a + .3) * r)); }
+  for (const k in HV_TRIALS) { const T = HV_TRIALS[k], m = new THREE.Mesh(new THREE.RingGeometry(.9, 1.4, 32).rotateX(-Math.PI / 2), pm.clone()); m.position.set(T.pad[0], T.y + .06, T.pad[1]); group.add(m); L.pads[k] = m; }
+  L.finish = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.2, 32).rotateX(-Math.PI / 2), pm.clone()); L.finish.position.set(L.maze.ex, .06, L.maze.ez); group.add(L.finish);
+  // the alien underneath: glowing seams that show through as it all fades
+  const lp = []; for (let i = 0; i < 60; i++) { const a = rnd() * 6.283, r = 4 + rnd() * 21; lp.push(new THREE.Vector3(Math.cos(a) * r, .08, Math.sin(a) * r), new THREE.Vector3(Math.cos(a + .3) * r, .08, Math.sin(a + .3) * r)); }
   for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; lp.push(new THREE.Vector3(Math.sin(a) * 23.5, .4, Math.cos(a) * 23.5), new THREE.Vector3(Math.sin(a) * 23.5, 9, Math.cos(a) * 23.5)); }
   L.seams = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lp), new THREE.LineBasicMaterial({ color: new THREE.Color(.8, .2, 1.6), transparent: true, opacity: 0, toneMapped: false, fog: false })); group.add(L.seams);
   L.clouds = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000, 1, 1).rotateX(-Math.PI / 2), hvCloudMat()); L.clouds.position.y = -24; L.clouds.renderOrder = -1; L.clouds.frustumCulled = false; group.add(L.clouds);
+  L.horse = hvHorseMake(group);
+}
+function hvHorseMake(group) {                                        // a white horse with little wings: body, neck, head, mane, tail, four legs that gallop
+  const g = new THREE.Group(), W = [.96, .95, .93], m = new THREE.MeshBasicMaterial({ vertexColors: true }), P = [];
+  P.push(hwPart(new THREE.SphereGeometry(1, 16, 12).scale(.55, .6, 1.25).translate(0, 0, 0), W, .05), hwPart(new THREE.CylinderGeometry(.24, .36, 1.1, 10).rotateX(-.75).translate(0, .55, .95), W, .05));
+  P.push(hwPart(new THREE.SphereGeometry(1, 12, 10).scale(.22, .26, .55).rotateX(.5).translate(0, .95, 1.5), W, .05), hwPart(new THREE.ConeGeometry(.08, .25, 6).translate(.1, 1.3, 1.2), W), hwPart(new THREE.ConeGeometry(.08, .25, 6).translate(-.1, 1.3, 1.2), W));
+  P.push(hwPart(new THREE.BoxGeometry(.06, .5, .9).rotateX(-.75).translate(0, .8, .85), [1, .92, .6], .2), hwPart(new THREE.BoxGeometry(.5, .08, .7).translate(0, .6, 0), [.6, .35, .2], .2));   // the mane; a saddle
+  P.push(hwPart(new THREE.ConeGeometry(.16, 1.1, 8).rotateX(-2.4).translate(0, -.1, -1.55), [1, .92, .6], .2));
+  g.add(new THREE.Mesh(boneMerge(P), m)); const legs = [];
+  for (const [x, z] of [[.28, .85], [-.28, .85], [.28, -.85], [-.28, -.85]]) { const p = new THREE.Group(); p.position.set(x, -.35, z); const l = new THREE.Mesh(hwPart(new THREE.CylinderGeometry(.1, .07, 1.1, 8).translate(0, -.55, 0), W, .05), m); const hf = new THREE.Mesh(new THREE.CylinderGeometry(.09, .1, .12, 8).translate(0, -1.12, 0), new THREE.MeshBasicMaterial({ color: 0xd8b860 })); p.add(l, hf); g.add(p); legs.push(p); }
+  const wings = []; for (const s of [-1, 1]) { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.quadraticCurveTo(.6, .5, 1.5, .55); sh.lineTo(1.2, .25); sh.lineTo(1.35, .05); sh.lineTo(.95, -.05); sh.lineTo(1, -.25); sh.quadraticCurveTo(.4, -.2, 0, -.15); const w = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: 0xfffaf0, side: THREE.DoubleSide }));
+    const pv = new THREE.Group(); pv.position.set(s * .4, .35, .35); pv.scale.x = s; pv.add(w); w.rotation.x = -Math.PI / 2; g.add(pv); wings.push(pv); }
+  g.userData = { legs, wings }; g.traverse(o => { o.frustumCulled = false; if (o.material) o.material.toneMapped = false; }); g.visible = false; group.add(g); return g;
 }
 function hvShipMesh(L, group) {
   const M = { steel: [], dark: [], gold: [] }, add = (k, g, sp = .15) => M[k].push(hwPart(g, HVC[k], sp)), rnd = mulberry32(seed * 17 + 9);
@@ -9311,12 +9357,12 @@ function hvMesh(L, group) {
 }
 /* ---- arriving, leaving ---- */
 function hvEnter(L, at) {
-  MP.hp = 100; MP.dead = 0; HV.lock = 0; HV.back = 0; HV.grip = {}; HV.climbing = false; HELL.rank = 1; HELL.swing = null;
+  MP.hp = 100; MP.dead = 0; HV.lock = 0; HV.back = 0; HV.grip = {}; HV.climbing = false; HV.ride = null; HV.hang = null; HV.vel.set(0, 0, 0); if (L.horse) L.horse.visible = false; HELL.rank = 1; HELL.swing = null;
   for (const S of HELL.shots) { scene.remove(S.m); if (S.fire) scene.remove(S.fire); } HELL.shots = []; hvOrbsClear(); HV.tg = [];
   if (L.hv === "heaven") {
     if (at !== "back") { HV.medals = 0; HV.done = new Set(); HV.trial = null; HV.sky = HV.skyGo = 0; HV.alien = HV.alienGo = 0; HV.phase = "trials"; HV.say = []; HV.won = 0;
       HELL.owned = new Set(["gbow"]); HELL.weapon = "gbow";
-      hvSay(["OLYMPUS", "Win the three trials of the gods: THE CLIMB, THE GOLDEN BOW and THE RUN", "Step on a golden ring to begin a trial. Run out of time and you die"]); gunFoley([[0, 523, 1.4, .12], [.2, 659, 1.4, .12], [.4, 784, 2, .14], [.4, 1047, 2, .06]]); }
+      hvSay(["OLYMPUS", "Win the three trials of the gods: THE STONES, THE WHITE HORSE and THE CLOUD MAZE", "Step on a golden ring to begin a trial. Run out of time and you die"]); gunFoley([[0, 523, 1.4, .12], [.2, 659, 1.4, .12], [.4, 784, 2, .14], [.4, 1047, 2, .06]]); }
     L.medals.forEach((m, i) => { m.visible = i < HV.medals; });
   } else if (L.hv === "ship") {
     HELL.owned = new Set(["gbow", "spear", "plasma"]); HELL.weapon = "plasma"; hvBossMake(L);
@@ -9328,54 +9374,60 @@ function hvEnter(L, at) {
   P.y = L.Y + hvFloor(L, P.x - UG_X, P.z - UG_Z); P.vy = 0; P.onGround = true; L.won = false; L.wakeT = 0; if (L.blast) L.blast.visible = false;
 }
 function hvLeave() {
-  hvOrbsClear(); HV.tg = []; HV.trial = null; HV.grip = {}; HV.climbing = false; HV.lock = 0;
+  hvOrbsClear(); HV.tg = []; HV.trial = null; HV.grip = {}; HV.climbing = false; HV.lock = 0; HV.ride = null; HV.hang = null; HV.vel.set(0, 0, 0);
   for (const k of ["hud", "bar"]) if (HV[k]) HV[k].visible = false; if (HV.boss) HV.boss.g.visible = false; if (HV.worm) HV.worm.g.visible = false;
   for (const C of HV.crawl) scene.remove(C.g); HV.crawl = []; if (HV.beam) HV.beam.visible = false; for (const L of UNDER.L) if (L && L.blast) L.blast.visible = false;
 }
 /* ---- walking, falling, climbing ---- */
 function hvMove(L, dt) {
   const I = vr.I, y0 = P.y - L.Y, lx0 = P.x - UG_X, lz0 = P.z - UG_Z;
+  if (HV.ride) { hvRide(L, I, dt); return; }
   if (hvClimb(L, I, dt)) return;
   let mx = input.jx, my = input.jy, mag = Math.hypot(mx, my); if (mag > 1) { mx /= mag; my /= mag; mag = 1; } if (HV.lock > 0 || UNDER.go) mag = 0;
   const speed = (input.run ? VR_FOOT.run : VR_FOOT.walk) * geoSpeedMul() * mag, here = L.hfn ? null : hvShapeAt(L, lx0, lz0, y0);
+  const ok = (nx, nz) => { if (L.hfn) return Math.hypot(nx, nz) < L.rim;
+    for (const S of L.S) if (!S.float && S.y > y0 + .6 && hvIn(S, nx, nz)) return false;
+    if (here && here.rail && hvFloor(L, nx, nz, y0) < y0 - .6) return false; return true; };
   if (mag > .02 && P.onGround) { const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), dx = (-sy * my + cy * mx) * speed * dt, dz = (-cy * my - sy * mx) * speed * dt;
-    const ok = (nx, nz) => { if (L.hfn) return Math.hypot(nx, nz) < L.rim;
-      for (const S of L.S) if (S.y > y0 + .6 && hvIn(S, nx, nz)) return false;
-      if (here && here.rail && hvFloor(L, nx, nz, y0) < y0 - .6) return false; return true; };
     if (ok(lx0 + dx, lz0 + dz)) { P.x += dx; P.z += dz; } else if (ok(lx0 + dx, lz0)) P.x += dx; else if (ok(lx0, lz0 + dz)) P.z += dz;
     P.stepT = (P.stepT || 0) + dt * (input.run ? 2.7 : 2) * Math.min(1, .55 + speed / 9); if (P.stepT >= 1) { P.stepT -= 1; footstep(L.step, 1); } }
+  if (!P.onGround && (HV.vel.x || HV.vel.z)) { const nx = lx0 + HV.vel.x * dt, nz = lz0 + HV.vel.z * dt; let blk = false; for (const S of L.S) if (!S.float && S.y > y0 + .3 && hvIn(S, nx, nz)) { blk = true; break; }   // (4.73) flung: you fly on
+    if (blk) HV.vel.set(0, 0, 0); else { P.x += HV.vel.x * dt; P.z += HV.vel.z * dt; } HV.vel.multiplyScalar(Math.max(0, 1 - dt * .15)); }
   const f = hvFloor(L, P.x - UG_X, P.z - UG_Z, y0); let y = y0;
   if (y > f + .02 || f < -1e8) { P.vy = Math.max(-45, P.vy - (L.hv === "moon" ? 4 : 9.8) * dt); y += P.vy * dt; P.onGround = false; }
-  if (y <= f) { if (P.vy < -15 && !L.hfn) hvHurt((-P.vy - 15) * 5, "the fall"); y = f; P.vy = 0; P.onGround = true; }
+  if (y <= f) { if (P.vy < -6 && L.hv === "heaven") gunFoley([[0, 200, .2, .12]]); y = f; P.vy = 0; P.onGround = true; HV.vel.set(0, 0, 0); }
   P.y = L.Y + y; P.gliding = false; P.climb = false;
   if (y < -70 && !(MP.dead > 0)) hvLose(L.hv === "heaven" ? "the fall from Olympus" : "the void");
 }
-function hvClimb(L, I, dt) {                                         // a hand on the wall holds you; pull down and you go up
-  if (!L.walls.length || !I) return false;
-  const lx = P.x - UG_X, lz = P.z - UG_Z, y0 = P.y - L.Y;
-  const front = (W, x, z) => W.ax === "z" ? (z - W.at) * W.n : (x - W.at) * W.n, along = (W, x, z) => W.ax === "z" ? x : z;
-  if (PCX.on) {                                                      // a PC: walk into the wall and keep pushing: up you go
-    for (const W of L.walls) { const d = front(W, lx, lz), a = along(W, lx, lz), fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), face = (W.ax === "z" ? fz : fx) * W.n;
-      if (d > 0 && d < 1.2 && a > W.a0 - .2 && a < W.a1 + .2 && y0 >= W.y0 - .3 && y0 < W.y1 && input.jy > .3 && face < -.5) {
-        P.y += 2.4 * dt; P.vy = 0; P.onGround = false; HV.climbing = true; if (P.y - L.Y >= W.y1 - .2) hvMantle(L, W); return true; } }
-    HV.climbing = false; return false; }
+function hvClimb(L, I, dt) {                                         // (4.73) the stones: grab one, pull, swing your arms and let go: you fly. Clouds can't be held.
+  if (!L.stones || !I) return false; const G0 = L.group.position;
+  if (PCX.on) {                                                      // a PC: Space by a stone flings you where you look; flying past one, you catch it
+    if (HV.hang) { const T = HV.hang; P.x = G0.x + T.c.x + HV.hangO.x; P.z = G0.z + T.c.z + HV.hangO.z; P.y = G0.y + T.c.y - 1.2; P.vy = 0; P.onGround = false; }
+    if (input.jump) { input.jump = false; const T = HV.hang || hvStoneNear(L, I.head, 3.2); if (T) { const d = _hv1.set(0, 0, -1).applyQuaternion(I.headQ); HV.hang = null; HV.last = T;
+        let best = null, bs = .9; for (const S of L.stones) { if (S === T) continue; const to = _hv2.copy(S.c).add(G0).sub(I.head), l = to.length(); if (l > 6.5 || l < .8) continue; const al = to.dot(d) / l; if (al > bs) { bs = al; best = S; } }   // the stone you're looking at: a throw that gets you there
+        if (best) { const to = _hv2.copy(best.c).add(G0).sub(I.head).add(_hv3.set(0, -.3, 0)), Tt = .5 + to.length() * .06; HV.vel.set(to.x / Tt, 0, to.z / Tt); P.vy = to.y / Tt + 4.9 * Tt; }
+        else { HV.vel.set(d.x * 6, 0, d.z * 6); P.vy = 6 + Math.max(0, d.y) * 4; }
+        P.onGround = false; P.y += .05; gunFoley([[0, 500, .15, .12]]); return true; } }
+    if (HV.hang) return true;
+    if (!P.onGround && P.vy < 2) { const T = hvStoneNear(L, I.head, 1.4); if (T && T !== HV.last) { HV.hang = T; HV.last = T; HV.hangO = _hv2.set(P.x - G0.x - T.c.x, 0, P.z - G0.z - T.c.z).clone(); HV.vel.set(0, 0, 0); buzz("R", .4, 30); gunFoley([[0, 1200, .04, .05]]); return true; } }
+    if (P.onGround) HV.last = null; return false; }
   let held = 0;
   for (const s of ["left", "right"]) { const h = I.hands[s]; if (!h) continue; const G = HV.grip[s];
     if (G && h.grip < .35) { HV.grip[s] = null; continue; } if (G) { held++; continue; }
-    if (h.grip > .6 && !HV.gripWas[s]) for (const W of L.walls) { const hx = h.pos.x - UG_X, hz = h.pos.z - UG_Z, hy = h.pos.y - L.Y, d = front(W, hx, hz), a = along(W, hx, hz);
-      if (d > -.55 && d < .35 && a > W.a0 && a < W.a1 && hy > W.y0 + .1 && hy < W.y1 + .5) { HV.grip[s] = { p: h.pos.clone(), W }; held++; buzz(s === "right" ? "R" : "L", .5, 30); gunFoley([[0, 1200, .04, .05]]); break; } } }
+    if (h.grip > .6 && !HV.gripWas[s]) { const T = hvStoneNear(L, h.pos, .22, true); if (T) { HV.grip[s] = { p: h.pos.clone(), T }; held++; buzz(s === "right" ? "R" : "L", .5, 30); gunFoley([[0, 1200, .04, .05]]); } } }
   for (const s of ["left", "right"]) { const h = I.hands[s]; HV.gripWas[s] = !!h && h.grip > .6; }
-  if (!held) { HV.climbing = false; return false; }
-  _hv1.set(0, 0, 0); let n = 0, W0 = null; for (const s of ["left", "right"]) { const G = HV.grip[s], h = I.hands[s]; if (G && h) { _hv1.add(_hv2.copy(G.p).sub(h.pos)); n++; W0 = G.W; } }
+  if (!held) { if (HV.climbing) { const v = HV.pv; HV.vel.set(v.x, 0, v.z); P.vy = v.y; const sp = Math.hypot(v.x, v.y, v.z); if (sp > 16) { HV.vel.multiplyScalar(16 / sp); P.vy *= 16 / sp; } if (sp > 2) gunFoley([[0, 380, .2, .1]]); }   // let go: you keep the speed you had
+    HV.climbing = false; return false; }
+  const px = P.x, py = P.y, pz = P.z;
+  _hv1.set(0, 0, 0); let n = 0; for (const s of ["left", "right"]) { const G = HV.grip[s], h = I.hands[s]; if (G && h) { _hv1.add(_hv2.copy(G.p).sub(h.pos)); n++; } }
   if (!n) return false; _hv1.divideScalar(n); P.x += _hv1.x; P.y += _hv1.y; P.z += _hv1.z; P.vy = 0; P.onGround = false; HV.climbing = true;
-  const d2 = front(W0, P.x - UG_X, P.z - UG_Z); if (d2 < .3) { if (W0.ax === "z") P.z += (.3 - d2) * W0.n; else P.x += (.3 - d2) * W0.n; }
   const f = hvFloor(L, P.x - UG_X, P.z - UG_Z, P.y - L.Y); if (P.y - L.Y < f) { P.y = L.Y + f; }
-  if (P.y - L.Y >= W0.y1 - .55) hvMantle(L, W0);
+  if (dt > 0) { const k = Math.min(1, dt * 18); HV.pv.x += ((P.x - px) / dt - HV.pv.x) * k; HV.pv.y += ((P.y - py) / dt - HV.pv.y) * k; HV.pv.z += ((P.z - pz) / dt - HV.pv.z) * k; }
   return true;
 }
-function hvMantle(L, W) {                                            // over the top
-  if (W.ax === "z") P.z = UG_Z + W.at - W.n * 1.3; else P.x = UG_X + W.at - W.n * 1.3;
-  P.y = L.Y + W.y1; P.vy = 0; P.onGround = true; HV.grip = {}; HV.climbing = false; gunFoley([[0, 300, .15, .2]]); vr.goodX = undefined;
+function hvStoneNear(L, p, reach, surf) {                            // the nearest stone within reach (of its surface, for a hand)
+  const G0 = L.group.position; let best = null, bd = 1e9;
+  for (const T of L.stones) { const d = _hv3.copy(T.c).add(G0).distanceTo(p) - (surf ? T.r : 0); if (d < reach && d < bd) { bd = d; best = T; } } return best;
 }
 /* ---- hurting you, losing, the words ---- */
 function hvHurt(dmg, by) { if (MP.dead > 0 || HV.won) return; MP.hp -= dmg; MP.hurt = 1; buzz("L", 1, 120); buzz("R", 1, 120); gunFoley([[0, 90, .4, .45]]); if (MP.hp <= 0) GEO.killedBy = by; }
@@ -9401,15 +9453,14 @@ function hvBar(I, name, frac, at, r) {                               // a boss's
 /* ---- targets: the trials' golden discs, the beasts, the bosses (your heaven and alien weapons hit them) ---- */
 function hvDisc(group, kind, base) {
   const g = new THREE.Group(), gold = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.45, .45), toneMapped: false }), w = new THREE.MeshBasicMaterial({ color: 0xfff6e0, side: THREE.DoubleSide });
-  g.add(new THREE.Mesh(new THREE.TorusGeometry(.62, .09, 8, 28), gold)); g.add(new THREE.Mesh(new THREE.CircleGeometry(.55, 28), w)); const eye = new THREE.Mesh(new THREE.CircleGeometry(.2, 20), gold); eye.position.z = .01; g.add(eye);
-  const back = new THREE.Mesh(new THREE.CircleGeometry(.2, 20), gold); back.position.z = -.01; back.rotation.y = Math.PI; g.add(back);
-  g.position.copy(base); group.add(g); return { isBoss: true, hvT: true, kind, g, c: new THREE.Vector3(), r: .75, on: true, base: base.clone(), ph: Math.random() * 6.283, w: .4 + Math.random() * .5, hit: false };
+  g.add(new THREE.Mesh(new THREE.TorusGeometry(.75, .1, 8, 28), gold)); g.add(new THREE.Mesh(new THREE.CircleGeometry(.68, 28), w)); const eye = new THREE.Mesh(new THREE.CircleGeometry(.25, 20), gold); eye.position.z = .01; g.add(eye);
+  const back = new THREE.Mesh(new THREE.CircleGeometry(.25, 20), gold); back.position.z = -.01; back.rotation.y = Math.PI; g.add(back);
+  g.position.copy(base); group.add(g); return { isBoss: true, hvT: true, kind, g, c: new THREE.Vector3(), r: .9, on: true, base: base.clone(), ph: Math.random() * 6.283, w: .4 + Math.random() * .5, hit: false, mv: Math.random() < .4 };
 }
 function hvHit(T, dmg) {
   const L = hvL(); if (!L || !T.on) return;
-  if (T.kind === "disc") { const tr = HV.trial; if (!tr || tr.k !== "bow" || tr.cd > 0) return; tr.hits++; geoPop(T.c, 0xffd040, 24, "splash"); gunFoley([[0, 1568, .25, .12], [.08, 2093, .3, .1]]);
-    T.base.set(84 + Math.random() * 40, 1 + Math.random() * 14, -26 + Math.random() * 52); T.ph = Math.random() * 6.283; return; }
-  if (T.kind === "rdisc") { const tr = HV.trial; if (!tr || tr.k !== "run" || T.hit) return; T.hit = true; tr.hits++; geoPop(T.c, 0xffd040, 24, "splash"); gunFoley([[0, 1568, .25, .12], [.08, 2093, .3, .1]]); T.g.children.forEach(o => { if (o.material) o.material = o.material.clone(); }); T.g.children[0].material.color.setRGB(.3, .3, .3); return; }
+  if (T.kind === "disc") { const tr = HV.trial; if (!tr || tr.k !== "horse" || T.hit || tr.cd > 0) return; T.hit = true; T.on = false; tr.hits++; geoPop(T.c, 0xffd040, 24, "splash"); gunFoley([[0, 1568, .25, .12], [.08, 2093, .3, .1]]);
+    T.g.children.forEach(o => { if (o.material) o.material = o.material.clone(); }); T.g.children[0].material.color.setRGB(.3, .3, .3); T.g.children[2].material.color.setRGB(.3, .3, .3); return; }
   if (T.kind === "boss") { hvBossHurt(L, dmg); return; }
   if (T.kind === "worm") { hvWormHurt(L, dmg); return; }
   if (T.kind === "crawl") { const C = T.C; C.hp -= dmg; gunFoley([[0, 200, .12, .25]]); if (C.hp <= 0) { T.on = false; C.dead = true; geoPop(T.c, 0x60ff90, 30, "splash"); scene.remove(C.g); gunFoley([[0, 120, .4, .3], [.05, 500, .2, .12]]); } }
@@ -9427,40 +9478,53 @@ function hvOrbsTick(L, I, dt) {
 }
 /* ---- the trials ---- */
 function hvTrialStart(L, k) {
-  const T = HV_TRIALS[k]; HV.trial = { k, t: T.time, cd: 3.2, hits: 0, beat: 3 }; HV.lock = 3.2; hellSay(T.name + ": " + T.tip, 4);
-  HV.tg = []; const G = L.group;
-  if (k === "bow") for (let i = 0; i < 8; i++) HV.tg.push(hvDisc(G, "disc", new THREE.Vector3(84 + Math.random() * 40, 1 + Math.random() * 14, -26 + Math.random() * 52)));
-  if (k === "run") for (const p of HV_RUNT) HV.tg.push(hvDisc(G, "rdisc", new THREE.Vector3(p[0], p[1], p[2])));
+  const T = HV_TRIALS[k]; HV.trial = { k, t: T.time || 999, cd: 3.2, hits: 0, beat: 3 }; HV.lock = 3.2; hellSay(T.name + ": " + T.tip, 4.5);
+  HV.tg = []; HV.hang = null; HV.vel.set(0, 0, 0);
+  if (k === "horse") { const R = L.road, G = L.group;                // the targets along the road, left and right, some moving
+    for (let i = 0; i < 24; i++) { const u = .05 + (i + .5) / 24 * .9, p = R.getPointAt(u), tg = R.getTangentAt(u), s = i % 2 ? 1 : -1, o = 9 + Math.random() * 12;
+      HV.tg.push(hvDisc(G, "disc", new THREE.Vector3(p.x + tg.z * s * o, p.y + 2 + Math.random() * 6, p.z - tg.x * s * o))); }
+    HV.ride = { s: 0, sp: 0 }; L.horse.visible = true; hvRide(L, vr.I, 0); }
 }
 function hvTrialEnd(L, won) {
   for (const T of HV.tg) if (T.g) L.group.remove(T.g); HV.tg = [];
-  const tr = HV.trial; HV.trial = null; if (!won) return;
+  const tr = HV.trial; HV.trial = null; if (HV.ride) { HV.ride = null; L.horse.visible = false; } HV.hang = null; if (!won) return;
   HV.done.add(tr.k); HV.medals = HV.done.size; HV.skyGo = [0, .45, .75, 1][HV.medals]; HV.back = 2.6;
-  const T = HV_TRIALS[tr.k], used = T.time - tr.t, ts = Math.floor(used / 60) + ":" + String(Math.floor(used % 60)).padStart(2, "0");
-  hellSay("GOLD MEDAL · " + T.name + " · " + ts, 4); gunFoley([[0, 784, .5, .14], [.15, 988, .5, .14], [.3, 1175, .9, .16], [.3, 1568, .9, .07]]); buzz("L", .6, 200); buzz("R", .6, 200);
+  const T = HV_TRIALS[tr.k], used = (T.time || 999) - tr.t, ts = Math.floor(used / 60) + ":" + String(Math.floor(used % 60)).padStart(2, "0");
+  hellSay("GOLD MEDAL · " + T.name + (tr.k === "horse" ? " · " + tr.hits + " of 24" : " · " + ts), 4); gunFoley([[0, 784, .5, .14], [.15, 988, .5, .14], [.3, 1175, .9, .16], [.3, 1568, .9, .07]]); buzz("L", .6, 200); buzz("R", .6, 200);
+}
+function hvRide(L, I, dt) {                                          // on the white horse: it gallops the road; you shoot
+  const R = L.road, Rd = HV.ride, tr = HV.trial, go = tr && tr.cd <= 0;
+  Rd.sp += ((go ? 12 : 0) - Rd.sp) * Math.min(1, dt * 1.2); Rd.s = Math.min(R.len, Rd.s + Rd.sp * dt);
+  const u = Rd.s / R.len, p = R.getPointAt(u), tg = R.getTangentAt(u), H = L.horse, t = performance.now() / 1000, gal = Rd.sp > 1 ? Math.sin(t * 11) : 0;
+  H.position.set(p.x, p.y + 1.45 + gal * .08, p.z);
+  H.rotation.set(0, Math.atan2(tg.x, tg.z), 0);
+  H.userData.legs.forEach((l, i) => { l.rotation.x = Rd.sp > 1 ? Math.sin(t * 11 + (i < 2 ? 0 : 2.4) + (i % 2) * .5) * .7 : 0; }); H.userData.wings.forEach(w => { w.rotation.z = Math.sin(t * 5) * .35; });
+  P.x = UG_X + p.x - tg.x * .1; P.z = UG_Z + p.z - tg.z * .1; P.y = L.Y + p.y + 1.25 + gal * .08; P.vy = 0; P.onGround = true;
+  if (Rd.sp > 1 && (Rd.stepT = (Rd.stepT || 0) - dt) <= 0) { Rd.stepT = .26; gunFoley([[0, 160, .06, .1], [.06, 140, .06, .08]]); }
+  if (tr && go && Rd.s >= R.len - .1) { const T = HV_TRIALS.horse; if (tr.hits >= T.need) hvTrialEnd(L, true); else { hvTrialEnd(L, false); hvLose("the white horse's road: only " + tr.hits + " of 16 targets"); } }
 }
 function hvTrialsTick(L, I, dt, t) {
   const lx = P.x - UG_X, lz = P.z - UG_Z, y = P.y - L.Y;
   for (const k in L.pads) { const m = L.pads[k], done = HV.done.has(k); m.material.opacity = done ? .15 : .55 + .35 * Math.sin(t * 3); m.scale.setScalar(done ? 1 : 1 + .05 * Math.sin(t * 3)); }
-  L.finish.visible = !!(HV.trial && HV.trial.k === "run");
+  L.finish.visible = !!(HV.trial && HV.trial.k === "maze");
   if (HV.back > 0) { hvHud(I, null); HV.back -= dt; if (HV.back <= 0) hvFadeTo(L, "back"); return; }
   const tr = HV.trial;
   if (!tr) { if (HV.phase !== "trials") return;
     for (const k in HV_TRIALS) { const T = HV_TRIALS[k]; if (!HV.done.has(k) && Math.hypot(lx - T.pad[0], lz - T.pad[1]) < 1.4 && Math.abs(y - T.y) < 1) { hvTrialStart(L, k); return; } }
     hvHud(I, null); return; }
   if (tr.cd > 0) { tr.cd -= dt; const n = Math.ceil(tr.cd); if (n !== tr.beat && n >= 1) { tr.beat = n; gunFoley([[0, 660, .15, .15]]); } if (tr.cd <= 0) { gunFoley([[0, 1320, .4, .2]]); } hvHud(I, tr.cd > 0 ? String(Math.ceil(tr.cd)) : "GO!", HV_TRIALS[tr.k].name); return; }
+  const T = HV_TRIALS[tr.k];
+  if (tr.k === "horse") { const R = L.road; hvHud(I, tr.hits + " / " + T.need, "targets · " + Math.round(HV.ride ? HV.ride.s / R.len * 100 : 100) + "% of the road", "#ffe08a");
+    for (const D of HV.tg) { D.g.position.y = D.base.y + (D.mv ? Math.sin(t * 1.4 + D.ph) * 2.2 : Math.sin(t * 1.5 + D.ph) * .3); D.g.lookAt(I.head); D.g.updateMatrixWorld(true); D.g.getWorldPosition(D.c); }
+    return; }
   tr.t -= dt; const s = Math.max(0, tr.t), clock = Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
   if (tr.t < 10 && Math.floor(tr.t) !== tr.tick) { tr.tick = Math.floor(tr.t); gunFoley([[0, 880, .08, .1]]); }
-  const T = HV_TRIALS[tr.k];
-  hvHud(I, clock, tr.k === "climb" ? "Ring the bell at the top" : tr.k === "bow" ? "Targets " + tr.hits + " / " + T.need : "Targets " + tr.hits + " / " + T.need + " · reach the arch", tr.t < 10 ? "#ff7050" : "#ffe08a");
+  hvHud(I, clock, tr.k === "stones" ? "Height " + Math.max(0, Math.round(y)) + " m of " + HV_ST.top : "Find the way out", tr.t < 10 ? "#ff7050" : "#ffe08a");
   if (tr.t <= 0) { hvTrialEnd(L, false); hvHud(I, null); hvLose("the clock: the gods have no use for you"); return; }
-  if (tr.k === "bow") for (const D of HV.tg) { D.ph += dt * D.w; D.g.position.set(D.base.x, D.base.y + Math.sin(D.ph * 1.3) * 1.5, D.base.z + Math.sin(D.ph) * 6); D.g.lookAt(_hv1.set(68, 1.5, 0).add(L.group.position)); D.g.updateMatrixWorld(true); D.g.getWorldPosition(D.c); }
-  if (tr.k === "run") for (const D of HV.tg) { D.g.position.y = D.base.y + Math.sin(t * 1.5 + D.ph) * .4; D.g.lookAt(_hv1.set(D.base.x + 8, D.base.y - 2, D.base.z * .4).add(L.group.position)); D.g.updateMatrixWorld(true); D.g.getWorldPosition(D.c); }
-  if (tr.k === "climb") { const bw = _hv1.copy(L.bell).add(L.group.position); let rang = I.head.distanceTo(bw) < (PCX.on ? 2.6 : 1.4);
-    for (const s2 of ["left", "right"]) { const h = I.hands[s2]; if (h && h.pos.distanceTo(bw) < 1.0) rang = true; }
+  if (tr.k === "stones") { const bw = _hv1.copy(L.bell).add(L.group.position); let rang = I.head.distanceTo(bw) < (PCX.on ? 2.8 : 1.6);
+    for (const s2 of ["left", "right"]) { const h = I.hands[s2]; if (h && h.pos.distanceTo(bw) < 1.1) rang = true; }
     if (rang) { gunFoley([[0, 523, 2.5, .25], [0, 1046, 2, .12], [0, 1569, 1.5, .06]]); hvTrialEnd(L, true); } }
-  if (tr.k === "bow" && tr.hits >= T.need) hvTrialEnd(L, true);
-  if (tr.k === "run" && Math.hypot(lx + 212, lz - 16) < 2.4 && Math.abs(y - 8) < 1) { if (tr.hits >= T.need) hvTrialEnd(L, true); else if ((tr.warn = (tr.warn || 0) - dt) <= 0) { tr.warn = 3; hellSay("Hit all 5 targets first!", 2.5); } }
+  if (tr.k === "maze" && Math.hypot(lx - L.maze.ex, lz - L.maze.ez) < 2.4) hvTrialEnd(L, true);
 }
 function hvFadeTo(L, at) {                                           // a quick fade, and you're somewhere else on the level
   const A = L.arrive[at]; HV.fade = { t: 0, A };
@@ -9497,7 +9561,7 @@ function hvSkyTick(L, I, dt, t) {
   L.sky.position.set(I.head.x - UG_X, I.head.y - L.Y, I.head.z - UG_Z);
   scene.fog.color.setRGB(...o.hor); renderer.setClearColor(scene.fog.color); scene.fog.near = L.fog[0]; scene.fog.far = L.fog[1];
   if (L.hv === "heaven") { const a = smooth(0, 1, HV.alien), lit = o.lit;
-    for (const m of L.matsHV) m.color.setRGB(lit * (1 - a) + .34 * a, lit * (1 - a) + .3 * a, lit * (1 - a * .2) + .42 * a);
+    for (const m of L.matsHV) m.color.setRGB((lit + o.sun[0] * .12) * (1 - a) + .34 * a, (lit + o.sun[1] * .08) * (1 - a) + .3 * a, (lit + o.sun[2] * .05) * (1 - a * .2) + .42 * a);   // (4.73: the sunset warms the clouds)
     for (const m of L.matsG) m.color.setRGB(lit * (1 - a) + .55 * a, lit * (1 - a) + .7 * a, lit * (1 - a) + .7 * a);
     L.seams.material.opacity = a * (.7 + .3 * Math.sin(t * 4)); L.seams.visible = a > .01;
     const C = L.clouds.material.uniforms; C.uT.value = t; C.uC.value.setRGB(Math.max(lit, .2) + o.sun[0] * .15, Math.max(lit, .2) + o.sun[1] * .12, Math.max(lit, .22) + o.sun[2] * .1).lerp(_hvC[0].setRGB(.25, .1, .38), a);

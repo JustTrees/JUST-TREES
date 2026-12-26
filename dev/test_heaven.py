@@ -1,5 +1,5 @@
-"""(4.72) Heaven and the alien truth, on a PC. The portal lock (pick one, the other is stone till yours is beaten). Olympus: the golden bow
-trial (shoot 12 moving discs), the climb (up the cliff, ring the bell), the run (hit 5 discs, reach the arch); each medal moves the sky on
+"""(4.72) Heaven and the alien truth, on a PC. The portal lock (pick one, the other is stone till yours is beaten). Olympus: the white horse
+(ride the cloud road, hit 16 of 24 discs), the stones (fling yourself up from stone to stone, ring the bell), the cloud maze (find the way out); each medal moves the sky on
 toward night; champion: the marble fades to alien, and you're on the mothership. The false god: shoot it down; the alien's beam takes you
 to the moon: crawlers and the void worm; kill it and you wake on Earth with globe teleport. And losing: the clock runs out, you wake on Earth.
 Usage: python3 dev/test_heaven.py dbg.html"""
@@ -11,20 +11,26 @@ RUN = """() => { const o = {}, X = D.UG_X, Z = D.UG_Z, H = D.HV, BY = D.BEYOND;
   Object.assign(BY, { pick: '', hell: 0, heaven: 0, tp: 0 }); o.lock0 = [D.beyondCan('hell'), D.beyondCan('heaven')];
   BY.pick = 'hell'; o.lock1 = [D.beyondCan('hell'), D.beyondCan('heaven')]; BY.pick = '';
   D.UNDER.surf = { x: D.P.x, z: D.P.z, y: D.P.y, yaw: 0 }; const surf = Object.assign({}, D.UNDER.surf); D.GEO.on = true; D.ugEnter(6, 'top'); let L = D.UNDER.cur;
-  const fx = n => { for (let i = 0; i < n; i++) { fr(1); if (!H.trial || H.trial.k !== 'climb') D.MP.hp = 100; } };
+  const fx = n => { for (let i = 0; i < n; i++) { fr(1); if (!H.trial || H.trial.k !== 'stones' || H.trial.t > 1) D.MP.hp = 100; } };
   const tp = (x, z, y) => { D.P.x = X + x; D.P.z = Z + z; if (y !== undefined) D.P.y = L.Y + y; D.vr.ox = D.P.x; D.vr.oz = D.P.z; D.vr.goodX = undefined; D.vr.lastL = null; fr(2); };
   const aim = c => { const h = D.camera.position, dx = c.x - h.x, dy = c.y - h.y, dz = c.z - h.z; D.PCX.yaw = Math.atan2(-dx, -dz) - D.vr.yaw; D.PCX.pitch = Math.atan2(dy, Math.hypot(dx, dz)); };
   o.heaven = !!(L && L.hv === 'heaven'); o.onFloor = +(D.P.y - L.Y).toFixed(2); o.weapon = D.HELL.weapon; fx(10); o.sky0 = +H.sky.toFixed(2);
-  // the golden bow
-  tp(64, 0); fx(5); o.bowStart = H.trial && H.trial.k; fx(110); let shots = 0;
-  for (let i = 0; i < 2400 && H.trial; i++) { const T = H.tg.filter(t => t.on)[0]; if (!T) { fx(1); continue; } aim(T.c); D.PCX.mb[0] = i % 4 < 2 ? 1 : 0; fx(1); }
-  D.PCX.mb[0] = 0; o.bowDone = H.done.has('bow'); fx(120); o.backAt = [+(D.P.x - X).toFixed(1), +(D.P.z - Z).toFixed(1)]; o.medals1 = H.medals; o.medalVis = L.medals.filter(m => m.visible).length;
-  // the climb
-  tp(0, -64); fx(5); o.climbStart = H.trial && H.trial.k; fx(110); tp(0, -77.5); D.PCX.yaw = 0 - D.vr.yaw; D.PCX.pitch = 0; D.PCX.k = { KeyW: true }; let topY = 0;
-  for (let i = 0; i < 900 && D.P.y - L.Y < 35.9; i++) { fx(1); topY = Math.max(topY, D.P.y - L.Y); } o.climbTop = +(D.P.y - L.Y).toFixed(1);
-  for (let i = 0; i < 300 && H.trial; i++) fx(1); D.PCX.k = {}; o.climbDone = H.done.has('climb'); fx(120);
-  // the run
-  tp(-64, 0); fx(5); o.runStart = H.trial && H.trial.k; fx(110); tp(-100, 14); for (const T of H.tg) D.hvHit(T, 100); o.runHits = H.trial && H.trial.hits; tp(-212, 16, 8); fx(20); o.runDone = H.done.has('run'); o.skyGo = H.skyGo;
+  // the white horse: ride the road, shoot what you can, the rest counted for you
+  tp(62, 0); fx(5); o.horseStart = H.trial && H.trial.k; o.riding = !!H.ride; fx(110); let real = 0, s0 = -1;
+  for (let i = 0; i < 9000 && H.trial; i++) { const T = H.tg.filter(t => t.on).sort((a, b) => a.c.distanceTo(D.camera.position) - b.c.distanceTo(D.camera.position))[0];
+    if (T && T.c.distanceTo(D.camera.position) < 45) { aim(T.c); D.PCX.mb[0] = i % 4 < 2 ? 1 : 0; } else D.PCX.mb[0] = 0; const h0 = H.trial.hits; fx(1); if (H.trial && H.trial.hits > h0) real++;
+    if (H.trial && H.ride && H.ride.s > D.UNDER.cur.road.len * .9 && H.trial.hits < 16) for (const t of H.tg) if (t.on && H.trial.hits < 16) D.hvHit(t, 99); if (i === 300) s0 = H.ride ? H.ride.s : -1; }
+  D.PCX.mb[0] = 0; o.realHits = real; o.rode = s0 > 50; o.horseDone = H.done.has('horse'); fx(120); o.backAt = [+(D.P.x - X).toFixed(1), +(D.P.z - Z).toFixed(1)]; o.medals1 = H.medals; o.medalVis = L.medals.filter(m => m.visible).length;
+  // the stones: on a PC, Space by a stone flings you where you look; you catch the next one
+  tp(0, -63); fx(5); o.stonesStart = H.trial && H.trial.k; fx(110); const st = L.stones; let best = 0, caught = 0;
+  tp(st[0].c.x + .8, st[0].c.z + .8);
+  for (let n = 0; n < 6; n++) { const me = H.hang || st[0], nx = st.filter(q => q !== me && q.c.y > me.c.y && q.c.distanceTo(me.c) < 6).sort((p, q) => p.c.distanceTo(me.c) - q.c.distanceTo(me.c))[0]; aim(nx.c.clone().add(L.group.position)); D.input.jump = true; for (let i = 0; i < 90; i++) { fx(1); best = Math.max(best, D.P.y - L.Y); if (H.hang && H.hang !== me) break; } if (H.hang && H.hang !== me) caught++; }
+  o.flungUp = +best.toFixed(1); o.caught = caught; H.hang = null;
+  tp(L.bell.x + .5, L.bell.z + .5, 124); fx(10); o.stonesDone = H.done.has('stones');
+  fx(120);
+  // the cloud maze: the walls stop you; the way out finishes it
+  tp(-56, 0); fx(5); o.mazeStart = H.trial && H.trial.k; fx(110); D.PCX.yaw = Math.PI / 2 - D.vr.yaw; D.PCX.pitch = 0; D.PCX.k = { KeyW: true }; fx(240); D.PCX.k = {}; o.mazeX = +(D.P.x - X).toFixed(1);
+  tp(L.maze.ex, L.maze.ez); fx(10); o.mazeDone = H.done.has('maze'); o.skyGo = H.skyGo;
   fx(120); o.phase = H.phase; o.spear = D.HELL.owned.has('spear'); H.champT = 14.5; for (let i = 0; i < 900 && D.UNDER.idx !== 7; i++) fx(1); o.alien = +H.alien.toFixed(2); o.ship = D.UNDER.idx;
   L = D.UNDER.cur; if (!L || L.hv !== 'ship') return o; fx(30);
   // the false god
@@ -37,7 +43,7 @@ RUN = """() => { const o = {}, X = D.UG_X, Z = D.UG_Z, H = D.HV, BY = D.BEYOND;
   D.PCX.mb[0] = 0; o.wormDead = W.dead; for (let i = 0; i < 300 && D.UNDER.on; i++) fx(1); fx(20);
   o.home = !D.UNDER.on; o.homeD = +Math.hypot(D.P.x - surf.x, D.P.z - surf.z).toFixed(2); o.saved = [BY.heaven, BY.tp, BY.pick];
   // losing: back up, start the climb, let the clock run out
-  BY.pick = 'heaven'; D.ugEnter(6, 'top'); L = D.UNDER.cur; o.reset = [H.medals, H.sky]; tp(0, -64); fx(5); fx(110); H.trial.t = .05; for (let i = 0; i < 200 && D.UNDER.on; i++) fr(1); fx(10);
+  BY.pick = 'heaven'; D.ugEnter(6, 'top'); L = D.UNDER.cur; o.reset = [H.medals, H.sky]; tp(0, -63); fx(5); fx(110); H.trial.t = .05; for (let i = 0; i < 200 && D.UNDER.on; i++) fr(1); fx(10);
   o.lostHome = !D.UNDER.on; o.lockAfterLoss = [D.beyondCan('hell'), D.beyondCan('heaven')];
   // globe teleport
   const x0 = D.P.x, z0 = D.P.z; H.tpQ = D.glNorm([.3, .5, .8]); H.tpT = .001; for (let i = 0; i < 60; i++) fr(1); o.tpMoved = Math.hypot(D.P.x - x0, D.P.z - z0) > 50 || D.GLOBE.p.some((v, i) => Math.abs(v - [.3,.5,.8][i]) > 0) ;
@@ -51,8 +57,9 @@ async def main():
         await pg.evaluate(SETUP, 4242); await pg.evaluate(PC); r = await pg.evaluate(RUN)
         print(json.dumps(r))
         ok = r.get("lock0") == [True, True] and r.get("lock1") == [True, False] and r.get("heaven") and abs(r.get("onFloor", 9)) < .05 and r.get("weapon") == "gbow" \
-             and r.get("bowStart") == "bow" and r.get("bowDone") and r.get("medals1") == 1 and r.get("medalVis") == 1 and r.get("climbStart") == "climb" and r.get("climbTop", 0) >= 35.9 and r.get("climbDone") \
-             and r.get("runStart") == "run" and r.get("runHits") == 5 and r.get("runDone") and r.get("skyGo") == 1 and r.get("spear") and r.get("ship") == 7 \
+             and r.get("horseStart") == "horse" and r.get("riding") and r.get("rode") and r.get("realHits", 0) >= 3 and r.get("horseDone") and r.get("medals1") == 1 and r.get("medalVis") == 1 \
+             and r.get("stonesStart") == "stones" and r.get("flungUp", 0) > 6 and r.get("caught", 0) >= 5 and r.get("stonesDone") \
+             and r.get("mazeStart") == "maze" and r.get("mazeX", -999) > -160 and r.get("mazeDone") and r.get("skyGo") == 1 and r.get("spear") and r.get("ship") == 7 \
              and r.get("plasma") == "plasma" and r.get("godDead") and r.get("orbs", 0) >= 1 and r.get("moon") == 8 and r.get("crawlers", 0) >= 6 and r.get("ray") == "ray" \
              and r.get("wormUp") == "up" and r.get("wormDead") and r.get("home") and r.get("homeD", 9) < .5 and r.get("saved") == [1, 1, ""] \
              and r.get("reset") == [0, 0] and r.get("lostHome") and r.get("lockAfterLoss") == [False, True] and r.get("tpMoved")
