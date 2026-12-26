@@ -1,5 +1,5 @@
 """(4.62) Hell's weapons, on a PC. In Hell your guns are put away and Hell's own weapons are in your hand. Each one, with a beast just in
-front of you: the club, the bone axe and the twin swords swing and hurt it; the flaming bow sets it alight (it runs off burning, then dies);
+front of you: the club, the bone axe and the twin swords swing and hurt it; the flaming bow (4.75: the real bow: draw and let go) sets it alight (it runs off burning, then dies);
 the flaming slingshot keeps firing glowing BBs as long as the trigger is held; the demon crossbow hits hard; the Hell Gun fires three
 rounds a second and sets it alight. F changes weapon. Ogres and giants come in at the higher ranks; tougher ranks take less damage.
 Usage: python3 dev/test_hell_weapons.py dbg.html"""
@@ -18,8 +18,8 @@ RUN = """() => { const o = {}, X = D.UG_X, Z = D.UG_Z;
   for (const k of D.HW_ORDER || ["club", "axe", "bow", "sling", "xbow", "swords", "gun"]) {
     D.HELL.owned = new Set(["club", "axe", "bow", "sling", "xbow", "swords", "gun"]); D.HELL.weapon = k; D.HELL.cool = 0; D.HELL.swing = null;
     const W = D.HW[k], A = beast(W.melee ? 1.9 : 12); if (!A) { o.w[k] = 'nobeast'; continue; } const hp0 = A.hp, hb = D.hwBox(A); D.PCX.pitch = Math.atan2(A.y + hb.h * .5 - D.camera.position.y, 12); fx(1);
-    D.PCX.mb[0] = 1; let shots0 = 0; for (let i = 0; i < (k === 'sling' || k === 'gun' ? 45 : 6); i++) { fx(1); shots0 = Math.max(shots0, D.HELL.shots.length); } D.PCX.mb[0] = 0; fx(25);
-    const r = { hurt: +(hp0 - Math.max(0, A.hp)).toFixed(0), burn: A.hellBurn > 0 || A.dead, dead: !!A.dead, model: !!(D.HELL.models[k] && D.HELL.models[k].visible), shots: shots0 };
+    D.PCX.mb[0] = 1; let shots0 = 0, real = false; for (let i = 0; i < (k === 'sling' || k === 'gun' ? 45 : W.real ? 30 : 6); i++) { fx(1); shots0 = Math.max(shots0, D.HELL.shots.length); real = real || !!D.HELL.bowNow; } D.PCX.mb[0] = 0; fx(25);
+    const r = { hurt: +(hp0 - Math.max(0, A.hp)).toFixed(0), burn: A.hellBurn > 0 || A.dead, dead: !!A.dead, model: W.real ? real : !!(D.HELL.models[k] && D.HELL.models[k].visible), shots: shots0 };
     if (W.ignite && !A.dead) { fx(170); r.burnedOut = !!A.dead; }
     o.w[k] = r; A.ul = [A.ul[0] + 500, A.ul[1]]; fx(1); }
   // F changes weapon

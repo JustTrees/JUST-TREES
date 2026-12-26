@@ -26,7 +26,7 @@ RUN = """() => { const o = {}, X = D.UG_X, Z = D.UG_Z, H = D.HV, BY = D.BEYOND;
   // the white horse: one arrow at each target, near it, and the Eye of Apollo turns it in
   tp(62, 0); fx(5); o.horseStart = H.trial && H.trial.k; o.riding = !!H.ride; fx(110); let real = 0, s0 = -1, shots = 0; const shotAt = new Set();
   for (let i = 0; i < 9000 && H.trial; i++) { const T = H.tg.filter(t => t.on && !shotAt.has(t) && t.c.distanceTo(D.camera.position) < 40 && t.c.distanceTo(D.camera.position) > 8)[0];
-    if (T && D.HELL.cool <= 0) { const off = new D.THREE.Vector3(.6, .5, 0); aim(T.c.clone().add(off)); fx(1); D.PCX.mb[0] = 1; fx(1); D.PCX.mb[0] = 0; shotAt.add(T); shots++; }
+    if (T) { const off = new D.THREE.Vector3(.6, .5, 0); D.PCX.mb[0] = 1; for (let k = 0; k < 28; k++) { aim(T.c.clone().add(off)); fx(1); } D.PCX.mb[0] = 0; fx(1); shotAt.add(T); shots++; }
     const h0 = H.trial ? H.trial.hits : 0; fx(1); if (H.trial && H.trial.hits > h0) real++; if (i === 300) s0 = H.ride ? H.ride.s : -1; }
   D.PCX.mb[0] = 0; o.realHits = real; o.shots = shots; o.rode = s0 > 50; o.horseDone = H.done.has('horse'); o.stillUp = D.UNDER.on; fx(180);
   // the cloud labyrinth: its walls stop you; the centre finishes it
@@ -52,7 +52,7 @@ RUN = """() => { const o = {}, X = D.UG_X, Z = D.UG_Z, H = D.HV, BY = D.BEYOND;
   D.input.glide = false; fx(5); o.fell = [!D.UNDER.on, +fellY.toFixed(0), glided, !H.skyfall, D.P.onGround];
   // a miss on the horse: you fall
   BY.pick = 'heaven'; D.ugEnter(6, 'top'); L = D.UNDER.cur; H.done.add('stones'); H.eye = true; tp(62, 0); fx(5); fx(110); for (let i = 0; i < 120; i++) fx(1);
-  D.PCX.yaw = 0 - D.vr.yaw; D.PCX.pitch = .9; fx(1); D.PCX.mb[0] = 1; fx(1); D.PCX.mb[0] = 0; let missFell = false; for (let i = 0; i < 200; i++) { fx(1); if (H.skyfall) { missFell = true; break; } }
+  D.PCX.yaw = 0 - D.vr.yaw; D.PCX.pitch = .9; fx(1); D.PCX.mb[0] = 1; fx(28); D.PCX.mb[0] = 0; let missFell = false; for (let i = 0; i < 200; i++) { fx(1); if (H.skyfall) { missFell = true; break; } }
   o.missFell = missFell; for (let i = 0; i < 1500 && H.skyfall; i++) fr(1);
   // globe teleport
   const x0 = D.P.x, z0 = D.P.z; H.tpQ = D.glNorm([.3, .5, .8]); H.tpT = .001; for (let i = 0; i < 60; i++) fr(1); o.tpMoved = Math.hypot(D.P.x - x0, D.P.z - z0) > 50 || D.GLOBE.p.some((v, i) => Math.abs(v - [.3,.5,.8][i]) > 0) ;

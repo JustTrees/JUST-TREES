@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.74";              // Just Trees
+const VERSION = "4.75";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -5485,7 +5485,7 @@ function geoBarsTick(dt) {
 }
 // hands in the water: drink (and the canteen fills)
 const tarnHere = (x, z) => GLOBE && GLOBE.tarnAt ? GLOBE.tarnAt(glToSphere(x, z, [0, 0, 0])) : null;   // (4.71) a high lake, and its water level
-const geoInWater = p => (p.y < water - .02 && H(p.x, p.z) < water - .1 && !(ENDLESS && enIcedAt(p.x, p.z))) || (() => { const T = tarnHere(p.x, p.z); return !!T && p.y < T.y - .02 && H(p.x, p.z) < T.y - .1; })();
+const geoInWater = p => !SKULL.cave && !UNDER.on && ((p.y < water - .02 && H(p.x, p.z) < water - .1 && !(ENDLESS && enIcedAt(p.x, p.z))) || (() => { const T = tarnHere(p.x, p.z); return !!T && p.y < T.y - .02 && H(p.x, p.z) < T.y - .1; })());   // (4.75: never in the Skull Rock caves)
 function geoSalty(p) { if (!GLOBE) return false; const q = glToSphere(p.x, p.z, [0, 0, 0]), R = GLOBE.R; return GLOBE.contS(q, q[0] * R, q[1] * R, q[2] * R) < 0; }   // the sea is salt: lakes only
 function geoSaltSay() { const now = performance.now(); if (now - (GEO.saltT || 0) > 4000) { GEO.saltT = now; vrBanner("Salt water: find a lake to drink", 2, 1); } }
 function geoWaterTick(I, dt) {
@@ -8761,12 +8761,12 @@ const HW_ORDER = ["club", "axe", "bow", "sling", "xbow", "swords", "gun", "gbow"
 const HW = {
   club:   { name: "Club", rank: 1, melee: 1, dmg: 45, cool: .45, reach: 2.6 },
   axe:    { name: "Bone axe", rank: 2, melee: 1, dmg: 80, cool: .55, reach: 2.9 },
-  bow:    { name: "Flaming bow", rank: 3, shot: "arrow", dmg: 40, cool: .75, sp: 62, g: .45, ignite: 1 },
+  bow:    { real: 1, name: "Flaming bow", rank: 3, shot: "arrow", dmg: 40, cool: .75, sp: 62, g: .45, ignite: 1 },
   sling:  { name: "Flaming slingshot", rank: 4, shot: "bb", dmg: 30, cool: .22, sp: 48, g: .6 },
   xbow:   { name: "Demon crossbow", rank: 6, shot: "bolt", dmg: 230, cool: 1.1, sp: 95, g: .15 },
   swords: { name: "Twin hell swords", rank: 7, melee: 1, dual: 1, dmg: 85, cool: .28, reach: 2.7 },
   gun:    { name: "Hell Gun", rank: 10, shot: "round", dmg: 70, cool: 1 / 3, sp: 170, g: 0, ignite: 1 },
-  gbow:   { name: "Golden bow", rank: 99, shot: "garrow", dmg: 60, cool: .55, sp: 85, g: .3 },          // (4.72) heaven's
+  gbow:   { real: 1, name: "Golden bow", rank: 99, shot: "garrow", dmg: 60, cool: .55, sp: 85, g: .3 },          // (4.72) heaven's
   spear:  { name: "Thunder spear", rank: 99, shot: "zap", dmg: 170, cool: .9, sp: 120, g: .04 },
   plasma: { name: "Plasma pistol", rank: 99, shot: "plasma", dmg: 45, cool: .16, sp: 90, g: 0, auto: 1 },   // and the aliens'
   ray:    { name: "Ray rifle", rank: 99, shot: "ray", dmg: 120, cool: .35, sp: 230, g: 0, auto: 1 } };
@@ -8816,10 +8816,15 @@ function hwModel(k) {                                               // forward i
     for (const sx of [-1, 1]) { const l = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(sx * fx, fy, -.08), new THREE.Vector3(0, fy - .02, .2)]); g.add(new THREE.Line(l, M.line)); }
     const bb = new THREE.Mesh(new THREE.SphereGeometry(.035, 10, 8), M.hot); bb.position.set(0, fy - .02, .2); g.add(bb); g.userData.ammo = bb; g.userData.muzzle.set(0, fy, -.12); g.userData.flames = [new THREE.Vector3(fx, fy, -.08), new THREE.Vector3(-fx, fy, -.08)]; }
   if (k === "xbow") { const st = new THREE.BoxGeometry(.09, .11, .85); st.translate(0, 0, -.25); P.push(hwPart(st, HW_DARK, .4)); const bt = new THREE.BoxGeometry(.11, .16, .2); bt.translate(0, -.04, .2); P.push(hwPart(bt, HW_BONE, .4));
-    const pr = new THREE.TorusGeometry(.42, .03, 6, 22, 2.2); pr.rotateZ(-1.1 - Math.PI / 2); pr.rotateX(Math.PI / 2); pr.translate(0, .04, -.62 + .42 * .45 + .1); I.push(hwPart(pr, HW_IRON, .5));
+    for (const sx of [-1, 1]) { const A = [0, .06, -.62], B = [sx * .2, .065, -.6], C = [sx * .42, .07, -.5];   // (4.75) the bow: two iron limbs out to the sides, swept back at the tips
+      for (const [p, q] of [[A, B], [B, C]]) { const dx = q[0] - p[0], dz = q[2] - p[2], l = Math.hypot(dx, dz), lg = new THREE.CylinderGeometry(.022, .03, l, 6); lg.rotateZ(Math.PI / 2); lg.rotateY(-Math.atan2(dz, dx)); lg.translate((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2); I.push(hwPart(lg, HW_IRON, .5)); } }
+    I.push(hwPart(new THREE.BoxGeometry(.05, .012, .5).translate(0, .062, -.38), HW_IRON, .3));                                     // the rail the bolts lie in
+    I.push(hwPart(new THREE.BoxGeometry(.07, .05, .06).translate(0, .07, -.14), HW_IRON, .3)); P.push(hwPart(new THREE.BoxGeometry(.06, .05, .14).translate(0, -.06, -.42), HW_DARK, .4));   // the latch; the grip for your other hand
     for (const sx of [-1, 1]) { const h = new THREE.ConeGeometry(.035, .28, 6); h.rotateX(-.9); h.rotateZ(sx * .5); h.translate(sx * .07, .14, -.55); P.push(hwPart(h, HW_BONE, .3)); }
     const sk = skullGeo(2); sk.scale(.16, .16, .16); sk.translate(0, .06, -.7); P.push(hwPart(sk, HW_BONE, .4));
-    const bo = new THREE.Mesh(hwCyl(.014, .014, .6, .05, -.55, 5), M.glow); bo.position.y = .07; g.add(bo); g.userData.ammo = bo; g.userData.muzzle.set(0, .07, -.72); }
+    const bo = new THREE.Group(); for (const sx of [-1, 0, 1]) { const b1 = new THREE.Mesh(hwCyl(.011, .011, .5, -.14, -.64, 5), M.glow); b1.position.set(sx * .03, .085, 0); b1.rotation.y = -sx * .06; bo.add(b1); } g.add(bo); g.userData.ammo = bo; g.userData.muzzle.set(0, .085, -.72);
+    const sg = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([-.42, .07, -.5, 0, .075, -.56, .42, .07, -.5], 3)); const str = new THREE.Line(sg, new THREE.LineBasicMaterial({ color: 0xd8c8a8 })); g.add(str); g.userData.str = str;
+    g.userData.rest = -.56; g.userData.latch = -.14; g.userData.fore = new THREE.Vector3(0, -.06, -.42); }
   if (k === "swords") { const sh = new THREE.Shape(); sh.moveTo(-.055, 0); sh.lineTo(-.06, .7); sh.lineTo(-.09, .78); sh.lineTo(-.04, .9); sh.lineTo(0, 1.18); sh.lineTo(.04, .9); sh.lineTo(.09, .78); sh.lineTo(.06, .7); sh.lineTo(.055, 0); sh.closePath();
     const b = new THREE.ExtrudeGeometry(sh, { depth: .022, bevelEnabled: true, bevelThickness: .008, bevelSize: .012, bevelSegments: 1 }); b.translate(0, 0, -.011); b.rotateX(-Math.PI / 2); b.translate(0, 0, -.12); I.push(hwPart(b, HW_IRON, .6));
     const r = new THREE.BoxGeometry(.012, .03, .85); r.translate(0, 0, -.55); G.push(r);
@@ -8889,9 +8894,39 @@ function hellShotsTick(dt) {
     else if (!done && L && hellBelowGround(L, S.p)) { done = true; geoPop(S.p, 0xff7a30, 6, "splash"); }
     if (done) { scene.remove(S.m); if (S.fire) { scene.remove(S.fire); S.fire.geometry.dispose(); } HELL.shots.splice(i, 1); if (S.hvRide && !S.hit) hvMissed(); } }
 }
+function hellXbow(I, m, h, off, dt, bz) {                            // (4.75) the demon crossbow: pull the string back with your other hand till it locks, hold its fore-grip to aim with both hands, pull the trigger: three bolts in a flat fan
+  const X = HELL.xb || (HELL.xb = { cocked: true, pull: null, n: 0, pcT: 0 }), U = m.userData, W = HW.xbow;
+  if (!PCX.on && X.cocked && off && off.grip > .6 && off.pos.distanceTo(m.localToWorld(_hw1.copy(U.fore))) < .28) {   // both hands: it points from your trigger hand through your other hand
+    const fw = _hw2.copy(off.pos).sub(h.rayPos).normalize(), up = _hw3.set(0, 1, 0).applyQuaternion(h.rayQ), zA = fw.clone().negate(); up.addScaledVector(zA, -up.dot(zA)).normalize();
+    m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, zA), up, zA)); m.updateMatrixWorld(true); X.two = true; } else X.two = false;
+  let nz = U.rest;
+  if (!X.cocked) {
+    if (PCX.on) { X.pcT += dt; nz = U.rest + (U.latch - U.rest) * Math.min(1, X.pcT / 1.1); if (X.pcT >= 1.1) { X.cocked = true; gunFoley([[0, 1400, .05, .2], [.03, 500, .08, .2]]); } }   // (a PC: it winds itself)
+    else if (off) { const nut = m.localToWorld(_hw1.set(0, .075, X.pull === null ? U.rest : X.pull));
+      if (X.pull === null && off.grip > .6 && !X.offWas && off.pos.distanceTo(nut) < .16) { X.pull = U.rest; buzz(bz === "R" ? "L" : "R", .3, 20); }
+      if (X.pull !== null) { if (off.grip < .4) { X.pull = null; gunFoley([[0, 300, .06, .12]]); }
+        else { const lp = m.worldToLocal(off.pos.clone()); X.pull = Math.max(U.rest, Math.min(U.latch, lp.z)); nz = X.pull; if ((X.bz = (X.bz || 0) - dt) <= 0) { X.bz = .08; buzz(bz === "R" ? "L" : "R", .1 + .3 * (X.pull - U.rest) / (U.latch - U.rest), 10); }
+          if (X.pull >= U.latch - .02) { X.cocked = true; X.pull = null; gunFoley([[0, 1400, .05, .2], [.03, 500, .08, .2]]); buzz(bz === "R" ? "L" : "R", .8, 40); } } } } }
+  if (X.cocked) nz = U.latch;
+  if (off) X.offWas = off.grip > .6;
+  const pa = U.str.geometry.attributes.position; pa.setXYZ(1, 0, .075, nz); pa.needsUpdate = true; U.ammo.visible = X.cocked;
+  if (X.cocked && edge("hwTx", h.trig)) {
+    const fw = _hw2.set(0, 0, -1).applyQuaternion(PCX.on ? I.headQ : m.quaternion).clone(), up = _hw3.set(0, 1, 0).applyQuaternion(m.quaternion).clone();
+    for (const sx of [-1, 0, 1]) { const from = m.localToWorld(_hw1.set(sx * .03, .085, -.72)).clone(); hellShoot("xbow", from, fw.clone().applyAxisAngle(up, -sx * .06)); }
+    X.cocked = false; X.pcT = 0; HELL.cool = W.cool; buzz(bz, .9, 70); if (X.two) buzz(bz === "R" ? "L" : "R", .6, 60);
+  } else if (h.trig <= .6) edge("hwTx", h.trig);
+}
+function hellSegHit(p0, p1) {                                        // (4.75) the first thing of Hell's (or Heaven's) between two points
+  const seg = _hw1.copy(p1).sub(p0), sl = seg.length() || 1e-4;
+  for (const A of hellTargets()) {
+    if (A.isBoss) { const c = A.c, t = Math.max(0, Math.min(1, _hw3.copy(c).sub(p0).dot(seg) / (sl * sl))); if (p0.clone().addScaledVector(seg, t).distanceTo(c) < A.r) return A; continue; }
+    const hb = A.hb || (A.hb = hwBox(A)), n = Math.ceil(sl / .25), y0 = A.y || 0;
+    for (let s2 = 0; s2 <= n; s2++) { const u = s2 / n, qx = p0.x + seg.x * u, qy = p0.y + seg.y * u, qz = p0.z + seg.z * u; if (qy > y0 - .1 && qy < y0 + hb.h && Math.hypot(qx - A.x, qz - A.z) < hb.r + .2) return A; } }
+  return null;
+}
 function hellBelowGround(L, p) { if (L.sph) return sphBelow(L, p); const [lx, lz] = ugLocal(p.x, p.z); return p.y < L.Y + ugFloor(L, lx, lz); }
 function hellWeaponTick(I, main, off, dt) {                         // (instead of the gun, while you're in Hell)
-  const k = HELL.weapon, W = HW[k]; HELL.cool -= dt; HELL.coolOff -= dt; hellShotsTick(dt);
+  const k = HELL.weapon, W = HW[k]; HELL.cool -= dt; HELL.coolOff -= dt; hellShotsTick(dt); HELL.bowNow = false; if (ARROWS.length) arrowsTick(dt, true);
   if (main && edge("hwA", main.a)) { const own = HW_ORDER.filter(w => HELL.owned.has(w)); if (own.length > 1) { HELL.weapon = own[(own.indexOf(k) + 1) % own.length]; gunFoley([[0, 300, .12, .15], [.06, 200, .12, .12]]); vrBanner(HW[HELL.weapon].name, 1.5, 1); } }
   hwHideAll(); if (!main || MP.dead > 0) return;
   const sides = W.dual ? [["", main, set.hand === "right" ? "R" : "L"], ["o", off, set.hand === "right" ? "L" : "R"]] : [["", main, set.hand === "right" ? "R" : "L"]], t = performance.now() / 1000;
@@ -8901,6 +8936,8 @@ function hellWeaponTick(I, main, off, dt) {                         // (instead 
     if (sw) { sw.t += dt; const u = sw.t / .26; m.rotateX(1.1 - 2.2 * smooth(0, 1, u)); if (!sw.did && u > .45) { sw.did = true; m.updateMatrixWorld(true); hellMelee(I.head, _hw2.set(0, 0, -1).applyQuaternion(h.rayQ), W, m.localToWorld(_hw1.copy(m.userData.tip))); } if (u >= 1) HELL.swing = null; }
     else if (W.melee) m.rotateX(.35);
     m.updateMatrixWorld(true);
+    if (k === "xbow") { hellXbow(I, m, h, off, dt, bz); continue; }   // (4.75) cocked by your other hand, two hands to aim, three bolts
+    if (W.real) { m.visible = false; HELL.bowNow = true; continue; }   // (4.75) the real bow (the Earth bow's quiver, nock and draw), drawn by bowTick
     if (W.melee && !PCX.on) { const tp = m.localToWorld(_hw1.copy(m.userData.tip)), pv = HELL.prevTip[sd]; HELL.prevTip[sd] = tp.clone();   // a real swing in the headset
       const cd = sd ? HELL.coolOff : HELL.cool; if (pv && cd <= 0 && tp.distanceTo(pv) / Math.max(dt, 1e-3) > 3.4) { if (hellMelee(I.head, _hw2.copy(tp).sub(pv).normalize(), W, tp)) { if (sd) HELL.coolOff = W.cool; else HELL.cool = W.cool; } } }
     const trig = PCX.on && W.dual ? (sd ? 0 : h.trig) : h.trig, cd = sd ? HELL.coolOff : HELL.cool;
@@ -10035,7 +10072,7 @@ function ugMove(dt) {                                         // walking undergr
   if (UNDER.fall) {                                            // (4.61) falling into Hell: no flying, no steering, down you go
     const [fx, fz] = ugLocal(P.x, P.z), fl = L.Y + ugFloor(L, fx, fz); UNDER.fall.t += dt;
     P.vy = Math.max(-50, P.vy - 9.8 * dt); P.y += P.vy * dt; P.onGround = false; P.gliding = false; P.climb = false;
-    if (P.y <= fl) { P.y = fl; P.vy = 0; P.onGround = true; UNDER.fall = null; hellWind(false);
+    if (P.y <= fl || UNDER.fall.t > 9) { P.y = fl; P.vy = 0; P.onGround = true; UNDER.fall = null; hellWind(false); vr.goodX = undefined;   // (4.75: never left hanging)
       gunFoley([[0, 45, 1.4, .7], [0, 110, .6, .5], [.02, 900, .15, .2]]); buzz("L", 1, 250); buzz("R", 1, 250); geoPop(new THREE.Vector3(P.x, fl + .2, P.z), 0x3a2a24, 40, "smoke");
       hellSay("HELL · Rank 1 of 10 · your watch points to the hell caches", 5); }
     return;
@@ -15504,7 +15541,7 @@ function vrTick(dt) {
   // buttons: gun-hand A toggles the gun, B marks (Hunting: tap B marks, hold B opens the gun wheel), trigger fires; off-hand trigger shows the map
   const hellW = hellOn(), canGun = gameMode !== "hike" && !hellW, huntV = ARMED() && !hellW;   // (4.62: in Hell, Hell's own weapons)
   if (GOLF.on) golfClubTick(I, main, dt);   // (4.69) a golf club in your hand
-  if (hellW) hellWeaponTick(I, main, off, dt); else if (HELL.models.club || HELL.shots.length) { hwHideAll(); if (HELL.shots.length) hellShotsTick(dt); }
+  if (hellW) hellWeaponTick(I, main, off, dt); else { HELL.bowNow = false; if (ARROWS.length) arrowsTick(dt, true); if (HELL.models.club || HELL.shots.length) { hwHideAll(); if (HELL.shots.length) hellShotsTick(dt); } }
   const mainSide = set.hand === "right" ? "R" : "L", offSide = mainSide === "R" ? "L" : "R", hanging = vr.cl ? vr.cl.hold : null;
   if (main && canGun && !huntV && edge("a", main.a)) vr.gunOut = !vr.gunOut;
   if (main && huntV && edge("bmark", main.b) && !GEO.sleep) markFromHand(main);                 // Hunting: tap B marks; A is tap for the gun, hold for the wheel (in wheelTick)
@@ -15570,7 +15607,7 @@ function vrTick(dt) {
   } else nadeHide();
   if (vr.flareMode && main && state === "play" && !(MP.dead > 0) && !(vr.cl && vr.cl.hold === mainSide) && vr.flares > 0) { flareHand(main); if (edge("trig", main.trig)) flareFire(); } else flareHand(null);   // the flare gun
   if (vr.gpsMode && (GEO.on || COMP.on) && main && state === "play" && !(vr.cl && vr.cl.hold === mainSide)) geoGpsHand(main, dt); else if (GEO.gps) GEO.gps.visible = false;   // the GPS
-  if (huntV && gameMode === "hunt" && vr.bowMode && main && off && state === "play" && !P.gliding && !(vr.cl && vr.cl.hold) && !LPK.open) bowTick(dt, I, main, off, mainSide, offSide); else bowHide();   // (4.12: not while the little pack is open)   // the bow
+  if (((huntV && gameMode === "hunt" && vr.bowMode) || (hellW && HELL.bowNow)) && main && off && state === "play" && !P.gliding && !(vr.cl && vr.cl.hold) && !LPK.open && !(MP.dead > 0)) bowTick(dt, I, main, off, mainSide, offSide); else bowHide();   // (4.12: not while the little pack is open)   // the bow
   // binoculars (Hiking): both hands up at your face, both grips held
   vr.binos = (gameMode === "hike" || !vr.gunOut) && !(BW.on && BW.camOut) && !!main && !!off && main.grip > .5 && off.grip > .5 && main.pos.distanceTo(I.head) < .3 && off.pos.distanceTo(I.head) < .3;
   if (BW.on && main && state === "play" && !vr.binos && edge("bwcall", main.b)) bwCall(); else if (!BW.on) edge("bwcall", 0);   // bird watching: B whistles your call (4.11: A is the camera)
@@ -20593,7 +20630,7 @@ function bowTick(dt, I, main, off, mainSide, offSide) {
   Q.quaternion.setFromEuler(new THREE.Euler(-.22, vr.qYaw, side * -.35, "YXZ"));
   Q.position.copy(mouth).sub(_bw2.set(0, .26, 0).applyQuaternion(Q.quaternion));
   // the bow in your off hand: pointing where the hand points; drawn, it lines up with the arrow
-  bowSkin(B); const grip = off.pos, bow = B.bow; bow.visible = true;
+  bowSkin(B); bowTint(B); const grip = off.pos, bow = B.bow; bow.visible = true;
   const fwd = _bw2, up = _bw3.set(0, 1, 0).applyQuaternion(off.rayQ);
   if (st.nocked && !PCX.on) fwd.subVectors(grip, main.pos).normalize(); else fwd.set(0, 0, -1).applyQuaternion(off.rayQ);
   const zA = _bw4.copy(fwd).negate(); up.addScaledVector(zA, -up.dot(zA)).normalize(); const xA = new THREE.Vector3().crossVectors(up, zA);
@@ -20662,22 +20699,38 @@ function arrowLight(st, A, dt) {
     pa.setXYZ(k, tip.x + (Math.random() - .5) * .04, tip.y + u * .14, tip.z + (Math.random() - .5) * .04); ca.setXYZ(k, f, f * (.35 + .4 * (1 - u)), f * .06); }
   pa.needsUpdate = ca.needsUpdate = true;
 }
+function bowTint(B) {                                                // (4.75) in Heaven the bow is gold; in Hell it's dark bone with embers
+  const want = HELL.bowNow ? (HELL.weapon === "gbow" ? "gold" : "hell") : ""; const BT0 = bowTint.s || (bowTint.s = {}); if (BT0.k === want && BT0.tier === B.skin.tier) return; BT0.k = want; BT0.tier = B.skin.tier;
+  const T = want === "gold" ? [2, 1.55, .5] : want === "hell" ? [.6, .32, .26] : null;
+  B.bow.traverse(o => { if (!o.isMesh || !o.material || !o.material.color) return; if (!o.userData.c0) { o.material = o.material.clone(); o.userData.c0 = o.material.color.clone(); }
+    o.material.color.copy(o.userData.c0); if (T) o.material.color.multiply(_bw1.set(T[0], T[1], T[2])); });
+}
 function bowShoot(rest, nockPt, f, mainSide, offSide, lit) {   // (lit, 3.98: lit at a fire)
   const dir = new THREE.Vector3().subVectors(rest, nockPt).normalize(), spd = BOW.vMin + ((BOW_V[bowTier()] || BOW.vMax) - BOW.vMin) * Math.pow(f, .8);
+  const hk = HELL.bowNow ? HELL.weapon : ""; if (hk === "gbow") dir.copy(hvAssist(rest, dir, { sp: spd, g: 1 }));   // (4.75) the Eye of Apollo turns it in
   const m = arrowModel(); scene.add(m); m.traverse(c => { c.frustumCulled = false; });
   const head = new THREE.Mesh(tracerGeo, tracerMat(false)), trail = new THREE.Mesh(tracerGeo, tracerMat(true));   // a light-blue streak, like the bullets' yellow one
   head.material.color.set("#bfeaff"); trail.material.color.set("#5cc8ff"); trail.material.opacity = .5; head.material.opacity = .85;
   head.frustumCulled = trail.frustumCulled = false; head.visible = trail.visible = false; scene.add(head, trail);
-  const fire = toolOn("bow") || !!lit; let flame = null;                 // flaming arrows (red gear, X)
+  const fire = toolOn("bow") || !!lit || hk === "bow"; let flame = null;                 // flaming arrows (red gear, X) (4.75: Hell's bow always burns)
   if (fire) { head.material.color.set("#ffd27a"); trail.material.color.set("#ff5a12"); trail.material.opacity = .65; flame = fireMake(10, .22); }
   const p0 = rest.clone().addScaledVector(dir, .05);
-  ARROWS.push({ m, head, trail, p: p0, start: p0.clone(), gone: 0, v: dir.multiplyScalar(spd), from: new THREE.Vector3(P.x, P.y, P.z), t: 0, cs: { wet: 0, st: .25 }, f, fire, flame });
+  ARROWS.push({ m, head, trail, p: p0, start: p0.clone(), gone: 0, v: dir.multiplyScalar(spd), from: new THREE.Vector3(P.x, P.y, P.z), t: 0, cs: { wet: 0, st: .25 }, f, fire, flame, hk });
+  if (hk === "gbow") { const R = ARROWS[ARROWS.length - 1]; if (HV.eye) { head.material.color.set("#fff2a8"); trail.material.color.set("#ffc830"); trail.material.opacity = .7; } if (HV.ride && HV.trial && HV.trial.k === "horse" && HV.trial.cd <= 0) R.hvRide = true; }
   gunFoley(SFX_BOW.twang); buzz(mainSide, .8, 45); buzz(offSide, .6, 60); archShot();
 }
-function arrowsTick(dt) {
+function arrowsTick(dt, hellOnly) {   // (4.75: hellOnly: the arrows shot in Hell or Heaven, ticked with Hell's weapons)
   for (let i = ARROWS.length - 1; i >= 0; i--) {
-    const R = ARROWS[i], st = Math.min(.05, dt); R.t += st;
+    const R = ARROWS[i]; if (!!R.hk !== !!hellOnly) continue; const st = Math.min(.05, dt); R.t += st;
     const a = R.p, b = _bw1.copy(a).addScaledVector(R.v, st); b.y -= .5 * BOW.g * st * st; R.v.y -= BOW.g * st;
+    if (R.hk) { const L = UNDER.cur; if (L && L.sph) { b.copy(a).addScaledVector(R.v, st); R.v.y += BOW.g * st; }   // (4.75) a hell/heaven arrow: what's there, not the land (no gravity in the ball)
+      let done = R.t > (R.hvRide ? 2.2 : BOW.life) || !UNDER.on; const T = done ? null : hellSegHit(a, b);
+      if (T) { R.hit = true; hellHit(T, HW[R.hk].dmg * (.4 + .6 * R.f), R.fire ? 1 : 0, null); geoPop(b, R.hk === "gbow" ? 0xffd040 : 0xff5020, 10, "splash"); done = true; }
+      else if (!done && L && hellBelowGround(L, b)) { done = true; if (b.distanceTo(camera.position) < 30) gunFoley(SFX_BOW.thud); }
+      a.copy(b); const dir = _bw3.copy(R.v).normalize(); R.m.position.copy(a).addScaledVector(dir, -.79); R.m.lookAt(_bw4.copy(R.m.position).sub(dir)); R.gone = R.start.distanceTo(a); R.head.visible = R.trail.visible = false;
+      if (R.flame) { const pa = R.flame.geometry.attributes.position, ca = R.flame.geometry.attributes.color; for (let k = 0; k < 10; k++) { const bb = k / 10 * Math.min(1.6, R.gone), f = 1 - k / 10; pa.setXYZ(k, a.x - dir.x * bb, a.y - dir.y * bb, a.z - dir.z * bb); ca.setXYZ(k, f, f * .45, f * .08); } pa.needsUpdate = ca.needsUpdate = true; }
+      if (done) { if (R.flame) { scene.remove(R.flame); R.flame.geometry.dispose(); R.flame.material.dispose(); } scene.remove(R.m, R.head, R.trail); R.head.material.dispose(); R.trail.material.dispose(); ARROWS.splice(i, 1); if (R.hvRide && !R.hit) hvMissed(); }
+      continue; }
     const seg = a.distanceTo(b); let done = R.t > BOW.life || outMap(b.x, b.z) || b.y < -500;
     if (seg > 1e-6 && !done && ARCH.on) { archRings(a, b); const ah = archHit(a, b); if (ah) { const dir = _bw2.subVectors(b, a).normalize().clone(); archOnHit(ah, R, dir); if (R.fire && ah.T) fireSpot(ah.p, null, 2); done = true; a.copy(ah.p); } }
     if (seg > 1e-6 && !done) {
