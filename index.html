@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.73";              // Just Trees
+const VERSION = "4.74";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -3382,7 +3382,7 @@ function perfApply() {                                             // what's swi
   O.treesWas = !!O.trees;
   for (const t of tiles) { if (t.lo) t.lo.visible = !O.cards; if (t.group && t.group.children[0]) t.group.children[0].visible = !O.ground; }
   if (ENDLESS && ENDLESS.far) ENDLESS.far.visible = !O.far; if (ENDLESS && ENDLESS.water) ENDLESS.water.visible = !O.water;
-  if (animalGroup) { animalGroup.visible = !O.animals; animalGroup.matrixWorldAutoUpdate = !O.animals; } if (sky) sky.visible = !O.sky && !UNDER.on;   // (hidden animals: their parts aren't even worked out)
+  if (animalGroup) { animalGroup.visible = !O.animals; animalGroup.matrixWorldAutoUpdate = !O.animals; } if (sky) sky.visible = !O.sky && (!UNDER.on || !!(UNDER.cur && UNDER.cur.hv === "heaven"));   // (hidden animals: their parts aren't even worked out)
   if (O.rocks || O.rocksWas) { if (NEAR) for (const NS of [NEAR.small, NEAR.mid]) for (const it of NS.items) if (it.mesh) it.mesh.visible = !O.rocks && it.mesh.count > 0;
     if (world) world.traverse(o => { if (o.isMesh && o.material && o.material.userData && o.material.userData.rock) o.visible = !O.rocks; }); }
   O.rocksWas = !!O.rocks;
@@ -8862,14 +8862,14 @@ function hellMelee(from, dir, W, tipP) {                            // a swing: 
   return n;
 }
 function hellShoot(k, from, dir) {                                  // something leaves your hand: an arrow, a BB, a bolt, a round
-  const W = HW[k], M = hwMats(); let m;
+  const W = HW[k], M = hwMats(); let m; if (k === "gbow") dir = hvAssist(from, dir, W);   // (4.74) the Eye of Apollo
   if (W.shot === "garrow" || W.shot === "zap" || W.shot === "plasma" || W.shot === "ray") m = hvShotMesh(W.shot);
   else if (k === "bow") { m = new THREE.Group(); m.add(new THREE.Mesh(hwCyl(.012, .012, .9, .45, -.45, 5), new THREE.MeshBasicMaterial({ color: 0x2a1a12 })), new THREE.Mesh(new THREE.ConeGeometry(.03, .1, 5).rotateX(-Math.PI / 2).translate(0, 0, -.5), M.hot)); }
   else if (k === "sling") m = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), M.hot);
   else if (k === "xbow") m = new THREE.Mesh(hwCyl(.016, .016, .65, .3, -.35, 5), M.glow);
   else m = new THREE.Mesh(hwCyl(.03, .03, .5, .25, -.25, 6), M.hot);
   m.frustumCulled = false; scene.add(m); const fire = W.ignite || k === "sling" ? fireMake(10, .12) : null;
-  HELL.shots.push({ m, k, W, p: from.clone(), v: dir.clone().multiplyScalar(W.sp), t: 0, fire, fs: [] });
+  HELL.shots.push({ m, k, W, p: from.clone(), v: dir.clone().multiplyScalar(W.sp), t: 0, fire, fs: [] }); if (k === "gbow") hvShotTag(HELL.shots[HELL.shots.length - 1]);
   if (W.shot === "zap") gunFoley([[0, 3000, .15, .2], [0, 120, .3, .4], [.03, 1800, .2, .15]]); else if (W.shot === "plasma") gunFoley([[0, 1400, .08, .15], [.02, 700, .1, .12]]); else if (W.shot === "ray") gunFoley([[0, 2200, .12, .15], [0, 300, .2, .2], [.04, 1100, .15, .1]]); else
   gunFoley(k === "gun" ? [[0, 70, .35, .5], [0, 160, .2, .4], [0, 2200, .04, .2]] : k === "xbow" ? [[0, 160, .25, .4], [.02, 600, .1, .2]] : k === "bow" ? [[0, 240, .25, .3], [.02, 900, .08, .12]] : [[0, 520, .1, .22], [.01, 1600, .04, .1]]);
 }
@@ -8878,16 +8878,16 @@ function hellShotsTick(dt) {
   for (let i = HELL.shots.length - 1; i >= 0; i--) { const S = HELL.shots[i]; S.t += dt; const p0 = _hw2.copy(S.p);
     S.v.y -= 9.8 * S.W.g * dt * (L && L.sph ? 0 : 1); S.p.addScaledVector(S.v, dt); S.m.position.copy(S.p); S.m.quaternion.setFromUnitVectors(_hw3.set(0, 0, -1), _hw1.copy(S.v).normalize());
     if (S.fire) { const pa = S.fire.geometry.attributes.position, ca = S.fire.geometry.attributes.color; S.fs.unshift(S.p.clone()); S.fs.length = Math.min(S.fs.length, 10);
-      for (let k = 0; k < 10; k++) { const q = S.fs[k] || S.p, f = 1 - k / 10; pa.setXYZ(k, q.x + (Math.random() - .5) * .1, q.y + (Math.random() - .5) * .1, q.z + (Math.random() - .5) * .1); ca.setXYZ(k, f, f * .4, f * .08); } pa.needsUpdate = ca.needsUpdate = true; }
-    let done = S.t > 4, hitA = null; const seg = _hw1.copy(S.p).sub(p0), sl = seg.length() || 1e-4;
+      for (let k = 0; k < 10; k++) { const q = S.fs[k] || S.p, f = 1 - k / 10; pa.setXYZ(k, q.x + (Math.random() - .5) * .1, q.y + (Math.random() - .5) * .1, q.z + (Math.random() - .5) * .1); if (S.gold) ca.setXYZ(k, f, f * .85, f * .35); else ca.setXYZ(k, f, f * .4, f * .08); } pa.needsUpdate = ca.needsUpdate = true; }
+    let done = S.t > (S.hvRide ? 2.2 : 4), hitA = null; const seg = _hw1.copy(S.p).sub(p0), sl = seg.length() || 1e-4;
     if (!done) for (const A of hellTargets()) {
       if (A.isBoss) { const c = A.c, t = Math.max(0, Math.min(1, _hw3.copy(c).sub(p0).dot(seg) / (sl * sl))); if (p0.clone().addScaledVector(seg, t).distanceTo(c) < A.r) { hitA = A; break; } continue; }
       const hb = A.hb || (A.hb = hwBox(A)), n = Math.ceil(sl / .25), y0 = A.y || 0;                                           // its body: an upright column
       for (let s2 = 0; s2 <= n; s2++) { const u = s2 / n, qx = p0.x + seg.x * u, qy = p0.y + seg.y * u, qz = p0.z + seg.z * u; if (qy > y0 - .1 && qy < y0 + hb.h && Math.hypot(qx - A.x, qz - A.z) < hb.r + .2) { hitA = A; break; } }
       if (hitA) break; }
-    if (hitA) { hellHit(hitA, S.W.dmg, S.W.ignite, null); done = true; geoPop(S.p, 0xff5020, 10, "splash"); }
+    if (hitA) { S.hit = true; hellHit(hitA, S.W.dmg, S.W.ignite, null); done = true; geoPop(S.p, S.gold ? 0xffd040 : 0xff5020, 10, "splash"); }
     else if (!done && L && hellBelowGround(L, S.p)) { done = true; geoPop(S.p, 0xff7a30, 6, "splash"); }
-    if (done) { scene.remove(S.m); if (S.fire) { scene.remove(S.fire); S.fire.geometry.dispose(); } HELL.shots.splice(i, 1); } }
+    if (done) { scene.remove(S.m); if (S.fire) { scene.remove(S.fire); S.fire.geometry.dispose(); } HELL.shots.splice(i, 1); if (S.hvRide && !S.hit) hvMissed(); } }
 }
 function hellBelowGround(L, p) { if (L.sph) return sphBelow(L, p); const [lx, lz] = ugLocal(p.x, p.z); return p.y < L.Y + ugFloor(L, lx, lz); }
 function hellWeaponTick(I, main, off, dt) {                         // (instead of the gun, while you're in Hell)
@@ -9131,12 +9131,13 @@ const beyondCan = k => !BEYOND.pick || BEYOND.pick === k;          // open unles
 function beyondPick(k) { if (!BEYOND.pick) { BEYOND.pick = k; beyondSave(); } }
 function beyondDone(k) { BEYOND[k] = 1; if (BEYOND.pick === k) BEYOND.pick = ""; beyondSave(); }
 const UG_HV = { 6: "heaven", 7: "ship", 8: "moon" };
-const HV = { vel: new THREE.Vector3(), pv: new THREE.Vector3(), hang: null, last: null, ride: null, medals: 0, done: new Set(), trial: null, sky: 0, skyGo: 0, alien: 0, alienGo: 0, phase: "trials", tg: [], orbs: [], grip: {}, gripWas: {}, climbing: false, back: 0, say: [], sayT: 0, lock: 0, tpT: 0, tpQ: null, boss: null, worm: null, crawl: [], crawlT: 0, beamT: 0, won: 0 };
+const HV = { eye: false, skyfall: null, elDone: null, skyTop: null, vel: new THREE.Vector3(), pv: new THREE.Vector3(), hang: null, last: null, ride: null, medals: 0, done: new Set(), trial: null, sky: 0, skyGo: 0, alien: 0, alienGo: 0, phase: "trials", tg: [], orbs: [], grip: {}, gripWas: {}, climbing: false, back: 0, say: [], sayT: 0, lock: 0, tpT: 0, tpQ: null, boss: null, worm: null, crawl: [], crawlT: 0, beamT: 0, won: 0 };
 const HV_TRIALS = {
-  stones: { name: "THE STONES", time: 420, pad: [0, -63], y: 0, tip: "Grab the floating stones and fling yourself up through the clouds to the bell. Clouds can't be grabbed" },
-  horse:  { name: "THE WHITE HORSE", time: 0, pad: [62, 0], y: 0, need: 16, tip: "Ride the white horse through the clouds. Hit 16 of the 24 golden targets with your bow" },
-  maze:   { name: "THE CLOUD MAZE", time: 300, pad: [-56, 0], y: 0, tip: "Find your way through the cloud maze to the golden ring" } };
-const HV_MZ = { N: 14, C: 7, x0: -58, z0: -52.5 };                          // the maze: 14 by 14 cells of 7 m, west of the plaza
+  stones: { name: "THE STONES", time: 420, pad: [0, -63], y: 0, tip: "Grab the floating stones and fling yourself up through the clouds to the bell. Clouds can't be grabbed. The Eye of Apollo waits at the top" },
+  horse:  { name: "THE WHITE HORSE", time: 0, pad: [62, 0], y: 0, need: 16, tip: "Ride the white horse. Hit 16 golden targets. Miss once and you fall" },
+  maze:   { name: "THE CLOUD MAZE", time: 300, pad: [-56, 0], y: 0, tip: "Find your way through the cloud labyrinth to its centre" } };
+const HV_ORDER = ["stones", "horse", "maze"];
+const HV_LB = { x: -124, z: 0, r0: 7, w: 6.5, n: 8 };                     // the labyrinth: rings of cloud round a centre, west of the plaza
 const HV_ST = { x: 0, z: -96, top: 124 };                                // the stones: a spiral up round this point, the bell at the top
 const _hv1 = new THREE.Vector3(), _hv2 = new THREE.Vector3(), _hv3 = new THREE.Vector3(), _hvR = new THREE.Raycaster(), _hvQ = new THREE.Quaternion();
 const hvL = () => { const L = UNDER.cur; return UNDER.on && L && L.hv ? L : null; };
@@ -9165,14 +9166,14 @@ function hvLevel(idx) {
   ugLights(L);
   if (kind === "heaven") {
     const c = (x, z, r, y = 0, rail = 1, fl = 0) => L.S.push({ k: "c", x, z, r, y, rail, float: fl }), b = (x0, z0, x1, z1, y = 0, rail = 1) => L.S.push({ k: "b", x0, z0, x1, z1, y, rail });
-    c(0, 0, 26); b(-3, 14, 3, 20, 2.6);                                        // the plaza (a cloud); the statue's plinth
+    L.fog = [140, 2300]; c(0, 0, 26); c(0, 17, 3.3, 2.6);                       // the plaza (a cloud); the statue's round plinth
     b(-3, -62, 3, -24); c(HV_ST.x, HV_ST.z, 34);                               // to THE STONES: the cloud under them catches you
     for (const y of [32, 64, 96]) c(HV_ST.x, HV_ST.z, 9.5, y, 0, 1);          // resting clouds on the way up (you land on them; you can't hold them)
     c(HV_ST.x, HV_ST.z, 6.5, HV_ST.top, 1, 1);                                // the top, with the bell
     L.stones = hvStones(); L.bell = new THREE.Vector3(HV_ST.x, HV_ST.top + 2.6, HV_ST.z - 2);
     b(24, -3, 60, 3); c(68, 0, 10);                                            // to THE WHITE HORSE
-    L.road = hvRoad();
-    b(-60, -3, -24, 3); hvMaze(L);                                             // to THE CLOUD MAZE
+    L.road = hvRoad(); { const e = L.road.getPointAt(1); c(e.x + 6, e.z, 9, e.y); }   // (the cloud at the road's end, to get off onto)
+    b(-66, -3, -24, 3); hvLab(L);                                              // to THE CLOUD MAZE
     L.arrive.top = { x: 0, z: -6, yaw: Math.PI }; L.arrive.back = { x: 0, z: 4, yaw: Math.PI };
   } else if (kind === "ship") {
     L.S.push({ k: "c", x: 0, z: 0, r: 58, y: 0, rail: 1 }, { k: "c", x: 0, z: 0, r: 8, y: 7, rail: 0 }); L.fogC = 0x1a0830; L.arrive.top = { x: 0, z: 42, yaw: 0 };
@@ -9189,33 +9190,44 @@ function hvRoad() {                                                  // the whit
   const pts = []; for (let i = 0; i <= 34; i++) pts.push(new THREE.Vector3(76 + i * 28, 3 * Math.sin(i * .35), 55 * Math.sin(i * .4) + 20 * Math.sin(i * 1.05 + 1)));
   pts[0].set(74, 0, 0); pts[1].z *= .3; const c = new THREE.CatmullRomCurve3(pts); c.len = c.getLength(); return c;
 }
-function hvMaze(L) {                                                 // a maze carved from the clouds: in on the east side, out somewhere on the west
-  const M = HV_MZ, N = M.N, rnd = mulberry32(seed * 7 + 41), V = new Uint8Array(N * N), E = new Set(), key = (a, b) => a < b ? a + "," + b : b + "," + a;
-  const ent = Math.floor(N / 2) * N, st = [ent]; V[ent] = 1;
-  while (st.length) { const k = st[st.length - 1], i = k % N, j = (k - i) / N, nb = [];
-    if (i > 0 && !V[k - 1]) nb.push(k - 1); if (i < N - 1 && !V[k + 1]) nb.push(k + 1); if (j > 0 && !V[k - N]) nb.push(k - N); if (j < N - 1 && !V[k + N]) nb.push(k + N);
-    if (!nb.length) { st.pop(); continue; } const n = nb[Math.floor(rnd() * nb.length)]; E.add(key(k, n)); V[n] = 1; st.push(n); }
-  const ej = 1 + Math.floor(rnd() * (N - 2)), cx = i => M.x0 - (i + .5) * M.C, cz = j => M.z0 + (j + .5) * M.C, W = [], t = .8;
-  L.S.push({ k: "b", x0: M.x0 - N * M.C, z0: M.z0, x1: M.x0, z1: M.z0 + N * M.C, y: 0, rail: 1 });
-  const wall = (x0, z0, x1, z1) => { L.S.push({ k: "b", x0: Math.min(x0, x1) - t, z0: Math.min(z0, z1) - t, x1: Math.max(x0, x1) + t, z1: Math.max(z0, z1) + t, y: 3.6, rail: 0 }); W.push([x0, z0, x1, z1]); };
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = i + j * N, x = cx(i), z = cz(j), h = M.C / 2;
-    if (i === 0 && j !== Math.floor(N / 2)) wall(x + h, z - h, x + h, z + h);                                        // the east side, but the way in
-    if (!(i === N - 1 && j === ej) && (i === N - 1 || !E.has(key(k, k + 1)))) wall(x - h, z - h, x - h, z + h);      // west of this cell (the far side: the way out)
-    if (j === 0) wall(x - h, z - h, x + h, z - h);
-    if (j === N - 1 || !E.has(key(k, k + N))) wall(x - h, z + h, x + h, z + h); }
-  L.maze = { W, ex: M.x0 - N * M.C - 5, ez: cz(ej) }; L.S.push({ k: "c", x: L.maze.ex, z: L.maze.ez, r: 5.5, y: 0, rail: 1 });
+function hvLab(L) {                                                  // a round labyrinth: rings cut into curved cells, a way in from the east, the goal in the middle
+  const B = HV_LB, rnd = mulberry32(seed * 7 + 41), N = [], TAU = 6.283185, R = B.r0 + B.n * B.w;
+  for (let i = 0; i < B.n; i++) N.push(Math.max(8, Math.round(TAU * (B.r0 + (i + .5) * B.w) / 7.5)));
+  const off = i => i === B.n - 1 ? .5 : 0, span = (i, k) => [(k - off(i)) / N[i] * TAU, (k + 1 - off(i)) / N[i] * TAU];
+  const ov = (a, b) => { let m = -1; for (const s of [-TAU, 0, TAU]) { const lo = Math.max(a[0], b[0] + s), hi = Math.min(a[1], b[1] + s); if (hi - lo > m) m = hi - lo; } return m; };
+  const ovI = (a, b) => { for (const s of [-TAU, 0, TAU]) { const lo = Math.max(a[0], b[0] + s), hi = Math.min(a[1], b[1] + s); if (hi - lo > .01) return [lo, hi]; } return null; };
+  const id = (i, k) => i * 1000 + k, key = (a, b) => a < b ? a + "," + b : b + "," + a;
+  const nb = (i, k) => { const o = [[i, (k + 1) % N[i]], [i, (k - 1 + N[i]) % N[i]]]; for (const j of [i - 1, i + 1]) if (j >= 0 && j < B.n) for (let q = 0; q < N[j]; q++) if (ov(span(i, k), span(j, q)) > .02) o.push([j, q]); return o; };
+  const seen = new Set(), E = new Set(), st = [[B.n - 1, 0]]; seen.add(id(B.n - 1, 0));
+  while (st.length) { const [i, k] = st[st.length - 1], c = nb(i, k).filter(([j, q]) => !seen.has(id(j, q))); if (!c.length) { st.pop(); continue; }
+    const [j, q] = c[Math.floor(rnd() * c.length)]; E.add(key(id(i, k), id(j, q))); seen.add(id(j, q)); st.push([j, q]); }
+  const gk = Math.floor(rnd() * N[0]), segs = [], arc = (r, a0, a1) => { const n = Math.max(1, Math.ceil(r * (a1 - a0) / 1.7)); for (let s = 0; s < n; s++) { const u0 = a0 + (a1 - a0) * s / n, u1 = a0 + (a1 - a0) * (s + 1) / n; segs.push([Math.cos(u0) * r, Math.sin(u0) * r, Math.cos(u1) * r, Math.sin(u1) * r]); } };
+  for (let k = 1; k < N[B.n - 1]; k++) { const [a0, a1] = span(B.n - 1, k); arc(R, a0, a1); }                                   // the outside, but the way in
+  for (let k = 0; k < N[0]; k++) if (k !== gk) { const [a0, a1] = span(0, k); arc(B.r0, a0, a1); }                                  // round the middle, but the way to it
+  for (let i = 1; i < B.n; i++) for (let k = 0; k < N[i]; k++) for (let q = 0; q < N[i - 1]; q++) { const I2 = ovI(span(i, k), span(i - 1, q)); if (I2 && !E.has(key(id(i, k), id(i - 1, q)))) arc(B.r0 + i * B.w, I2[0], I2[1]); }
+  for (let i = 0; i < B.n; i++) for (let k = 0; k < N[i]; k++) if (!E.has(key(id(i, k), id(i, (k + 1) % N[i])))) { const a = span(i, k)[1], r0 = B.r0 + i * B.w, r1 = r0 + B.w, n = 4;
+    for (let s = 0; s < n; s++) { const p0 = r0 + (r1 - r0) * s / n, p1 = r0 + (r1 - r0) * (s + 1) / n; segs.push([Math.cos(a) * p0, Math.sin(a) * p0, Math.cos(a) * p1, Math.sin(a) * p1]); } }
+  const grid = new Map(); segs.forEach((s, n) => { const x0 = Math.floor(Math.min(s[0], s[2]) / 8) - 1, x1 = Math.floor(Math.max(s[0], s[2]) / 8) + 1, z0 = Math.floor(Math.min(s[1], s[3]) / 8) - 1, z1 = Math.floor(Math.max(s[1], s[3]) / 8) + 1;
+    for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const k = x + "," + z; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(s); } });
+  L.lab = { cx: B.x, cz: B.z, R, segs, grid }; L.S.push({ k: "c", x: B.x, z: B.z, r: R + 1.2, y: 0, rail: 1 });
+}
+function hvLabHit(L, x, z, rad = .8) {                               // too close to a wall of the labyrinth?
+  const B = L.lab; if (!B) return false; const lx = x - B.cx, lz = z - B.cz; if (Math.hypot(lx, lz) > B.R + 3) return false;
+  const g = B.grid.get(Math.floor(lx / 8) + "," + Math.floor(lz / 8)); if (!g) return false;
+  for (const s of g) { const dx = s[2] - s[0], dz = s[3] - s[1], t = Math.max(0, Math.min(1, ((lx - s[0]) * dx + (lz - s[1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(lx - s[0] - dx * t, lz - s[1] - dz * t) < rad) return true; }
+  return false;
 }
 function hvSkyMat() {
-  return new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uBot: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uStar: { value: 0 }, uNeb: { value: 0 }, uT: { value: 0 } },
+  return new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, transparent: true, uniforms: { uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uBot: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uStar: { value: 0 }, uNeb: { value: 0 }, uT: { value: 0 }, uAlpha: { value: 1 } },
     vertexShader: "varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    fragmentShader: `uniform vec3 uTop; uniform vec3 uHor; uniform vec3 uBot; uniform vec3 uSun; uniform vec3 uSunC; uniform float uStar; uniform float uNeb; uniform float uT; varying vec3 vD;
+    fragmentShader: `uniform vec3 uTop; uniform vec3 uHor; uniform vec3 uBot; uniform vec3 uSun; uniform vec3 uSunC; uniform float uStar; uniform float uNeb; uniform float uT; uniform float uAlpha; varying vec3 vD;
       float h(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       float n(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h(i), h(i + vec3(1, 0, 0)), f.x), mix(h(i + vec3(0, 1, 0)), h(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(h(i + vec3(0, 0, 1)), h(i + vec3(1, 0, 1)), f.x), mix(h(i + vec3(0, 1, 1)), h(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
       void main(){ vec3 d = normalize(vD); float y = d.y; vec3 c = y > 0.0 ? mix(uHor, uTop, smoothstep(0.0, 0.55, y)) : mix(uHor, uBot, smoothstep(0.0, -0.25, y));
         float s = max(dot(d, normalize(uSun)), 0.0); c += uSunC * (pow(s, 900.0) * 6.0 + pow(s, 12.0) * 0.35);
         vec3 q = floor(d * 260.0); float st = step(0.9965, h(q)) * (0.5 + 0.5 * sin(uT * 2.0 + h(q + 7.0) * 30.0)); c += vec3(st) * uStar * smoothstep(-0.05, 0.15, y);
         float nb = n(d * 3.0 + vec3(uT * 0.004, 0.0, 0.0)) * 0.6 + n(d * 7.0 + 3.0) * 0.4; c += uNeb * (vec3(0.5, 0.1, 0.7) * smoothstep(0.45, 0.85, nb) + vec3(0.1, 0.35, 0.6) * smoothstep(0.6, 0.95, n(d * 5.0 + 11.0)) * 0.5);
-        gl_FragColor = vec4(c, 1.0); }` });
+        gl_FragColor = vec4(c, uAlpha); }` });
 }
 function hvCloudMat() {
   return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: { uT: { value: 0 }, uC: { value: new THREE.Color(1, 1, 1) }, uS: { value: new THREE.Color(.7, .75, .85) }, uF: { value: new THREE.Color() }, uO: { value: new THREE.Vector2() } },
@@ -9235,72 +9247,137 @@ function hvBuild(L, group, list) {                                   // merge ea
   const out = {}; for (const k in list) { if (!list[k].length) continue; const m = new THREE.Mesh(boneMerge(list[k]), new THREE.MeshBasicMaterial({ vertexColors: true })); group.add(m); out[k] = m; L.mats.push(m.material); } return out;
 }
 const hvT = (g, x, y, z, ry = 0, sx = 1, sy = sx, sz = sx) => { g.scale(sx, sy, sz); if (ry) g.rotateY(ry); g.translate(x, y, z); return g; };
-function hvPuffGeo() { const g = new THREE.IcosahedronGeometry(1, 1).toNonIndexed(); return bonePaint(g, (x, y, z) => { const k = 1.02 + .2 * y + .05 * x; return [k * 1.02, k, k * .98 + .05]; }); }
+/* ---- (4.74) soft clouds: wispy see-through puffs that always face you (a few thousand, a handful of draws), floors of mist, fog you walk into ---- */
+const HVS = { U: null, mat: null, fmat: null, tex: null, list: [], sortI: 0 };
+function hvCloudTex() {                                              // four cloud shapes, spread out and fluffy, lit from above, frayed at the edges
+  if (HVS.tex) return HVS.tex; const S = 512, cv = document.createElement("canvas"); cv.width = cv.height = S; const g = cv.getContext("2d"), r = mulberry32(777);
+  for (let v = 0; v < 4; v++) { const ox = (v % 2) * 256, oy = (v >> 1) * 256;
+    for (let i = 0; i < 30; i++) { const k = i / 30, x = ox + 128 + (r() - .5) * 170 * (1 - k * .5), y = oy + 150 - r() * 70 * k + (r() - .5) * 26, rad = 16 + r() * 40 * (1 - k * .4);
+      const gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, "rgba(255,255,255,.5)"); gr.addColorStop(.55, "rgba(255,255,255,.22)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.beginPath(); g.arc(x, y, rad, 0, 6.283); g.fill(); } }
+  const d = g.getImageData(0, 0, S, S), p = d.data;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = (y * S + x) * 4, cy = (y % 256) / 256, a = p[i + 3] / 255, n = ugF(x * .04, y * .04, 91), n2 = ugN(x * .12, y * .12, 93);
+    const w = Math.max(0, Math.min(1, a * 1.9 * (.45 + .8 * n + .25 * n2) - .1)), lit = Math.max(0, Math.min(1, 1.25 - cy * 1.25 + (n - .5) * .5 + (1 - a) * .25));
+    p[i] = Math.round(lit * 255); p[i + 1] = p[i + 2] = 255; p[i + 3] = Math.round(w * 255); }
+  g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(cv); return HVS.tex = t;
+}
+function hvCloudU() {
+  if (HVS.U) return HVS.U;
+  return HVS.U = { uTex: { value: hvCloudTex() }, uLit: { value: new THREE.Color(1, 1, 1) }, uShade: { value: new THREE.Color(.72, .78, .9) }, uFogC: { value: new THREE.Color(.85, .9, 1) }, uFogN: { value: 100 }, uFogF: { value: 2000 }, uT: { value: 0 } };
+}
+function hvSpriteMat() {
+  if (HVS.mat) return HVS.mat;
+  return HVS.mat = new THREE.ShaderMaterial({ uniforms: hvCloudU(), transparent: true, depthWrite: false, fog: false,
+    vertexShader: `attribute vec3 iPos; attribute vec2 iSize; attribute float iVar; attribute float iA; attribute float iRot; uniform float uT; varying vec2 vUv; varying float vA; varying float vD;
+      void main(){ vec3 c = iPos + vec3(sin(uT * 0.05 + iRot * 9.0), 0.0, cos(uT * 0.04 + iRot * 7.0)) * 0.6; vec4 mv = modelViewMatrix * vec4(c, 1.0); float cr = cos(iRot * 0.25), sr = sin(iRot * 0.25);
+        vec2 p = position.xy * iSize; mv.xy += vec2(cr * p.x - sr * p.y, sr * p.x + cr * p.y); vUv = (uv + vec2(mod(iVar, 2.0), floor(iVar / 2.0))) * 0.5; vA = iA; vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform sampler2D uTex; uniform vec3 uLit; uniform vec3 uShade; uniform vec3 uFogC; uniform float uFogN; uniform float uFogF; varying vec2 vUv; varying float vA; varying float vD;
+      void main(){ vec4 t = texture2D(uTex, vUv); float a = t.a * vA * smoothstep(0.6, 3.5, vD); if (a < 0.012) discard;
+        vec3 c = mix(uShade, uLit, t.r); float f = smoothstep(uFogN, uFogF, vD); c = mix(c, uFogC, f); gl_FragColor = vec4(c, a * (1.0 - f * 0.5)); }` });
+}
+function hvFloorMat() {                                              // the ground you stand on: mist, frayed at its edges (it's solid, it just doesn't look it)
+  if (HVS.fmat) return HVS.fmat;
+  return HVS.fmat = new THREE.ShaderMaterial({ uniforms: hvCloudU(), side: THREE.DoubleSide, fog: false,
+    vertexShader: "attribute float e; varying float vE; varying vec3 vW; varying float vD; void main(){ vE = e; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mv = viewMatrix * w; vD = -mv.z; gl_Position = projectionMatrix * mv; }",
+    fragmentShader: `uniform vec3 uLit; uniform vec3 uShade; uniform vec3 uFogC; uniform float uFogN; uniform float uFogF; uniform float uT; varying float vE; varying vec3 vW; varying float vD;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      void main(){ vec2 q = vW.xz + vec2(uT * 0.3, uT * 0.17); float a = n(q * 0.15) * 0.55 + n(q * 0.45) * 0.3 + n(q * 1.3) * 0.15; if (vE > 0.72 + 0.26 * a) discard;
+        float b = n(q * 0.07 + 7.0); vec3 c = mix(uShade, uLit, clamp(0.25 + 0.75 * a + 0.25 * b - vE * 0.25, 0.0, 1.0)); c = mix(c, uFogC, smoothstep(uFogN, uFogF, vD)); gl_FragColor = vec4(c, 1.0); }` });
+}
+function hvSprites(list, at) {                                       // list: [x, y, z, width, height, alpha] in the level's space
+  const n = list.length, base = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry(); g.index = base.index; g.setAttribute("position", base.attributes.position); g.setAttribute("uv", base.attributes.uv);
+  const Pp = new Float32Array(n * 3), Sz = new Float32Array(n * 2), V = new Float32Array(n), A = new Float32Array(n), Rr = new Float32Array(n);
+  list.forEach((q, i) => { Pp[i * 3] = q[0] - at.x; Pp[i * 3 + 1] = q[1] - at.y; Pp[i * 3 + 2] = q[2] - at.z; Sz[i * 2] = q[3]; Sz[i * 2 + 1] = q[4]; V[i] = i % 4; A[i] = q[5] === undefined ? .9 : q[5]; Rr[i] = ((i * 2654435761) % 1000) / 1000 - .5; });
+  const at2 = (arr, k) => new THREE.InstancedBufferAttribute(arr, k); g.setAttribute("iPos", at2(Pp, 3)); g.setAttribute("iSize", at2(Sz, 2)); g.setAttribute("iVar", at2(V, 1)); g.setAttribute("iA", at2(A, 1)); g.setAttribute("iRot", at2(Rr, 1)); g.instanceCount = n;
+  const m = new THREE.Mesh(g, hvSpriteMat()); m.position.copy(at); m.frustumCulled = false; m.userData.sp = { n, src: [Pp.slice(), Sz.slice(), V.slice(), A.slice(), Rr.slice()], last: new THREE.Vector3(1e9, 0, 0) }; HVS.list.push(m); return m;
+}
+function hvSpriteSort(m, cam) {                                      // far ones first, so the near ones lie over them
+  const S = m.userData.sp; if (!m.parent || cam.distanceTo(S.last) < 3) return; S.last.copy(cam); const lc = m.worldToLocal(cam.clone()), [Pp, Sz, V, A, Rr] = S.src, n = S.n, d = new Float32Array(n), o = new Uint32Array(n);
+  for (let i = 0; i < n; i++) { o[i] = i; d[i] = (Pp[i * 3] - lc.x) ** 2 + (Pp[i * 3 + 1] - lc.y) ** 2 + (Pp[i * 3 + 2] - lc.z) ** 2; }
+  o.sort((a, b) => d[b] - d[a]); const g = m.geometry, P2 = g.attributes.iPos.array, S2 = g.attributes.iSize.array, V2 = g.attributes.iVar.array, A2 = g.attributes.iA.array, R2 = g.attributes.iRot.array;
+  for (let j = 0; j < n; j++) { const i = o[j]; P2[j * 3] = Pp[i * 3]; P2[j * 3 + 1] = Pp[i * 3 + 1]; P2[j * 3 + 2] = Pp[i * 3 + 2]; S2[j * 2] = Sz[i * 2]; S2[j * 2 + 1] = Sz[i * 2 + 1]; V2[j] = V[i]; A2[j] = A[i]; R2[j] = Rr[i]; }
+  for (const k of ["iPos", "iSize", "iVar", "iA", "iRot"]) g.attributes[k].needsUpdate = true;
+}
+function hvSpritesTick(I) { const L = HVS.list.filter(m => m.parent && m.visible !== false); if (!L.length) return; HVS.sortI = (HVS.sortI + 1) % L.length; hvSpriteSort(L[HVS.sortI], I.head); }
+function hvFloorDisc(x, z, r, y) { const g = new THREE.CircleGeometry(r, Math.max(32, Math.round(r * 3))).rotateX(-Math.PI / 2), n = g.attributes.position.count, e = new Float32Array(n); for (let i = 0; i < n; i++) e[i] = Math.hypot(g.attributes.position.getX(i), g.attributes.position.getZ(i)) / r; g.setAttribute("e", new THREE.BufferAttribute(e, 1)); g.translate(x, y - .03, z); return g; }
+function hvFloorStrip(pts, w, y0) {                                  // a ribbon of mist along points [x, y, z]
+  const P2 = [], E2 = [], I2 = []; pts.forEach((p, i) => { const q = pts[Math.min(pts.length - 1, i + 1)], o = pts[Math.max(0, i - 1)], dx = q[0] - o[0], dz = q[2] - o[2], l = Math.hypot(dx, dz) || 1, sx = dz / l * w / 2, sz = -dx / l * w / 2;
+    P2.push(p[0] - sx, p[1] + y0, p[2] - sz, p[0], p[1] + y0, p[2], p[0] + sx, p[1] + y0, p[2] + sz); E2.push(1, 0, 1); if (i) { const a = (i - 1) * 3, b = i * 3; I2.push(a, b, a + 1, a + 1, b, b + 1, a + 1, b + 1, a + 2, a + 2, b + 1, b + 2); } });
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P2, 3)); g.setAttribute("e", new THREE.Float32BufferAttribute(E2, 1)); g.setIndex(I2); return g;
+}
+function hvMerge(list) {                                             // floors: position + edge only
+  const P2 = [], E2 = []; for (const g0 of list) { const g = g0.index ? g0.toNonIndexed() : g0; P2.push(...g.attributes.position.array); E2.push(...g.attributes.e.array); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P2, 3)); g.setAttribute("e", new THREE.Float32BufferAttribute(E2, 1)); g.computeBoundingSphere(); return g;
+}
 function hvHeavenMesh(L, group) {
-  const M = { marble: [], gold: [], rock: [], cloud: [], cloudS: [], cloudR: [], cloudM: [], cloudF: [] }, add = (k, g, sp = .12) => M[k].push(hwPart(g, HVC[k], sp)), rnd = mulberry32(seed * 31 + 72), PG = hvPuffGeo();
-  let CL = M.cloud; const puff = (x, y, z, r, sy = .7) => { const g = PG.clone(); g.scale(r, r * sy, r); g.translate(x, y, z); CL.push(g); };
-  const cloudDisc = (x, z, r, y) => { CL.push(bonePaint(new THREE.CylinderGeometry(r, r * .92, 1.2, Math.max(24, Math.round(r * 3))).toNonIndexed(), (px, py) => { const k = 1 + .12 * Math.max(0, py); return [k, k, k + .03]; }).translate(x, y - .6, z));
-    const n = Math.round(r * 1.1); for (let i = 0; i < n; i++) { const a = i / n * 6.283 + rnd() * .3, rr = r * (.95 + rnd() * .1), s = 1.2 + rnd() * 1.6; puff(x + Math.cos(a) * rr, y - .4 + rnd() * .4, z + Math.sin(a) * rr, s, .6); }
-    for (let i = 0; i < n * .6; i++) { const a = rnd() * 6.283, rr = rnd() * r * .9, s = 2 + rnd() * r * .25; puff(x + Math.cos(a) * rr, y - 2 - rnd() * 3, z + Math.sin(a) * rr, s, .55); } };
-  const col = (x, z, y, h, r = .62) => { add("marble", hvT(new THREE.BoxGeometry(r * 2.4, .35, r * 2.4), x, y + .17, z)); add("marble", hvT(new THREE.CylinderGeometry(r * .9, r, h, 14), x, y + .35 + h / 2, z), .08); add("gold", hvT(new THREE.BoxGeometry(r * 2.5, .4, r * 2.5), x, y + .35 + h + .2, z)); };
-  const box = (k, x0, y0, z0, x1, y1, z1, sp) => add(k, hvT(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), sp);
+  const M = { marble: [], gold: [], rock: [] }, add = (k, g, sp = .12) => M[k].push(hwPart(g, HVC[k], sp)), rnd = mulberry32(seed * 31 + 72), F = [];
+  const SP = { plaza: [], stones: [], road: [], lab: [], far: [] }; let CL = SP.plaza;
+  const puff = (x, y, z, w, h, a = .9) => CL.push([x, y, z, w, h, a]);
+  const rim = (x, z, r, y, step = 2.4) => { const n = Math.max(8, Math.round(6.283 * r / step)); for (let i = 0; i < n; i++) { const a = i / n * 6.283 + rnd() * .2, rr = r * (.96 + rnd() * .08); puff(x + Math.cos(a) * rr, y - .2 + rnd() * .4, z + Math.sin(a) * rr, 5 + rnd() * 4, 2 + rnd() * 1.4, .85);
+      if (i % 2 === 0) puff(x + Math.cos(a) * rr * .92, y - 2.6 - rnd() * 2, z + Math.sin(a) * rr * .92, 9 + rnd() * 6, 3.5 + rnd() * 2, .8); }
+    for (let i = 0; i < r * .5; i++) { const a = rnd() * 6.283, rr = rnd() * r * .8; puff(x + Math.cos(a) * rr, y - 4 - rnd() * 6, z + Math.sin(a) * rr, 10 + rnd() * r * .5, 4 + rnd() * 3, .85); } };
+  const cloud = (x, z, r, y) => { F.push(hvFloorDisc(x, z, r, y)); rim(x, z, r, y); };
+  const col = (x, z, y, h, r = .62) => { add("marble", hvT(new THREE.CylinderGeometry(r * 1.25, r * 1.35, .35, 10), x, y + .17, z)); add("marble", hvT(new THREE.CylinderGeometry(r * .9, r, h, 14), x, y + .35 + h / 2, z), .08); add("gold", hvT(new THREE.CylinderGeometry(r * 1.35, r * 1.15, .4, 10), x, y + .35 + h + .2, z)); };
   // the plaza: a cloud ringed by columns under a golden ring
-  cloudDisc(0, 0, 26, 0); for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; if (Math.abs(Math.sin(a)) > .97 || Math.abs(Math.cos(a)) > .97) continue; col(Math.sin(a) * 23.5, Math.cos(a) * 23.5, 0, 8.5); }
-  add("gold", hvT(new THREE.TorusGeometry(23.5, .45, 6, 72).rotateX(Math.PI / 2), 0, 9.6, 0), .1);
-  add("gold", hvT(new THREE.RingGeometry(5, 5.6, 48).rotateX(-Math.PI / 2), 0, .03, 0), 0);
-  // the statue of the god, on its plinth, a bolt held high (its head and eyes are their own: they change)
-  box("marble", -3, 0, 14, 3, 2.6, 20); box("gold", -3.2, 2.4, 13.8, 3.2, 2.7, 20.2);
-  const S = new THREE.Group(); S.position.set(0, 2.7, 17); S.rotation.y = Math.PI; group.add(S); L.statue = S; const SP = [];
-  const sp = (g, c = HVC.gold) => SP.push(hwPart(g, c, .1));
+  cloud(0, 0, 26, 0); for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; if (Math.abs(Math.sin(a)) > .97 || Math.abs(Math.cos(a)) > .97) continue; col(Math.sin(a) * 23.5, Math.cos(a) * 23.5, 0, 8.5); }
+  add("gold", hvT(new THREE.TorusGeometry(23.5, .45, 8, 72).rotateX(Math.PI / 2), 0, 9.6, 0), .1);
+  add("gold", hvT(new THREE.TorusGeometry(5.3, .12, 6, 48).rotateX(Math.PI / 2), 0, .05, 0), 0);
+  // the statue of the god, on its round plinth, a bolt held high (its head and eyes are their own: they change)
+  add("marble", hvT(new THREE.CylinderGeometry(3.1, 3.3, 2.6, 24), 0, 1.3, 17)); add("gold", hvT(new THREE.TorusGeometry(3.15, .14, 6, 40).rotateX(Math.PI / 2), 0, 2.55, 17), .1);
+  const S = new THREE.Group(); S.position.set(0, 2.7, 17); S.rotation.y = Math.PI; group.add(S); L.statue = S; const SG = [];
+  const sp = (g, c = HVC.gold) => SG.push(hwPart(g, c, .1));
   sp(new THREE.CylinderGeometry(.9, 2.2, 6, 16).translate(0, 3, 0)); sp(new THREE.CylinderGeometry(1.25, .95, 2.4, 14).translate(0, 7.2, 0)); sp(new THREE.SphereGeometry(1.3, 14, 10).scale(1.1, .7, .8).translate(0, 8.4, 0));
   sp(new THREE.CylinderGeometry(.32, .3, 3.2, 8).rotateZ(.25).translate(-1.75, 6.7, 0)); const arm = new THREE.CylinderGeometry(.32, .3, 3.2, 8); arm.rotateZ(-2.6); arm.translate(1.9, 9.4, 0); sp(arm);
-  const bolt = [[0, 0], [.5, 1.1], [-.2, 1.5], [.4, 2.7]]; for (let i = 0; i < bolt.length - 1; i++) { const a = bolt[i], b2 = bolt[i + 1], l = Math.hypot(b2[0] - a[0], b2[1] - a[1]), g = new THREE.BoxGeometry(.22, l, .22); g.rotateZ(-Math.atan2(b2[0] - a[0], b2[1] - a[1])); g.translate(2.9 + (a[0] + b2[0]) / 2, 10.6 + (a[1] + b2[1]) / 2, 0); sp(g, [1.6, 1.4, .7]); }
-  const body = new THREE.Mesh(boneMerge(SP), new THREE.MeshBasicMaterial({ vertexColors: true })); S.add(body); L.mats.push(body.material); L.statueM = body.material;
+  const bolt = [[0, 0], [.5, 1.1], [-.2, 1.5], [.4, 2.7]]; for (let i = 0; i < bolt.length - 1; i++) { const a = bolt[i], b2 = bolt[i + 1], l = Math.hypot(b2[0] - a[0], b2[1] - a[1]), g = new THREE.CylinderGeometry(.12, .12, l, 8); g.rotateZ(-Math.atan2(b2[0] - a[0], b2[1] - a[1])); g.translate(2.9 + (a[0] + b2[0]) / 2, 10.6 + (a[1] + b2[1]) / 2, 0); sp(g, [1.6, 1.4, .7]); }
+  const body = new THREE.Mesh(boneMerge(SG), new THREE.MeshBasicMaterial({ vertexColors: true })); S.add(body); L.mats.push(body.material); L.statueM = body.material;
   const head = new THREE.Group(); head.position.set(0, 9.6, 0); S.add(head); L.sHead = head;
   const hm = new THREE.Mesh(hwPart(new THREE.SphereGeometry(.95, 16, 12), HVC.gold, .08), body.material); head.add(hm); L.sSkull = hm;
   const beard = new THREE.Mesh(hwPart(new THREE.ConeGeometry(.75, 1.6, 10).rotateX(Math.PI).translate(0, -.95, .35), HVC.gold, .2), body.material); head.add(beard); L.sBeard = beard;
   L.sEyes = []; const em = new THREE.MeshBasicMaterial({ color: new THREE.Color(.25, .2, .1), toneMapped: false }); L.sEyeM = em;
   for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.16, 10, 8).scale(1.2, .8, .6), em); e.position.set(s * .36, .12, .82); head.add(e); L.sEyes.push(e); }
-  box("marble", -1.6, 0, 7.4, 1.6, 1.1, 8.6); box("gold", -1.7, 1.05, 7.3, 1.7, 1.2, 8.7);                     // the altar with the three medals
+  add("marble", hvT(new THREE.CylinderGeometry(1.4, 1.6, 1.1, 20), 0, .55, 8)); add("gold", hvT(new THREE.CylinderGeometry(1.55, 1.45, .14, 20), 0, 1.12, 8));   // the round altar with the three medals
   L.medals = []; const mm = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.5, .5), toneMapped: false });
-  for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.32, .32, .06, 24).rotateX(Math.PI / 2), mm); m.position.set(-1 + i, 1.6, 8); m.visible = false; group.add(m); L.medals.push(m); }
-  // cloud paths out to each trial, a golden gate over each
-  const path = (x0, z0, x1, z1) => { const al = x1 - x0 > z1 - z0, len = al ? x1 - x0 : z1 - z0; M.cloud.push(bonePaint(new THREE.BoxGeometry(x1 - x0, 1, z1 - z0).toNonIndexed(), (px, py) => { const k = 1 + .12 * Math.max(0, py * 2); return [k, k, k + .03]; }).translate((x0 + x1) / 2, -.5, (z0 + z1) / 2));
-    for (let d = 0; d <= len; d += 2.2) for (const s of [0, 1]) { const x = al ? x0 + d : (s ? x1 : x0), z = al ? (s ? z1 : z0) : z0 + d; puff(x, .2, z, 1 + rnd() * .7, .7); puff(x + (rnd() - .5) * 2, -1.5, z + (rnd() - .5) * 2, 2, .6); } };
-  path(-3, -62, 3, -24); path(24, -3, 60, 3); path(-60, -3, -24, 3);
+  for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.32, .32, .06, 24).rotateX(Math.PI / 2), mm); m.position.set(-.9 + i * .9, 1.6, 8); m.visible = false; group.add(m); L.medals.push(m); }
+  // misty paths out to each trial, a golden arch over each
+  const path = (A, B2) => { const pts = []; for (let d = 0, l = Math.hypot(B2[0] - A[0], B2[1] - A[1]); d <= l + .01; d += 2) { const u = d / l; pts.push([A[0] + (B2[0] - A[0]) * u, 0, A[1] + (B2[1] - A[1]) * u]); } F.push(hvFloorStrip(pts, 7.2, -.03));
+    pts.forEach((p, i) => { const dx = B2[0] - A[0], dz = B2[1] - A[1], l = Math.hypot(dx, dz), sx = dz / l, sz = -dx / l; if (i % 2 === 0) for (const s of [-1, 1]) puff(p[0] + sx * s * (3.6 + rnd()), -.1 + rnd() * .5, p[2] + sz * s * (3.6 + rnd()), 4 + rnd() * 2, 1.8 + rnd(), .85); if (i % 3 === 0) puff(p[0], -3, p[2], 11, 4, .8); }); };
+  path([0, -24], [0, -62]); path([24, 0], [60, 0]); path([-24, 0], [-66, 0]);
   const gate = (x, z, ry) => { const g = new THREE.TorusGeometry(3.4, .32, 8, 24, Math.PI); g.rotateY(ry); g.translate(x, 4.2, z); add("gold", g, .1); for (const s of [-1, 1]) { const px = x + Math.cos(ry) * s * 3.4, pz = z - Math.sin(ry) * s * 3.4; add("gold", hvT(new THREE.CylinderGeometry(.3, .36, 4.2, 10), px, 2.1, pz), .1); } };
   gate(0, -24.5, 0); gate(24.5, 0, Math.PI / 2); gate(-24.5, 0, Math.PI / 2);
-  // THE STONES: the cloud under them, floating rocks winding up, resting clouds, a little temple and the bell at the top
-  CL = M.cloudS; cloudDisc(HV_ST.x, HV_ST.z, 34, 0); for (const y of [32, 64, 96]) cloudDisc(HV_ST.x, HV_ST.z, 9.5, y); cloudDisc(HV_ST.x, HV_ST.z, 6.5, HV_ST.top);
+  // THE STONES: floating rocks winding up through cloud, resting clouds, a little temple and the bell at the top
+  CL = SP.stones; cloud(HV_ST.x, HV_ST.z, 34, 0); for (const y of [32, 64, 96]) cloud(HV_ST.x, HV_ST.z, 9.5, y); cloud(HV_ST.x, HV_ST.z, 6.5, HV_ST.top);
   for (const T of L.stones) { const g = new THREE.DodecahedronGeometry(T.r, 1), pa = g.attributes.position; for (let i = 0; i < pa.count; i++) { const k = .8 + .35 * ugN(pa.getX(i) * 3 + T.c.x, pa.getY(i) * 3 + T.c.y, 71); pa.setXYZ(i, pa.getX(i) * k, pa.getY(i) * k * .8, pa.getZ(i) * k); } add("rock", hvT(g, T.c.x, T.c.y, T.c.z, rnd() * 6), .45);
-    if (rnd() < .5) puff(T.c.x + (rnd() - .5) * 4, T.c.y - 1 - rnd() * 2, T.c.z + (rnd() - .5) * 4, 1.2 + rnd() * 1.5, .5); }
+    if (rnd() < .55) puff(T.c.x + (rnd() - .5) * 5, T.c.y - 1.2 - rnd() * 2, T.c.z + (rnd() - .5) * 5, 4 + rnd() * 5, 1.5 + rnd() * 1.5, .55); }   // wisps among them: clouds, so nothing to hold
   for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; col(HV_ST.x + Math.cos(a) * 5, HV_ST.z + Math.sin(a) * 5, HV_ST.top, 4.4, .4); } add("gold", hvT(new THREE.TorusGeometry(5, .35, 6, 48).rotateX(Math.PI / 2), HV_ST.x, HV_ST.top + 5.3, HV_ST.z), .1);
   const bell = new THREE.Mesh(hwPart(new THREE.CylinderGeometry(.35, 1.0, 1.4, 16, 1, true).translate(0, -.7, 0), [1.4, 1.1, .4], .1), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); bell.position.copy(L.bell).add(_hv1.set(0, 1.2, 0)); group.add(bell); L.bellM = bell; L.mats.push(bell.material);
-  // THE WHITE HORSE: its island, its road of cloud with puffs along it
-  CL = M.cloudR; cloudDisc(68, 0, 10, 0); const R = L.road;
-  for (let d = 0; d < R.len; d += 5) { const u = d / R.len, p = R.getPointAt(u), tg = R.getTangentAt(u), sx = tg.z, sz = -tg.x; for (const s of [-1, 1]) puff(p.x + sx * s * (3 + rnd()), p.y - .3 + rnd() * .4, p.z + sz * s * (3 + rnd()), 1 + rnd() * .9, .65);
-    puff(p.x, p.y - 1.6, p.z, 3.2, .45); if (rnd() < .25) { const s = rnd() < .5 ? -1 : 1, o = 14 + rnd() * 30; puff(p.x + sx * s * o, p.y - 6 + rnd() * 14, p.z + sz * s * o, 3 + rnd() * 5, .6); } }
-  cloudDisc(R.getPointAt(1).x + 6, R.getPointAt(1).z, 9, R.getPointAt(1).y);
-  // THE CLOUD MAZE: walls of cloud you can't see over (or grab)
-  CL = M.cloudM; CL.push(bonePaint(new THREE.BoxGeometry(HV_MZ.N * HV_MZ.C, 1, HV_MZ.N * HV_MZ.C).toNonIndexed(), (px, py) => { const k = 1 + .12 * Math.max(0, py * 2); return [k, k, k + .03]; }).translate(HV_MZ.x0 - HV_MZ.N * HV_MZ.C / 2, -.5, HV_MZ.z0 + HV_MZ.N * HV_MZ.C / 2));
-  for (const [x0, z0, x1, z1] of L.maze.W) { const n = 3; for (let i = 0; i <= n; i++) { const u = i / n, x = x0 + (x1 - x0) * u, z = z0 + (z1 - z0) * u; puff(x + (rnd() - .5) * .5, 1.1 + rnd() * .5, z + (rnd() - .5) * .5, 1.6 + rnd() * .4, 1); if (i % 2 === 1) puff(x, 2.9 + rnd() * .5, z, 1.3 + rnd() * .3, .9); } }
-  cloudDisc(L.maze.ex, L.maze.ez, 5.5, 0);
-  // far-off floating rocks, little temples, big clouds
-  CL = M.cloudF;
-  for (let i = 0; i < 12; i++) { const a = rnd() * 6.283, d = 200 + rnd() * 500, x = Math.cos(a) * d, z = Math.sin(a) * d, r = 6 + rnd() * 16, y = -10 + rnd() * 50; if (x > 40 && Math.abs(z) < 140) continue;
-    add("rock", hvT(new THREE.ConeGeometry(r * .98, r * 1.3, 14).rotateX(Math.PI), x, y - 1 - r * .65, z), .3); cloudDisc(x, z, r, y); if (rnd() < .6) for (let k = 0; k < 6; k++) { const b = k / 6 * 6.283; col(x + Math.cos(b) * r * .6, z + Math.sin(b) * r * .6, y, r * .4, r * .05 + .3); } }
-  for (let i = 0; i < 70; i++) { const a = rnd() * 6.283, d = 60 + rnd() * 700; puff(Math.cos(a) * d, -14 + rnd() * 30, Math.sin(a) * d, 6 + rnd() * 14, .5); }
-  L.parts = hvBuild(L, group, M); for (const k in L.parts) if (k.startsWith("cloud")) { L.parts[k].material.toneMapped = false; L.parts[k].material.needsUpdate = true; }   // (white clouds stay white)
-  L.matsHV = [L.parts.marble.material, L.parts.rock.material, L.statueM, bell.material, ...["cloud", "cloudS", "cloudR", "cloudM", "cloudF"].filter(k => L.parts[k]).map(k => L.parts[k].material)]; L.matsG = [L.parts.gold.material];
-  // the rings that start each trial; the maze's way out
+  L.eyeM = new THREE.Mesh(new THREE.OctahedronGeometry(.4, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.9, .6), toneMapped: false })); L.eyeM.position.copy(L.bell).add(_hv1.set(0, -.6, 1.4)); group.add(L.eyeM);   // the Eye of Apollo, waiting
+  // THE WHITE HORSE: its island, its road of mist with cloud along it
+  CL = SP.road; cloud(68, 0, 10, 0); const R = L.road, rp = []; for (let d = 0; d <= R.len; d += 3) { const p = R.getPointAt(Math.min(1, d / R.len)); rp.push([p.x, p.y, p.z]); } F.push(hvFloorStrip(rp, 6, -.05));
+  for (let d = 0; d < R.len; d += 4) { const u = d / R.len, p = R.getPointAt(u), tg = R.getTangentAt(u), sx = tg.z, sz = -tg.x; for (const s of [-1, 1]) puff(p.x + sx * s * (3.4 + rnd()), p.y - .2 + rnd() * .5, p.z + sz * s * (3.4 + rnd()), 4.5 + rnd() * 2.5, 2 + rnd(), .85);
+    if (Math.round(d / 4) % 2 === 0) puff(p.x, p.y - 3, p.z, 12, 4, .8); if (rnd() < .2) { const s = rnd() < .5 ? -1 : 1, o = 16 + rnd() * 34; puff(p.x + sx * s * o, p.y - 8 + rnd() * 18, p.z + sz * s * o, 18 + rnd() * 20, 6 + rnd() * 6, .8); } }
+  const end = R.getPointAt(1); cloud(end.x + 6, end.z, 9, end.y);
+  // THE CLOUD MAZE: curved walls of cloud you can't see over (or hold), round to the goal in the middle
+  CL = SP.lab; const B = L.lab; F.push(hvFloorDisc(B.cx, B.cz, B.R + 1.2, 0)); rim(B.cx, B.cz, B.R + 1.2, 0, 3);
+  B.segs.forEach((s, i) => { const x = B.cx + (s[0] + s[2]) / 2, z = B.cz + (s[1] + s[3]) / 2; puff(x, 1.3 + rnd() * .3, z, 3.8 + rnd() * .8, 2.8 + rnd() * .4, .92); if (i % 2 === 0) puff(x, 3 + rnd() * .4, z, 3.4 + rnd(), 2 + rnd() * .4, .78); });
+  for (let i = 0; i < 70; i++) { const a = rnd() * 6.283, r = rnd() * B.R; puff(B.cx + Math.cos(a) * r, .4 + rnd() * .5, B.cz + Math.sin(a) * r, 4 + rnd() * 3, 1 + rnd() * .6, .35); }   // low mist drifting in the paths
+  add("gold", hvT(new THREE.TorusGeometry(2.2, .14, 8, 40).rotateX(Math.PI / 2), B.cx, .06, B.cz), 0);
+  // far off: a sea of cloud below, big clouds round about, floating rocks with little temples
+  CL = SP.far; for (let i = 0; i < 140; i++) { const a = rnd() * 6.283, d = 140 + Math.sqrt(rnd()) * 1100; puff(Math.cos(a) * d, -26 + rnd() * 16, Math.sin(a) * d, 60 + rnd() * 110, 16 + rnd() * 22, .85); }
+  for (let i = 0; i < 40; i++) { const a = rnd() * 6.283, d = 250 + rnd() * 800; puff(Math.cos(a) * d, 20 + rnd() * 90, Math.sin(a) * d, 40 + rnd() * 70, 18 + rnd() * 20, .8); }
+  for (let i = 0; i < 12; i++) { const a = rnd() * 6.283, d = 220 + rnd() * 500, x = Math.cos(a) * d, z = Math.sin(a) * d, r = 6 + rnd() * 16, y = -10 + rnd() * 50; if (x > 40 && Math.abs(z) < 140) continue;
+    add("rock", hvT(new THREE.ConeGeometry(r * .98, r * 1.3, 14).rotateX(Math.PI), x, y - 1 - r * .65, z), .3); cloud(x, z, r, y); if (rnd() < .6) for (let k = 0; k < 6; k++) { const b = k / 6 * 6.283; col(x + Math.cos(b) * r * .6, z + Math.sin(b) * r * .6, y, r * .4, r * .05 + .3); } }
+  L.parts = hvBuild(L, group, M); L.matsHV = [L.parts.marble.material, L.parts.rock.material, L.statueM, bell.material]; L.matsG = [L.parts.gold.material];
+  const fl = new THREE.Mesh(hvMerge(F), hvFloorMat()); fl.frustumCulled = false; group.add(fl); L.floor = fl;
+  L.sprites = []; for (const k in SP) if (SP[k].length) { const c = new THREE.Vector3(); SP[k].forEach(q => c.add(_hv1.set(q[0], q[1], q[2]))); c.divideScalar(SP[k].length); const m = hvSprites(SP[k], c); m.renderOrder = k === "far" ? 0 : 1; group.add(m); L.sprites.push(m); }
+  // the rings that start each trial; the maze's goal
   L.pads = {}; const pm = new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 1.6, .5), transparent: true, opacity: .8, toneMapped: false, depthWrite: false });
   for (const k in HV_TRIALS) { const T = HV_TRIALS[k], m = new THREE.Mesh(new THREE.RingGeometry(.9, 1.4, 32).rotateX(-Math.PI / 2), pm.clone()); m.position.set(T.pad[0], T.y + .06, T.pad[1]); group.add(m); L.pads[k] = m; }
-  L.finish = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.2, 32).rotateX(-Math.PI / 2), pm.clone()); L.finish.position.set(L.maze.ex, .06, L.maze.ez); group.add(L.finish);
+  L.finish = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.2, 32).rotateX(-Math.PI / 2), pm.clone()); L.finish.position.set(B.cx, .07, B.cz); group.add(L.finish);
   // the alien underneath: glowing seams that show through as it all fades
   const lp = []; for (let i = 0; i < 60; i++) { const a = rnd() * 6.283, r = 4 + rnd() * 21; lp.push(new THREE.Vector3(Math.cos(a) * r, .08, Math.sin(a) * r), new THREE.Vector3(Math.cos(a + .3) * r, .08, Math.sin(a + .3) * r)); }
   for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; lp.push(new THREE.Vector3(Math.sin(a) * 23.5, .4, Math.cos(a) * 23.5), new THREE.Vector3(Math.sin(a) * 23.5, 9, Math.cos(a) * 23.5)); }
   L.seams = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lp), new THREE.LineBasicMaterial({ color: new THREE.Color(.8, .2, 1.6), transparent: true, opacity: 0, toneMapped: false, fog: false })); group.add(L.seams);
-  L.clouds = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000, 1, 1).rotateX(-Math.PI / 2), hvCloudMat()); L.clouds.position.y = -24; L.clouds.renderOrder = -1; L.clouds.frustumCulled = false; group.add(L.clouds);
+  L.clouds = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000, 1, 1).rotateX(-Math.PI / 2), hvCloudMat()); L.clouds.position.y = -40; L.clouds.renderOrder = -1; L.clouds.frustumCulled = false; group.add(L.clouds);
   L.horse = hvHorseMake(group);
 }
 function hvHorseMake(group) {                                        // a white horse with little wings: body, neck, head, mane, tail, four legs that gallop
@@ -9361,7 +9438,7 @@ function hvEnter(L, at) {
   for (const S of HELL.shots) { scene.remove(S.m); if (S.fire) scene.remove(S.fire); } HELL.shots = []; hvOrbsClear(); HV.tg = [];
   if (L.hv === "heaven") {
     if (at !== "back") { HV.medals = 0; HV.done = new Set(); HV.trial = null; HV.sky = HV.skyGo = 0; HV.alien = HV.alienGo = 0; HV.phase = "trials"; HV.say = []; HV.won = 0;
-      HELL.owned = new Set(["gbow"]); HELL.weapon = "gbow";
+      HELL.owned = new Set(["gbow"]); HELL.weapon = "gbow"; HV.eye = false; if (L.eyeM) L.eyeM.visible = true; HV.elDone = null; HV.skyTop = null; HV.biome = (ENDLESS && ENDLESS.here && ENDLESS.here.b) || HV.biome;
       hvSay(["OLYMPUS", "Win the three trials of the gods: THE STONES, THE WHITE HORSE and THE CLOUD MAZE", "Step on a golden ring to begin a trial. Run out of time and you die"]); gunFoley([[0, 523, 1.4, .12], [.2, 659, 1.4, .12], [.4, 784, 2, .14], [.4, 1047, 2, .06]]); }
     L.medals.forEach((m, i) => { m.visible = i < HV.medals; });
   } else if (L.hv === "ship") {
@@ -9372,6 +9449,7 @@ function hvEnter(L, at) {
     hvSay(["THE ALIEN MOON", "The false god held this world too. Its beasts are still here", "Alien weapon: Ray rifle. Beware the ground"]);
   }
   P.y = L.Y + hvFloor(L, P.x - UG_X, P.z - UG_Z); P.vy = 0; P.onGround = true; L.won = false; L.wakeT = 0; if (L.blast) L.blast.visible = false;
+  sky.visible = stars.visible = L.hv === "heaven"; HV.elDone = null;   // (4.74) Heaven has the game's own sky
 }
 function hvLeave() {
   hvOrbsClear(); HV.tg = []; HV.trial = null; HV.grip = {}; HV.climbing = false; HV.lock = 0; HV.ride = null; HV.hang = null; HV.vel.set(0, 0, 0);
@@ -9387,6 +9465,7 @@ function hvMove(L, dt) {
   const speed = (input.run ? VR_FOOT.run : VR_FOOT.walk) * geoSpeedMul() * mag, here = L.hfn ? null : hvShapeAt(L, lx0, lz0, y0);
   const ok = (nx, nz) => { if (L.hfn) return Math.hypot(nx, nz) < L.rim;
     for (const S of L.S) if (!S.float && S.y > y0 + .6 && hvIn(S, nx, nz)) return false;
+    if (L.lab && hvLabHit(L, nx, nz)) return false;
     if (here && here.rail && hvFloor(L, nx, nz, y0) < y0 - .6) return false; return true; };
   if (mag > .02 && P.onGround) { const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), dx = (-sy * my + cy * mx) * speed * dt, dz = (-cy * my - sy * mx) * speed * dt;
     if (ok(lx0 + dx, lz0 + dz)) { P.x += dx; P.z += dz; } else if (ok(lx0 + dx, lz0)) P.x += dx; else if (ok(lx0, lz0 + dz)) P.z += dz;
@@ -9397,7 +9476,7 @@ function hvMove(L, dt) {
   if (y > f + .02 || f < -1e8) { P.vy = Math.max(-45, P.vy - (L.hv === "moon" ? 4 : 9.8) * dt); y += P.vy * dt; P.onGround = false; }
   if (y <= f) { if (P.vy < -6 && L.hv === "heaven") gunFoley([[0, 200, .2, .12]]); y = f; P.vy = 0; P.onGround = true; HV.vel.set(0, 0, 0); }
   P.y = L.Y + y; P.gliding = false; P.climb = false;
-  if (y < -70 && !(MP.dead > 0)) hvLose(L.hv === "heaven" ? "the fall from Olympus" : "the void");
+  if (L.hv === "heaven" ? y < -30 : y < -70) { if (L.hv === "heaven") hvFallToEarth(); else if (!(MP.dead > 0)) hvLose("the void"); }   // (4.74) off Heaven: you fall to Earth
 }
 function hvClimb(L, I, dt) {                                         // (4.73) the stones: grab one, pull, swing your arms and let go: you fly. Clouds can't be held.
   if (!L.stones || !I) return false; const G0 = L.group.position;
@@ -9488,9 +9567,10 @@ function hvTrialStart(L, k) {
 function hvTrialEnd(L, won) {
   for (const T of HV.tg) if (T.g) L.group.remove(T.g); HV.tg = [];
   const tr = HV.trial; HV.trial = null; if (HV.ride) { HV.ride = null; L.horse.visible = false; } HV.hang = null; if (!won) return;
+  if (tr.k === "stones") { HV.eye = true; if (L.eyeM) L.eyeM.visible = false; }   // (4.74) the Eye of Apollo is yours
   HV.done.add(tr.k); HV.medals = HV.done.size; HV.skyGo = [0, .45, .75, 1][HV.medals]; HV.back = 2.6;
   const T = HV_TRIALS[tr.k], used = (T.time || 999) - tr.t, ts = Math.floor(used / 60) + ":" + String(Math.floor(used % 60)).padStart(2, "0");
-  hellSay("GOLD MEDAL · " + T.name + (tr.k === "horse" ? " · " + tr.hits + " of 24" : " · " + ts), 4); gunFoley([[0, 784, .5, .14], [.15, 988, .5, .14], [.3, 1175, .9, .16], [.3, 1568, .9, .07]]); buzz("L", .6, 200); buzz("R", .6, 200);
+  hellSay("GOLD MEDAL · " + T.name + (tr.k === "horse" ? " · " + tr.hits + " of 24" : " · " + ts), 4); if (tr.k === "stones") hvSay(["", "You won the EYE OF APOLLO: your golden arrows find what you aim near"]); gunFoley([[0, 784, .5, .14], [.15, 988, .5, .14], [.3, 1175, .9, .16], [.3, 1568, .9, .07]]); buzz("L", .6, 200); buzz("R", .6, 200);
 }
 function hvRide(L, I, dt) {                                          // on the white horse: it gallops the road; you shoot
   const R = L.road, Rd = HV.ride, tr = HV.trial, go = tr && tr.cd <= 0;
@@ -9505,26 +9585,28 @@ function hvRide(L, I, dt) {                                          // on the w
 }
 function hvTrialsTick(L, I, dt, t) {
   const lx = P.x - UG_X, lz = P.z - UG_Z, y = P.y - L.Y;
-  for (const k in L.pads) { const m = L.pads[k], done = HV.done.has(k); m.material.opacity = done ? .15 : .55 + .35 * Math.sin(t * 3); m.scale.setScalar(done ? 1 : 1 + .05 * Math.sin(t * 3)); }
+  for (const k in L.pads) { const m = L.pads[k], done = HV.done.has(k) || HV_ORDER.slice(0, HV_ORDER.indexOf(k)).some(q => !HV.done.has(q)); m.material.opacity = done ? .15 : .55 + .35 * Math.sin(t * 3); m.scale.setScalar(done ? 1 : 1 + .05 * Math.sin(t * 3)); }
   L.finish.visible = !!(HV.trial && HV.trial.k === "maze");
   if (HV.back > 0) { hvHud(I, null); HV.back -= dt; if (HV.back <= 0) hvFadeTo(L, "back"); return; }
   const tr = HV.trial;
   if (!tr) { if (HV.phase !== "trials") return;
-    for (const k in HV_TRIALS) { const T = HV_TRIALS[k]; if (!HV.done.has(k) && Math.hypot(lx - T.pad[0], lz - T.pad[1]) < 1.4 && Math.abs(y - T.y) < 1) { hvTrialStart(L, k); return; } }
+    for (const k in HV_TRIALS) { const T = HV_TRIALS[k]; if (!HV.done.has(k) && Math.hypot(lx - T.pad[0], lz - T.pad[1]) < 1.4 && Math.abs(y - T.y) < 1) {
+        const need = HV_ORDER.slice(0, HV_ORDER.indexOf(k)).find(q => !HV.done.has(q)); if (!need) { hvTrialStart(L, k); return; }   // (4.74) one after another
+        if ((HV.padWarn = (HV.padWarn || 0) - dt) <= 0) { HV.padWarn = 4; hellSay("Win " + HV_TRIALS[need].name + " first", 3); } } }
     hvHud(I, null); return; }
   if (tr.cd > 0) { tr.cd -= dt; const n = Math.ceil(tr.cd); if (n !== tr.beat && n >= 1) { tr.beat = n; gunFoley([[0, 660, .15, .15]]); } if (tr.cd <= 0) { gunFoley([[0, 1320, .4, .2]]); } hvHud(I, tr.cd > 0 ? String(Math.ceil(tr.cd)) : "GO!", HV_TRIALS[tr.k].name); return; }
   const T = HV_TRIALS[tr.k];
   if (tr.k === "horse") { const R = L.road; hvHud(I, tr.hits + " / " + T.need, "targets · " + Math.round(HV.ride ? HV.ride.s / R.len * 100 : 100) + "% of the road", "#ffe08a");
-    for (const D of HV.tg) { D.g.position.y = D.base.y + (D.mv ? Math.sin(t * 1.4 + D.ph) * 2.2 : Math.sin(t * 1.5 + D.ph) * .3); D.g.lookAt(I.head); D.g.updateMatrixWorld(true); D.g.getWorldPosition(D.c); }
+    for (const D of HV.tg) { D.g.position.y = D.base.y + (D.mv ? Math.sin(t * 1.4 + D.ph) * 2.2 : Math.sin(t * 1.5 + D.ph) * .3); D.g.lookAt(I.head); D.g.updateMatrixWorld(true); D.pc = D.pc || D.c.clone(); D.g.getWorldPosition(D.c); D.v = (D.v || new THREE.Vector3()).copy(D.c).sub(D.pc).divideScalar(Math.max(dt, 1e-3)); D.pc.copy(D.c); }
     return; }
   tr.t -= dt; const s = Math.max(0, tr.t), clock = Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
   if (tr.t < 10 && Math.floor(tr.t) !== tr.tick) { tr.tick = Math.floor(tr.t); gunFoley([[0, 880, .08, .1]]); }
-  hvHud(I, clock, tr.k === "stones" ? "Height " + Math.max(0, Math.round(y)) + " m of " + HV_ST.top : "Find the way out", tr.t < 10 ? "#ff7050" : "#ffe08a");
+  hvHud(I, clock, tr.k === "stones" ? "Height " + Math.max(0, Math.round(y)) + " m of " + HV_ST.top : "Find the centre", tr.t < 10 ? "#ff7050" : "#ffe08a");
   if (tr.t <= 0) { hvTrialEnd(L, false); hvHud(I, null); hvLose("the clock: the gods have no use for you"); return; }
   if (tr.k === "stones") { const bw = _hv1.copy(L.bell).add(L.group.position); let rang = I.head.distanceTo(bw) < (PCX.on ? 2.8 : 1.6);
     for (const s2 of ["left", "right"]) { const h = I.hands[s2]; if (h && h.pos.distanceTo(bw) < 1.1) rang = true; }
     if (rang) { gunFoley([[0, 523, 2.5, .25], [0, 1046, 2, .12], [0, 1569, 1.5, .06]]); hvTrialEnd(L, true); } }
-  if (tr.k === "maze" && Math.hypot(lx - L.maze.ex, lz - L.maze.ez) < 2.4) hvTrialEnd(L, true);
+  if (tr.k === "maze" && Math.hypot(lx - HV_LB.x, lz - HV_LB.z) < 2.6) hvTrialEnd(L, true);
 }
 function hvFadeTo(L, at) {                                           // a quick fade, and you're somewhere else on the level
   const A = L.arrive[at]; HV.fade = { t: 0, A };
@@ -9559,8 +9641,18 @@ function hvSkyTick(L, I, dt, t) {
   U.uTop.value.setRGB(...o.top); U.uHor.value.setRGB(...o.hor); U.uBot.value.setRGB(o.hor[0] * .8, o.hor[1] * .8, o.hor[2] * .85); U.uSunC.value.setRGB(...o.sun); U.uStar.value = o.star; U.uNeb.value = neb; U.uT.value = t;
   const el = o.el * Math.PI / 180; U.uSun.value.set(Math.cos(el) * .5, Math.sin(el), -Math.cos(el) * .85);
   L.sky.position.set(I.head.x - UG_X, I.head.y - L.Y, I.head.z - UG_Z);
-  scene.fog.color.setRGB(...o.hor); renderer.setClearColor(scene.fog.color); scene.fog.near = L.fog[0]; scene.fog.far = L.fog[1];
-  if (L.hv === "heaven") { const a = smooth(0, 1, HV.alien), lit = o.lit;
+  scene.fog.color.setRGB(...o.hor); renderer.setClearColor(scene.fog.color); scene.fog.near = L.fog[0]; scene.fog.far = L.fog[1]; U.uAlpha.value = 1;
+  if (L.hv === "heaven") { const a = smooth(0, 1, HV.alien), lit = o.lit, SU = skyMat.uniforms;
+    if ((HV.elDone === null || Math.abs(o.el - HV.elDone) > .4) && (HV.lightT = (HV.lightT || 0) - dt) <= 0) {   // the game's own sky: light it for the hour that puts the sun at this height
+      HV.lightT = .3; HV.elDone = o.el; const h0 = hourNow; hourNow = hvHourFor(o.el); try { setLighting(set.lat * set.hemi, HV.biome || "temperate", ENDLESS && ENDLESS.topMix); } catch (_) {} hourNow = h0;
+      HV.skyTop = SU.top.value.clone(); HV.skyHor = SU.hor.value.clone(); }
+    if (HV.skyTop) { SU.top.value.copy(HV.skyTop).lerp(_hvC[1].setRGB(...HV_ALIEN.top), a); SU.hor.value.copy(HV.skyHor).lerp(_hvC[2].setRGB(...HV_ALIEN.hor), a); scene.fog.color.copy(SU.hor.value); renderer.setClearColor(scene.fog.color); }
+    sky.visible = true; stars.visible = a < .95; sky.position.copy(camera.position); stars.position.copy(camera.position); U.uAlpha.value = a; L.sky.visible = a > .01;
+    const lb = L.lab, dl = lb ? Math.hypot(P.x - UG_X - lb.cx, P.z - UG_Z - lb.cz) : 1e9, mist = smooth(lb ? lb.R + 8 : 0, lb ? lb.R - 4 : 1, dl);   // in the labyrinth: thick mist round you
+    if (mist > 0) { scene.fog.near = lerp(L.fog[0], 4, mist); scene.fog.far = lerp(L.fog[1], 46, mist); scene.fog.color.lerp(_hvC[0].setRGB(lit * .95 + .05, lit * .96 + .05, lit + .04), mist * .7); }
+    const CU = hvCloudU(); CU.uT.value = t; CU.uLit.value.setRGB(Math.min(1.02, lit * .95 + o.sun[0] * .14 + .04), Math.min(1.02, lit * .95 + o.sun[1] * .09 + .04), Math.min(1.04, lit * .95 + o.sun[2] * .05 + .07)).lerp(_hvC[1].setRGB(.62, .4, .8), a);
+    CU.uShade.value.copy(scene.fog.color).multiplyScalar(.75).lerp(_hvC[2].setRGB(lit * .7, lit * .74, lit * .86), .5).lerp(_hvC[1].setRGB(.22, .1, .34), a);
+    CU.uFogC.value.copy(scene.fog.color); CU.uFogN.value = scene.fog.near; CU.uFogF.value = scene.fog.far; hvSpritesTick(I);
     for (const m of L.matsHV) m.color.setRGB((lit + o.sun[0] * .12) * (1 - a) + .34 * a, (lit + o.sun[1] * .08) * (1 - a) + .3 * a, (lit + o.sun[2] * .05) * (1 - a * .2) + .42 * a);   // (4.73: the sunset warms the clouds)
     for (const m of L.matsG) m.color.setRGB(lit * (1 - a) + .55 * a, lit * (1 - a) + .7 * a, lit * (1 - a) + .7 * a);
     L.seams.material.opacity = a * (.7 + .3 * Math.sin(t * 4)); L.seams.visible = a > .01;
@@ -9570,13 +9662,14 @@ function hvSkyTick(L, I, dt, t) {
     L.sHead.scale.set(1 + .25 * a, 1 + .75 * a, 1 + .2 * a); L.sBeard.scale.setScalar(Math.max(.01, 1 - a)); L.sEyeM.color.setRGB(.25 + .1 * a, .2 + 2.6 * a, .1 + .5 * a);
     for (const e of L.sEyes) e.scale.set(1 + 1.2 * a, 1 + 1.6 * a, 1); }
 }
+function hvHourFor(el) { const lat = set.lat * set.hemi; let best = 13, bd = 1e9; for (let h = 11; h < 24; h += .1) { const d = Math.abs(sunPos(lat, set.month, h).el - el); if (d < bd) { bd = d; best = h; } } return best; }
 function hvHeavenTick(L, I, dt, t) {
   hvTrialsTick(L, I, dt, t); hvFadeTick(L, I, dt);
   if (HV.phase === "champion") { HV.champT += dt;
     if (HV.champT > 6 && HV.skyGo < 1) HV.skyGo = 1;
     if (HV.champT > 15 && !HV.alienGo) { HV.alienGo = 1; hvSay(["The marble melts away into metal…", "OLYMPUS WAS A SHIP"]); gunFoley([[0, 55, 4, .5], [.5, 41, 5, .5], [1, 1200, 3, .05]]); }
     if (HV.alienGo && HV.alien > .97 && !UNDER.go) { HV.phase = "ship"; ugGo(7, "glow"); } }
-  if (L.bellM) L.bellM.rotation.z = Math.sin(t * 1.2) * .04;
+  if (L.bellM) L.bellM.rotation.z = Math.sin(t * 1.2) * .04; if (L.eyeM && L.eyeM.visible) { L.eyeM.rotation.y += dt * 1.5; L.eyeM.position.y = L.bell.y - .6 + Math.sin(t * 2) * .12; }
 }
 /* ---- the false god in its true shape: a great grey head, black eyes that burn green, a halo it can't let go of, tentacles ---- */
 function hvBossMake(L) {
@@ -9703,6 +9796,42 @@ function hvTick(L, I, dt, t) {
   hvSkyTick(L, I, dt, t); if (HV.lock > 0) HV.lock -= dt;
   if (L.hv === "heaven") hvHeavenTick(L, I, dt, t); else if (L.hv === "ship") hvShipTick(L, I, dt, t); else hvMoonTick(L, I, dt, t);
   hvOrbsTick(L, I, dt); if (L.hv !== "heaven") hvHud(I, null);
+}
+/* ---- (4.74) the Eye of Apollo: your golden arrow turns half way toward the target you aimed nearest (allowing for drop and its movement) ---- */
+function hvAssist(from, dir, W) {
+  if (!HV.eye || !hvL()) return dir; let best = null, ba = .175;            // (within about 10 degrees)
+  for (const T of HV.tg) { if (!T.on) continue; const to = _hv1.copy(T.c).sub(from), l = to.length(); if (l < 1) continue; const an = Math.acos(Math.max(-1, Math.min(1, to.dot(dir) / l))); if (an < ba) { ba = an; best = T; } }
+  if (!best) return dir; let tt = best.c.distanceTo(from) / W.sp; const aim = new THREE.Vector3();
+  for (let k = 0; k < 3; k++) { aim.copy(best.c).addScaledVector(best.v || _hv3.set(0, 0, 0), tt); aim.y += .5 * 9.8 * W.g * tt * tt; aim.sub(from); tt = aim.length() / W.sp; }
+  return dir.clone().multiplyScalar(.5).add(aim.normalize().multiplyScalar(.5)).normalize();
+}
+function hvShotTag(S) {
+  if (!hvL()) return; if (HV.eye) { S.gold = true; if (!S.fire) S.fire = fireMake(10, .1); }
+  if (HV.ride && HV.trial && HV.trial.k === "horse" && HV.trial.cd <= 0) S.hvRide = true;
+}
+function hvMissed() {                                                // on the white horse, a miss: you fall off, and down out of Heaven
+  const L = hvL(); if (!L || !HV.ride || !HV.trial) return; hvTrialEnd(L, false); hvFallToEarth("You missed! You tumble off the white horse…");
+}
+/* ---- (4.74) falling out of Heaven: through the clouds, down to somewhere random on Earth's land. No wings, no gliding: you just land ---- */
+function hvFallToEarth(why) {
+  if (HV.skyfall || !UNDER.on) return; HV.skyfall = { t: 0 }; HV.trial = null;
+  ugLeave(null); if (GLOBE) { try { geoTeleport(geoRandomSpot(1500)); } catch (_) {} }
+  P.y = groundAt(P.x, P.z) + 650; P.vy = -10; P.onGround = false; P.gliding = false; input.glide = false; vr.placeAt = true; vr.goodX = undefined; if (vr.cl) vr.cl = null;
+  hvSkyfallClouds(true); hellSay(why || "You fell from Heaven…", 3.5); gunFoley([[0, 300, 3, .12], [0, 80, 6, .2]]);
+}
+function hvSkyfallClouds(on) {                                       // a deck of cloud to fall through on the way down
+  if (HVS.fall) { scene.remove(HVS.fall); HVS.list = HVS.list.filter(m => m !== HVS.fall); HVS.fall = null; } if (!on) return;
+  const g0 = groundAt(P.x, P.z), L = [], r = mulberry32(Math.floor(P.x * 7 + P.z)); for (let i = 0; i < 160; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * 320; L.push([P.x + Math.cos(a) * d, g0 + 260 + r() * 110, P.z + Math.sin(a) * d, 40 + r() * 60, 14 + r() * 14, .85]); }
+  HVS.fall = hvSprites(L, new THREE.Vector3(P.x, g0 + 300, P.z)); scene.add(HVS.fall);
+}
+function hvSkyfallTick(I, dt) {
+  const F = HV.skyfall; if (!F) return; F.t += dt; const blk = ugBlack();
+  if (F.t < 1.4) { blk.visible = true; blk.position.copy(I.head); blk.material.color.setRGB(1, 1, 1); blk.material.opacity = Math.max(0, 1 - F.t / 1.4); } else if (F.t - dt < 1.4) { blk.visible = false; blk.material.color.setRGB(0, 0, 0); }
+  P.gliding = false; input.glide = false; if (P.vy < -55) P.vy = -55;
+  const CU = hvCloudU(); CU.uLit.value.setRGB(1.1, 1.08, 1.05); CU.uShade.value.setRGB(.7, .75, .85); if (scene.fog) { CU.uFogC.value.copy(scene.fog.color); CU.uFogN.value = 300; CU.uFogF.value = 2500; } CU.uT.value = performance.now() / 1000; if (HVS.fall) hvSpriteSort(HVS.fall, I.head);
+  if ((P.onGround && F.t > .6) || F.t > 45 || UNDER.on) { HV.skyfall = null; hvSkyfallClouds(false); if (UNDER.on) return;
+    gunFoley([[0, 50, .8, .8], [0, 120, .5, .5], [.02, 800, .2, .2]]); buzz("L", 1, 400); buzz("R", 1, 400); geoPop(new THREE.Vector3(P.x, P.y + .1, P.z), 0x8a7a60, 40, "smoke");
+    hellSay("You fell from Heaven. Find the portal under Skull Rock to try again", 5); }
 }
 /* ---- (4.72) the reward: teleport by pointing at the globe map ---- */
 function hvGlobeTp(I, U, dt) {
@@ -9969,7 +10098,7 @@ function ugLeave(to) {
   if (to) { P.x = to.x; P.z = to.z; P.y = to.y !== undefined ? to.y : groundAt(to.x, to.z); P.vy = 0; P.onGround = true; const d = to.yaw - P.yaw; vr.yaw += d; P.yaw += d; vr.placeAt = true; vr.goodX = undefined; if (SKULL.C) skullTick(0); }   // (4.59: back from the Underworld into the catacomb: know you're in the cave before the first step)
 }
 function ugTick(I, dt) {                                      // each frame in Treeocashing: the way in, the fades, the doors, the lamps
-  const blk = ugBlack(), G = UNDER.go; hvSayTick(dt); hvTpTick(I, dt);   // (4.72)
+  const blk = ugBlack(), G = UNDER.go; hvSayTick(dt); hvTpTick(I, dt); hvSkyfallTick(I, dt);   // (4.72) (4.74: the fall from Heaven)
   if (G) { G.t += dt; const wh = G.at === "glow", out = wh ? .9 : .45, hold = G.at === "fall" ? 2.2 : wh ? .5 : 0, inT = G.at === "fall" ? 1.6 : wh ? 1.8 : .8;   // (4.63: through the lavafall: bright, then white, then the centre fades in)
     if (wh) blk.material.color.setRGB(1, .93, .8); else if (!(HELL.wakeFade > 0)) blk.material.color.setRGB(0, 0, 0);   // (4.61: into Hell: black a while, the wind growing, then the land below fades in as you fall)
     if (!G.did && G.t >= out) { G.did = true; ugEnter(G.idx, G.at); }
@@ -15869,7 +15998,7 @@ function climbTick(dt, I) {                               // returns true while 
   }
   C.prevP = null; C.vel.set(0, 0, 0);
   if (C.air) {                                             // flying through the air after a fling: high gravity, no fall damage, glide by spreading your arms
-    P.gliding = !!input.glide;
+    P.gliding = !!input.glide && !HV.skyfall;
     if (P.gliding) { P.vy += (-GLIDE_SINK * geoSinkMul() - P.vy) * Math.min(1, dt * (C.glT > .3 ? 4 : 12)); C.glT = (C.glT || 0) + dt; const want = vr.on ? GLIDE_VR * geoGlideMul() : GLIDE_SPEED, fx = (vr.glideDir ? vr.glideDir.x : -Math.sin(P.yaw)) * want, fz = (vr.glideDir ? vr.glideDir.z : -Math.cos(P.yaw)) * want, kk = Math.min(1, dt * (C.glT > .3 ? 2.5 : 14)); C.air.vx += (fx - C.air.vx) * kk; C.air.vz += (fz - C.air.vz) * kk; }   // (the flight takes over from the throw at once)
     else { P.vy -= CLIMB_G * dt; C.glT = 0; }
     P.x = Math.max(-EDGE, Math.min(EDGE, P.x + C.air.vx * dt)); P.z = Math.max(-EDGE, Math.min(EDGE, P.z + C.air.vz * dt)); clampToMap(P);
@@ -19023,7 +19152,7 @@ function update(dt) {
   if (steepVR && slopeNy(P.x, P.z) < .62) { const mx = P.x - (P._px ?? P.x), mz = P.z - (P._pz ?? P.z), ml = Math.hypot(mx, mz);
     if (ml / Math.max(dt, 1e-3) > 2.5) { const g0 = groundAt(P.x, P.z), g1 = groundAt(P.x + mx / ml * 2.5, P.z + mz / ml * 2.5), g2 = groundAt(P.x + mx / ml * 5, P.z + mz / ml * 5); skipVR = g0 - g1 > 2.4 && g1 - g2 > 2.4; } }   // steeper than about 52 degrees, all the way down
   P._px = P.x; P._pz = P.z;
-  P.gliding = (gameMode === "pvp" || vr.on) && (input.glide || input.glideMouse) && (!P.onGround || steepVR) && !P.climb && !swimming;
+  P.gliding = !HV.skyfall && (gameMode === "pvp" || vr.on) && (input.glide || input.glideMouse) && (!P.onGround || steepVR) && !P.climb && !swimming;
   if (P.gliding && P.onGround) { P.onGround = false; P.vy = Math.max(P.vy, 1.5); P.y += .05; }   // push off the slope into the air
   if (swimming || P.gliding) P.crouch = false;
   if (vr.on && P.gliding && vr.glideDir) mag = 1;                            // in a headset you always fly forward, the way your arms point
