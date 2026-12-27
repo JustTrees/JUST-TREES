@@ -2,7 +2,7 @@
 // that hands the game a short-lived relay pass (Cloudflare TURN) so friends on strict
 // home networks can still connect. The TURN key lives only in this Worker's secrets
 // (TURN_KEY_ID, TURN_KEY_TOKEN), set in the Cloudflare dashboard; never in the repo.
-const OK_ORIGINS = ["https://justtrees.github.io", "https://just-trees-online.ron-bb2.workers.dev"];
+const OK_ORIGINS = ["https://justtreesvr.com", "https://www.justtreesvr.com", "https://justtrees.github.io", "https://just-trees-online.ron-bb2.workers.dev"];
 
 export default {
   async fetch(req, env) {
