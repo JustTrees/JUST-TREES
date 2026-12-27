@@ -39,8 +39,9 @@ WALK = """() => { const S = D.SKULL, C = S.C, o = { minUp: 1e9, under: 0, drown:
       const du = qx - W.end.x, dv = qz - W.end.z, u = du * W.rx + dv * W.rz, v = du * W.dx + dv * W.dz; vMax = Math.max(vMax, v); if (v > 1) uMax = Math.max(uMax, Math.abs(u)); low = Math.min(low, D.P.y - D.water - W.yR);
       if (D.UNDER.go) break; }
     if (W.room === "cata") { D.SKULL.openAll = true; D.GEO.on = true; for (let i = 0; i < 150 && !D.UNDER.go; i++) step(1); o.gateGo = !!D.UNDER.go; o.surfY = D.UNDER.surf ? +(D.UNDER.surf.y - D.water - W.yR).toFixed(2) : null; D.UNDER.go = null; D.SKULL.openAll = false; }
-    o.ends.push({ room: W.room, wayT: +tMax.toFixed(1), L: W.L, far: +vMax.toFixed(1), y: +(D.P.y - D.water - W.yR).toFixed(2), low: +low.toFixed(2), cave: D.SKULL.cave, went: !!D.UNDER.go }); D.UNDER.go = null; }
+    o.ends.push({ room: W.room, wayT: +tMax.toFixed(1), L: W.L, far: +vMax.toFixed(1), y: +(D.P.y - D.water - W.yR).toFixed(2), low: +low.toFixed(2), cave: D.SKULL.cave, went: !!D.UNDER.go || (W.room === "dino" && D.DW.n > 0) }); D.UNDER.go = null; }
   BY.hell = bh; BY.heaven = bv; o.branches = C.br.length; o.holes = C.holes.length;
+  if (D.DW.n > 0) { D.geoTeleport(D.GLOBE.skull.c); for (let i = 0; i < 600 && !(D.SKULL.on && D.SKULL.C && D.SKULL.C.tg); i++) D.skullTick(1 / 30); }   // (4.78: the third way's portal took you to the Lost Islands: back)
   // the beach: walk to the side of the hollow, you stay on the sand
   { tp(0, -.62 * C.R, D.skBeachH(C, 0, -.62 * C.R)); const q = loc(); face(q[0] + 200, q[1]); step(240); o.beachSideY = +(D.P.y - D.water).toFixed(2); o.beachCave = D.SKULL.cave; o.beachDry = D.SKULL.dry; }
   D.PCX.k = {}; return o; }"""
@@ -54,7 +55,7 @@ async def main():
         print(json.dumps(r))
         ok = r["on"] and r["torches"] >= 12 and r["reachedS"] > 140 and r["under"] == 0 and r["drown"] == 0 and r["notCave"] == 0 and r["maxLat"] < 1.4 and r["minUp"] > -.3 \
              and abs(r["bottomY"] - r["yJ"]) < .6 and r["waterCut"] == 2 and r["wallLat"] < 1.4 and r["wallUp"] < .3 \
-             and len(r["ends"]) == 3 and r["ends"][2]["room"] == "dino" and r["ends"][2]["went"] and r.get("dShutT", 9) < 4 and r["branches"] >= 6 and all(e["wayT"] > e["L"] - 2 and e["low"] > -.3 and e["cave"] for e in r["ends"]) and r["ends"][0]["room"] == "cata" and 16 < r["ends"][0]["far"] < 19.5 and r["ends"][1]["room"] == "tomb" and 24 < r["ends"][1]["far"] < 26.7 and r["ends"][1]["y"] > .5 and r.get("gateGo") and r.get("surfY") == 0 and r["beachSideY"] < 2 and not r["beachCave"] and r["beachDry"]
+             and len(r["ends"]) == 3 and r["ends"][2]["room"] == "dino" and r["ends"][2]["went"] and r.get("dShutT", 9) < 4 and r["branches"] >= 6 and all(e["wayT"] > e["L"] - 2 and e["low"] > -.3 and (e["cave"] or e["room"] == "dino") for e in r["ends"]) and r["ends"][0]["room"] == "cata" and 16 < r["ends"][0]["far"] < 19.5 and r["ends"][1]["room"] == "tomb" and 24 < r["ends"][1]["far"] < 26.7 and r["ends"][1]["y"] > .5 and r.get("gateGo") and r.get("surfY") == 0 and r["beachSideY"] < 2 and not r["beachCave"] and r["beachDry"]
         print("PASS" if ok and not errs else "FAIL", errs or ""); await b.close()
         if not ok or errs: sys.exit(1)
 asyncio.run(main())

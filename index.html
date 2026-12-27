@@ -321,7 +321,7 @@ body:not(.touch) #jumpBtn,body:not(.touch) #zoomBtn,body:not(.touch) #fireBtn,bo
 <script>
 (() => {
 "use strict";
-const VERSION = "4.77.1";              // Just Trees
+const VERSION = "4.78";              // Just Trees
 document.title = "JUST TREES " + VERSION;           // the browser tab always shows the real version
 /* ================================================================================================
    JUST TREES: what's where (search for the words in quotes)
@@ -3382,7 +3382,7 @@ function perfApply() {                                             // what's swi
   O.treesWas = !!O.trees;
   for (const t of tiles) { if (t.lo) t.lo.visible = !O.cards; if (t.group && t.group.children[0]) t.group.children[0].visible = !O.ground; }
   if (ENDLESS && ENDLESS.far) ENDLESS.far.visible = !O.far; if (ENDLESS && ENDLESS.water) ENDLESS.water.visible = !O.water;
-  if (animalGroup) { animalGroup.visible = !O.animals; animalGroup.matrixWorldAutoUpdate = !O.animals; } if (sky) sky.visible = !O.sky && (!UNDER.on || !!(UNDER.cur && (UNDER.cur.hv === "heaven" || UNDER.cur.dn)));   // (hidden animals: their parts aren't even worked out)
+  if (animalGroup) { animalGroup.visible = !O.animals; animalGroup.matrixWorldAutoUpdate = !O.animals; } if (sky) sky.visible = !O.sky && (!UNDER.on || !!(UNDER.cur && (UNDER.cur.hv === "heaven")));   // (hidden animals: their parts aren't even worked out)
   if (O.rocks || O.rocksWas) { if (NEAR) for (const NS of [NEAR.small, NEAR.mid]) for (const it of NS.items) if (it.mesh) it.mesh.visible = !O.rocks && it.mesh.count > 0;
     if (world) world.traverse(o => { if (o.isMesh && o.material && o.material.userData && o.material.userData.rock) o.visible = !O.rocks; }); }
   O.rocksWas = !!O.rocks;
@@ -3996,7 +3996,7 @@ function enAnimSpot(kind, x, z) {                             // somewhere this 
   if (kind === "goat" || kind === "bighorn") return H(x, z) > water + ENDLESS.envL[enDom(x, z).k].span * .45;
   return true;
 }
-const geoDinoAt = (x, z) => !!(GLOBE && GLOBE.isle && GLOBE.isleArc(glToSphere(x, z, [0, 0, 0])) < GLOBE.isle.r + .01);   // the dinosaur island
+const geoDinoAt = (x, z) => !!(GLOBE && ((GLOBE.isle && GLOBE.isleArc(glToSphere(x, z, [0, 0, 0])) < GLOBE.isle.r + .01) || geoDwAt(x, z)));   // the dinosaur island (4.78: and the Lost Islands)
 function enAnimPick(b, R, birds, dino) {                            // one kind from this environment's list, the commoner ones more often
   const list = (DINO.on && !DINO.isle && gameMode === "hunt" ? DINO_NATIVE : dino ? DINO_NATIVE.filter(e => e[0] !== "trex") : NATIVE[b] || NATIVE.temperate).filter(([k]) => !LEGEND[k] && k !== "monkey" && !!FLY[k] === birds);
   let tot = 0; for (const [k, n] of list) tot += k === "rabbit" ? Math.min(n, 6) : n; let u = R() * tot;
@@ -4370,12 +4370,12 @@ function* enMake(ch) {
   for (const f of enFeatsNear(x0 + 100, z0 + 100, 300)) if (f.type === "volcano" && !f.lava) { yield* enLavaGen(f); E.cur = ch; }
   // trees (each place's own rules, so stands of different trees meet and mix at the borders)
   let attMax = 1, cap = 0; for (const [b, w] of share) { const e = E.envH[b]; attMax = Math.max(attMax, e.attempts); cap += w * e.maxTrees; }
-  const trees = [];
+  const trees = [], dwT = !!(GLOBE && GLOBE.dw) && geoDwIn(x0 + C0 / 2, z0 + C0 / 2);
   for (let k = 0; k < attMax && trees.length < cap; k++) {
     if ((k & 7) === 7 && enOver()) { yield "trees"; E.cur = ch; }
     const x = x0 + R() * C0, z = z0 + R() * C0, e = envAt(x, z, R);
     if (e.dens <= 0 || R() * attMax > e.attempts) continue;
-    const t = e.treeAt(x, z, H(x, z), R, enWrap(x), enWrap(z)); if (t && !archRoadOff(x, z)) { t.env = e; trees.push(t); }
+    const t = e.treeAt(x, z, H(x, z), R, enWrap(x), enWrap(z)); if (t && !archRoadOff(x, z)) { t.env = e; if (dwT) t.s *= 2; trees.push(t); }   // (4.78: twice the size on the Lost Islands)
   }
   {                                                  // a lone tree or a few small hardy ones near some bare summits
     const V1 = EN_GW, g = ch.hg, W = 7, rm = new Float32Array(V1 * V1), mx = new Float32Array(V1 * V1);
@@ -4690,6 +4690,18 @@ function globeSetup(E, rnd) {
       if (!ok) continue;
       const b = Rs() * 6.283, d2 = 200 / R, c2 = glNorm([p[0] + (f.E[0] * Math.cos(b) + f.N[0] * Math.sin(b)) * d2, p[1] + (f.E[1] * Math.cos(b) + f.N[1] * Math.sin(b)) * d2, p[2] + (f.E[2] * Math.cos(b) + f.N[2] * Math.sin(b)) * d2]);
       G.skull = { c: p, c2, seed: Math.floor(Rs() * 1e9), sea: 800 / R, zone: 2300 / R }; } }
+  /* (4.78) the Lost Islands: the dinosaurs' world through the green portal. Out in deep tropical sea, far from everything, on no map: a ring of
+     islands 5 km across round one big mountainous island whose top is a volcano. Always night and a storm there. Only the ground and the weather
+     are its own (dwMake); trees, water, animals, rain and lightning are the planet's. Caches, wrecks and the map don't know it's there. */
+  { const Rd = mulberry32(seed * 739 + 57); G.dw = null;
+    const ring = (p, f, a, d) => glNorm([p[0] + (f.E[0] * Math.cos(a) + f.N[0] * Math.sin(a)) * d, p[1] + (f.E[1] * Math.cos(a) + f.N[1] * Math.sin(a)) * d, p[2] + (f.E[2] * Math.cos(a) + f.N[2] * Math.sin(a)) * d]);
+    let best = null, bs = 1e9;
+    for (let t = 0; t < 1500 && bs > -.2; t++) { const p = glFromLL(-22 + Rd() * 44, Rd() * 360 - 180);
+      if ((G.isle && glArc(p, G.isle.c) * R < 14000) || (G.skull && glArc(p, G.skull.c) * R < 12000)) continue;
+      let worst = contS(p, p[0] * R, p[1] * R, p[2] * R); if (worst > -.2) continue; const f = glFrame(p);   // (the deepest, emptiest stretch of sea it can find)
+      for (const d of [1500, 3000, 4600]) for (let k = 0; k < 12 && worst < bs; k++) { const q = ring(p, f, k / 12 * 6.283, d / R); worst = Math.max(worst, contS(q, q[0] * R, q[1] * R, q[2] * R)); }
+      if (worst < bs) { bs = worst; best = [p, f]; } }
+    if (best) { G.dw = { c: best[0], f: best[1], seed: Math.floor(Rd() * 1e9), r: 2600 / R, zone: 4300 / R, R }; G.dw.S = dwMake(G.dw); } }
   // the climate: which environments a spot belongs to (by latitude, wobbling; varied by longitude), and how much
   const VAR = { 2: ["desert", "badlands"], 3: ["temperate", "birchmaple", "redwood", "swamp"] }, GROUP = ["rainforest", "tropical", null, null, "boreal", "tundra", "polar"];
   const regs = new Map();
@@ -4727,6 +4739,7 @@ function globeSetup(E, rnd) {
     cand.sort((a, b) => b[0] - a[0]); const n = Math.min(3, cand.length); let tot = 0;
     for (let q = 0; q < n; q++) tot += cand[q][0];
     for (let q = 0; q < n; q++) { EN_RL[q].reg = reg(cand[q][1], cand[q][2], lat < 0); EN_RL[q].w = cand[q][0] / tot; }
+    if (G.dw && glArc(p, G.dw.c) < G.dw.zone) { EN_RL[0].reg = isleReg(reg("rainforest", 7, false)); EN_RL[0].w = 1; return 1; }   // (4.78) the Lost Islands: jungle, and the storm
     if (G.isle && G.isleArc(p) < G.isle.r + .05) for (let q = 0; q < n; q++) EN_RL[q].reg = isleReg(EN_RL[q].reg);   // (the dinosaur island's storm)
     else if (G.skull && glArc(p, G.skull.c) < G.skull.zone * .7) for (let q = 0; q < n; q++) EN_RL[q].reg = isleReg(EN_RL[q].reg);   // (4.25: and Skull Rock's)
     return n;
@@ -4913,7 +4926,39 @@ function globeSetup(E, rnd) {
     if (F) E.hW = (x, z) => { const pp = glToSphere(x, z, sp), h = landAt(pp), d = glDot(pp, I.c); if (d < cosL) return h; q[0] = pp[0]; q[1] = pp[1]; q[2] = pp[2];
       const u = R * glDot(q, f.E) / d, v = R * glDot(q, f.N) / d; return F.apply(u, v, h); };
   }
+  if (G.dw) { const D = G.dw, cosZ = Math.cos(D.zone), hW0 = E.hW, hN0 = E.hNF;   // (4.78) the Lost Islands' own ground
+    const wrap = h0 => (x, z) => { const pp = glToSphere(x, z, sp), d = glDot(pp, D.c); if (d < cosZ) return h0(x, z); const u = R * glDot(pp, D.f.E) / d, v = R * glDot(pp, D.f.N) / d;
+      return D.S.h(u, v, () => h0(x, z)); };
+    E.hW = wrap(hW0); E.hNF = wrap(hN0); }
   G.SPAN = SPAN; E.OFF = OFF; E.SPAN = SPAN;
+}
+const geoDwUV = p => { const D = GLOBE.dw, R = D.R, d = glDot(p, D.c); return [R * glDot(p, D.f.E) / d, R * glDot(p, D.f.N) / d]; };
+const geoDwAt = (x, z) => { const D = GLOBE && GLOBE.dw; if (!D) return false; const p = glToSphere(x, z, [0, 0, 0]); if (glArc(p, D.c) > D.zone) return false; const [u, v] = geoDwUV(p); return D.S.sig(u, v) > -.04; };   // (on the Lost Islands, or just off their shores)
+const geoDwIn = (x, z) => { const D = GLOBE && GLOBE.dw; return !!D && glArc(glToSphere(x, z, [0, 0, 0]), D.c) < D.zone; };   // (anywhere in their sea)
+function dwMake(D) {                                                // the Lost Islands' shape and heights, in metres on a flat frame laid on them
+  const R = mulberry32(D.seed), sd = D.seed % 997, isl = [], waves = () => { const k = []; for (let i = 0; i < 6; i++) k.push([R() * 6.283, (.5 + R() * .5) / (i + 1.4)]); return k; };
+  isl.push({ x: 0, z: 0, r: 1800, k: waves(), main: 1 });
+  for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + R() * .7, d = 1950 + R() * 500; isl.push({ x: Math.sin(a) * d, z: Math.cos(a) * d, r: 220 + R() * 300, k: waves(), main: 0 }); }
+  const kf = (I, a) => { let v = 0; for (let i = 0; i < 6; i++) v += Math.sin(a * (i + 1) + I.k[i][0]) * I.k[i][1]; return .95 + .32 * v; };
+  const vx = (R() - .5) * 500, vz = (R() - .5) * 500, VH = 640, VR = 1150, CR = 120, aN = R() * 6.283, nest = [vx + Math.sin(aN) * (CR + 24), vz + Math.cos(aN) * (CR + 24)];   // (the nest: a level place on the crater's rim)
+  const one = (I, u, v) => { const dx = u - I.x, dz = v - I.z; return 1 - Math.hypot(dx, dz) / (I.r * kf(I, Math.atan2(dx, dz))); };
+  const sig = (u, v) => { let b = -9, w = null; for (const I of isl) { const t = one(I, u, v); if (t > b) { b = t; w = I; } } return b + (ugF(u * .0035, v * .0035, sd) - .5) * .22; };
+  const best = (u, v) => { let b = -9, w = isl[0]; for (const I of isl) { const t = one(I, u, v); if (t > b) { b = t; w = I; } } return w; };
+  const h = (u, v, far) => {
+    const dc = Math.hypot(u, v); let hh;
+    const sg = sig(u, v);
+    if (sg <= 0) hh = Math.max(-95, sg * 300 - 1.2);                                             // the sea: shallows, then deep
+    else { const I = best(u, v), sh = smooth(0, .16, sg);
+      const r1 = 1 - Math.abs(ugF(u * .0014, v * .0014, sd + 11) * 2 - 1), r2 = 1 - Math.abs(ugF(u * .0042, v * .0042, sd + 23) * 2 - 1);   // ridges
+      let m = (r1 * r1 * .75 + r2 * r2 * .25) * (I.main ? 380 : 120) * smooth(.1, .55, sg) + ugF(u * .01, v * .01, sd + 31) * 14 * sh;
+      hh = 1.2 + 9 * sh + m;
+      if (I.main) { const dv = Math.hypot(u - vx, v - vz), dd = Math.max(dv, CR), cone = VH * Math.pow(Math.max(0, 1 - dd / VR), 1.6) * (1 + .05 * (ugF(u * .02, v * .02, sd + 41) - .5));   // the volcano, the highest point
+        let c = cone; if (dv < CR) c += 7 * Math.sin(dv / CR * 3.14) - 95 * (1 - (dv / CR) ** 2);
+        hh = Math.max(Math.min(hh, VH * .72), c);
+        const dn = Math.hypot(u - nest[0], v - nest[1]); if (dn < 30) { const cn = VH * Math.pow(1 - (CR + 24) / VR, 1.6) + 3; hh = lerp(cn, hh, smooth(14, 30, dn)); } } }
+    if (dc > 3400) hh = lerp(hh, far(), smooth(3400, 4250, dc));
+    return hh; };
+  return { isl, sig, h, volc: [vx, vz], VH, CR, nest };
 }
 function glRegions(x, z) { const p = glToSphere(x, z, GLOBE.tp), R = GLOBE.R; return GLOBE.regionsP(p, p[0] * R, p[1] * R, p[2] * R); }
 // where the game starts: a saved spot, or somewhere dry in the temperate belt
@@ -4966,7 +5011,7 @@ function globeTick(dt) {                                       // every frame on
     if (Math.abs(A.p[1]) < .999999) { G.Nf = [glDot(f.N, A.ax), glDot(f.N, A.az)]; G.Ef = [glDot(f.E, A.ax), glDot(f.E, A.az)]; } else if (!G.Nf) { G.Nf = [0, -1]; G.Ef = [1, 0]; }   // (right on the pole north is everywhere: keep the last)
   }
   hourNow = ((G.utc + G.lon / 15) % 24 + 24) % 24;
-  stzTick(dt); if (STZ.k > .001) { const d = ((.5 - hourNow + 36) % 24) - 12; hourNow = (hourNow + d * STZ.k + 24) % 24; }   // (4.25) near Skull Rock or the dinosaur island it's night, whatever the clock says
+  stzTick(dt); dwTick(dt); if (STZ.k > .001) { const d = ((.5 - hourNow + 36) % 24) - 12; hourNow = (hourNow + d * STZ.k + 24) % 24; }   // (4.25) near Skull Rock or the dinosaur island it's night, whatever the clock says
   skullTick(dt); tarnTick(dt); devSeaTick(dt);   // (4.71) the high lakes
   { const F1 = geoFocus(); if (state === "play" && !UNDER.on && Math.hypot(F1.x - G.ox, F1.z - G.oz) > GLB.RE * (G.folKey && G.folKey === (geoFrameArr() || []).join() ? 2 : 1)) { G.folKey = null; globeReanchor(); } }   // (sharing the host's layout: keep it further out)   (4.59: not while you're underground, 20 km off: the globe would move, and Skull Rock with it, under the way back up)
 }
@@ -7185,6 +7230,7 @@ function* wrkSites() {                                             // the planet
   for (let t = 0; t < 60000 && L.length < 72; t++) {
     if (t % 250 === 0) yield;
     const p = glNorm([rr() * 2 - 1, rr() * 2 - 1, rr() * 2 - 1]), d = -G.landAt(p); if (d < 16 || d > 40 || Math.abs(p[1]) > .95) continue;
+    if (G.dw && glArc(p, G.dw.c) < G.dw.zone) continue;   // (4.78: not under the Lost Islands)
     const u = glNorm(Math.abs(p[1]) < .9 ? [p[2], 0, -p[0]] : [1, 0, 0]), v = [p[1] * u[2] - p[2] * u[1], p[2] * u[0] - p[0] * u[2], p[0] * u[1] - p[1] * u[0]];
     let mn = 1e9, mx = -1e9; for (let i = 0; i < 6; i++) { const h = G.landAt(off(p, u, v, i / 6 * Math.PI * 2, 14)); mn = Math.min(mn, h); mx = Math.max(mx, h); } if (mx - mn > 5) continue;
     let shore = false; for (let i = 0; i < 8 && !shore; i++) if (G.landAt(off(p, u, v, i / 8 * Math.PI * 2, 60)) > -6) shore = true; if (shore) continue;
@@ -7776,6 +7822,7 @@ const GLAB = { msg: "", msgT: 0, page: 0 };
 function labTabs(Pn, B, me) {                                       // one Test Lab: Gear and Guns, and one Save for everything
   B(40, 26, 200, "Gear", () => { if (me !== "gear") vruiOpen("glab"); }, { active: () => me === "gear", fs: 30 });
   B(250, 26, 200, "Guns", () => { if (me !== "guns") vruiOpen("gunlab"); }, { active: () => me === "guns", fs: 30 });
+  B(460, 26, 240, "Weapons", () => { if (me !== "weapons") vruiOpen("wlab"); }, { active: () => me === "weapons", fs: 30 });   // (4.78) the other weapons
   B(1040, 26, 320, "", () => { testLabSave(); glabSay("Saved: every change is kept"); }, { labelFn: () => LAB_DIRTY.v ? "Save changes" : "Saved", active: () => LAB_DIRTY.v, fs: 30 });
 }
 function glabPanel() {
@@ -7900,21 +7947,22 @@ function geoHostPanel() {                                        // the host: gi
 const GUNLAB_K = ["hunt", "ar", "smg", "pistol"], GUN_DEF = {};
 for (const k of GUNLAB_K) { const W = WEAP[k]; GUN_DEF[k] = { dmg: W.dmg, cool: W.cool, mag: W.mag, spd: W.spd, reach: W.reach, recoil: 1, head: 2, size: 1, auto: W.auto }; }
 const GUNLAB = { on: false, want: false, tune: {}, gun: "ar", tier: 5, shield: true, move: false, dummies: [], page: 0, lane: null };
-try { const o = JSON.parse(localStorage.getItem("jt-guntune") || "null"); if (o && typeof o === "object") { GUNLAB.tune = o.t || {}; GUNLAB.tier = o.tier || 5; } } catch (_) {}
+try { const o = JSON.parse(localStorage.getItem("jt-guntune") || "null"); if (o && typeof o === "object") { GUNLAB.tune = o.t || {}; GUNLAB.tier = o.tier || 5; GUNLAB.wt = o.w || {}; } } catch (_) {}
 const GL_ROWS = [["dmg", "Damage", 1], ["cool", "Fire rate (shots a minute)", 0], ["mag", "Magazine", 1], ["spd", "Bullet speed (m/s)", 25], ["reach", "Reach (m)", 25], ["recoil", "Recoil ×", .1], ["head", "Head shot ×", .25], ["size", "Gun size ×", .1]];
 const glVal = (k, f) => { const t = GUNLAB.tune[k]; return t && t[f] !== undefined ? t[f] : GUN_DEF[k][f]; };
 const GUNSETS = (() => { try { return JSON.parse(localStorage.getItem("jt-gunsets") || "[]") || []; } catch (_) { return []; } })();
-function gunCode(tune, tier) {                                     // (4.67) a short readable code of what's changed from the game's own (d dmg, r rate, m mag, v speed, x reach, k recoil, h head, z size, a auto)
+function gunCode(tune, tier, wt) {                                     // (4.67) a short readable code of what's changed from the game's own (d dmg, r rate, m mag, v speed, x reach, k recoil, h head, z size, a auto)
   const L = { dmg: "d", cool: "r", mag: "m", spd: "v", reach: "x", recoil: "k", head: "h", size: "z", auto: "a" }, N = { hunt: "S", ar: "A", smg: "M", pistol: "P" }, parts = [];
   for (const k of GUNLAB_K) { const t = tune[k]; if (!t) continue; const bits = [];
     for (const f in L) if (t[f] !== undefined && Math.abs((+t[f]) - (+GUN_DEF[k][f])) > 1e-9) bits.push(L[f] + (f === "cool" ? Math.round(60 / t[f]) : f === "auto" ? (t[f] ? 1 : 0) : +(+t[f]).toFixed(2)));
     if (bits.length) parts.push(N[k] + " " + bits.join(" ")); }
+  for (const k in (wt || GUNLAB.wt || {})) { const t = (wt || GUNLAB.wt)[k], b = []; if (t.dmg && t.dmg !== 1) b.push("d×" + t.dmg); if (t.rate && t.rate !== 1) b.push("r×" + t.rate); if (b.length) parts.push(k + " " + b.join(" ")); }   // (4.78) the other weapons
   return tier + "★ " + (parts.length ? parts.join("; ") : "no changes");
 }
-function gunSetSave() { const n = (GUNSETS.length ? GUNSETS[GUNSETS.length - 1].n : 0) + 1, o = { n, tier: GUNLAB.tier, t: JSON.parse(JSON.stringify(GUNLAB.tune)) }; GUNSETS.push(o); try { localStorage.setItem("jt-gunsets", JSON.stringify(GUNSETS)); } catch (_) {} GUNLAB.shown = o; return o; }
+function gunSetSave() { const n = (GUNSETS.length ? GUNSETS[GUNSETS.length - 1].n : 0) + 1, o = { n, tier: GUNLAB.tier, t: JSON.parse(JSON.stringify(GUNLAB.tune)), w: JSON.parse(JSON.stringify(GUNLAB.wt || {})) }; GUNSETS.push(o); try { localStorage.setItem("jt-gunsets", JSON.stringify(GUNSETS)); } catch (_) {} GUNLAB.shown = o; return o; }
 function gunSetLoad() { if (!GUNSETS.length) return; const i = GUNLAB.shown ? (GUNSETS.indexOf(GUNSETS.find(o => o.n === GUNLAB.shown.n)) + 1) % GUNSETS.length : GUNSETS.length - 1, o = GUNSETS[i];
-  GUNLAB.tune = JSON.parse(JSON.stringify(o.t)); GUNLAB.tier = o.tier; GUNLAB.shown = o; LAB_DIRTY.v = true; gunLabApply(true); gunLabArm(); }
-function gunLabSave() { try { localStorage.setItem("jt-guntune", JSON.stringify({ t: GUNLAB.tune, tier: GUNLAB.tier })); } catch (_) {} }
+  GUNLAB.tune = JSON.parse(JSON.stringify(o.t)); GUNLAB.wt = JSON.parse(JSON.stringify(o.w || {})); GUNLAB.tier = o.tier; GUNLAB.shown = o; if (typeof dwWtune === "function") dwWtune(); LAB_DIRTY.v = true; gunLabApply(true); gunLabArm(); }
+function gunLabSave() { try { localStorage.setItem("jt-guntune", JSON.stringify({ t: GUNLAB.tune, tier: GUNLAB.tier, w: GUNLAB.wt || {} })); } catch (_) {} }
 function gunLabApply(on) {                                       // the tuned numbers in the Gun Lab; the game's own everywhere else
   for (const k of GUNLAB_K) { const W = WEAP[k]; for (const f in GUN_DEF[k]) W[f] = on ? glVal(k, f) : GUN_DEF[k][f]; }
 }
@@ -8350,7 +8398,7 @@ function dreamWisps(I, on, dt) {
    the centre of the world. Each one smaller than the one above. Everything comes from the planet's seed, so everyone in the room finds
    the same underworld; it's built the moment someone goes in. Underground you're out of the land above (and the others only see you
    if they're down on the same level). ---- */
-const UG_LEVEL = 50, UG_RATE = .05, UG_X = 20000, UG_Z = 20000, UG_Y = [0, -3000, -3700, -4300, -5200, -9000, 6000, 9000, 12000, -14000];   // (4.72: 6-8 up high: heaven, the mothership, the alien moon)   // where each level sits (far off, far down: out of the way of the land)
+const UG_LEVEL = 50, UG_RATE = .05, UG_X = 20000, UG_Z = 20000, UG_Y = [0, -3000, -3700, -4300, -5200, -9000, 6000, 9000, 12000];   // (4.72: 6-8 up high: heaven, the mothership, the alien moon)   // where each level sits (far off, far down: out of the way of the land)
 const UNDER = { on: false, idx: 0, cur: null, L: [], surf: null, fade: 0, go: null, snd: null, pt: new Map(), scanT: 0, labP: null, seen: false, keep: null };
 const ugOK = () => vr.on && (geoNet() || GEO.lab);
 const ugSees = () => GEO.lab || (GEO.found ? GEO.found.size : 0) >= UG_LEVEL;
@@ -9158,7 +9206,7 @@ function hellSegHit(p0, p1) {                                        // (4.75) t
 }
 function hellBelowGround(L, p) { if (L.sph) return sphBelow(L, p); const [lx, lz] = ugLocal(p.x, p.z); return p.y < L.Y + ugFloor(L, lx, lz); }
 function hellWeaponTick(I, main, off, dt) {                         // (instead of the gun, while you're in Hell)
-  const k = HELL.weapon, W = HW[k]; HELL.cool -= dt; HELL.coolOff -= dt; hellShotsTick(dt); HELL.bowNow = false; if (ARROWS.length) arrowsTick(dt, true);
+  dwWtune(); const k = HELL.weapon, W = HW[k]; HELL.cool -= dt; HELL.coolOff -= dt; hellShotsTick(dt); HELL.bowNow = false; if (ARROWS.length) arrowsTick(dt, true);
   if (main && edge("hwA", main.a)) { const own = HW_ORDER.filter(w => HELL.owned.has(w)); if (own.length > 1) { HELL.weapon = own[(own.indexOf(k) + 1) % own.length]; gunFoley([[0, 300, .12, .15], [.06, 200, .12, .12]]); vrBanner(HW[HELL.weapon].name, 1.5, 1); } }
   hwHideAll(); if (!main || MP.dead > 0) return;
   const sides = W.dual ? [["", main, set.hand === "right" ? "R" : "L"], ["o", off, set.hand === "right" ? "L" : "R"]] : [["", main, set.hand === "right" ? "R" : "L"]], t = performance.now() / 1000;
@@ -9732,7 +9780,7 @@ function hvMove(L, dt) {
   if (hvClimb(L, I, dt)) return;
   let mx = input.jx, my = input.jy, mag = Math.hypot(mx, my); if (mag > 1) { mx /= mag; my /= mag; mag = 1; } if (HV.lock > 0 || UNDER.go) mag = 0;
   const speed = (input.run ? VR_FOOT.run : VR_FOOT.walk) * geoSpeedMul() * mag, here = L.hfn ? null : hvShapeAt(L, lx0, lz0, y0);
-  const ok = (nx, nz) => { if (L.hfn) return Math.hypot(nx, nz) < L.rim && (L.wmin === undefined || L.hfn(nx, nz) > L.wmin) && !(L.tgrid && dnTreeHit(L, nx, nz));   // (4.77: not into deep water, not through the trunks)
+  const ok = (nx, nz) => { if (L.hfn) return Math.hypot(nx, nz) < L.rim;
     for (const S of L.S) if (!S.float && S.y > y0 + .6 && hvIn(S, nx, nz)) return false;
     if (L.lab && hvLabHit(L, nx, nz)) return false;
     if (here && here.rail && hvFloor(L, nx, nz, y0) < y0 - .6) return false; return true; };
@@ -10183,203 +10231,339 @@ function skPlugs(C, g) {                                             // the ston
   for (const B of C.br) if (B.dEnd !== undefined) { const i = Math.max(1, Math.min(B.pts.length - 2, Math.round(B.dEnd ? B.dEnd - 2.5 : 2.5))), a = B.pts[i], b = B.pts[i + 1]; mk(a.x, a.z, a.f, b.x - a.x, b.z - a.z); }
   return out;
 }
-/* ---- the island ---- */
-const DN = { amber: 0, placed: 0, stones: [], king: null, quakeT: 60, quake: 0, rocks: [], birdT: 2, spawnT: 0, won: false, wakeT: 0 };
-const DN_R = { volc: 430, crater: 46, isl: [[640, -.5, 110], [700, .7, 90], [660, 1.9, 120], [720, 3.1, 80], [650, 4.3, 100], [690, 5.4, 95]] };
-const DN_ROOTS = (() => {                                            // the ridges of roots off the volcano: seven, each splitting as it goes down to the sea
-  const r = mulberry32(9177), segs = [];
-  const grow = (x, z, a, len, w, h, depth) => { const x2 = x + Math.sin(a) * len, z2 = z + Math.cos(a) * len; segs.push([x, z, x2, z2, w, h]);
-    if (depth < 3) { const n = depth === 0 ? 2 : r() < .7 ? 2 : 1; for (let i = 0; i < n; i++) grow(x2, z2, a + (i ? 1 : -1) * (.25 + r() * .35), len * (.6 + r() * .2), w * .72, h * .7, depth + 1); } };
-  for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283 + r() * .3; grow(Math.sin(a) * 60, Math.cos(a) * 60, a, 130 + r() * 40, 16, 40, 0); }
-  return segs;
-})();
-const DN_ALT = [-48, 336];
-function dnH(x, z) { const da = Math.hypot(x - DN_ALT[0], z - DN_ALT[1]); if (da > 34) return dnH0(x, z); const c = DN.altarH ?? (DN.altarH = dnH0(DN_ALT[0], DN_ALT[1]) + 2); return lerp(c, dnH0(x, z), smooth(13, 34, da)); }   // (the altar stands on a level place)
-function dnH0(x, z) {                                                // the ground: the volcano, its roots, the islands, the sandbars, the sea floor
-  const d = Math.hypot(x, z), n = ugF(x * .01, z * .01, 171), n2 = ugN(x * .05, z * .05, 173);
-  let h = -14 + n * 6;
-  const rc = DN_R.crater, dv = Math.max(d, rc), vk = Math.max(0, 1 - dv / (DN_R.volc + 60 * (n - .5))); h = Math.max(h, -10 + 430 * Math.pow(vk, 2.1) + 8 * n2 * vk);   // the cone, cut off flat at the crater's rim
-  if (d < rc) h += 5 * Math.sin(d / rc * 3.14) - 75 * (1 - (d / rc) ** 2);                                                     // the crater: a lip, then down into the bowl
-  for (const s of DN_ROOTS) { const dx = s[2] - s[0], dz = s[3] - s[1], L2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / L2)), qx = s[0] + dx * t, qz = s[1] + dz * t, dd = Math.hypot(x - qx, z - qz);
-    if (dd < s[4] * 2.2) { const base = -10 + 430 * Math.pow(Math.max(0, 1 - Math.hypot(qx, qz) / DN_R.volc), 2.1); h = Math.max(h, Math.max(base, 2) + s[5] * (1 - t * .35) * Math.exp(-(dd * dd) / (s[4] * s[4] * .5))); } }   // a ridge, like a great root
-  for (const [r, a, R] of DN_R.isl) { const ix = Math.sin(a) * r, iz = Math.cos(a) * r, di = Math.hypot(x - ix, z - iz), k = Math.max(0, 1 - di / (R * (1 + .25 * (n - .5)))); if (k > 0) h = Math.max(h, -6 + 46 * Math.pow(k, 1.3) + 6 * n2 * k);
-    const t = Math.max(0, Math.min(1, (x * ix + z * iz) / (r * r))), qx = ix * t, qz = iz * t, db = Math.hypot(x - qx, z - qz); if (t > .55 && t < .95 && db < 9) h = Math.max(h, -.55 + .3 * n2); }   // (a sandbar out to it)
-  if (Math.hypot(x, z - 470) < 30) h = Math.max(h, lerp(h, 2.2, smooth(30, 18, Math.hypot(x, z - 470))));   // (a beach where you come in)
-  return h;
+/* ---- (4.78) The Lost Islands, through the green portal at the end of Skull Rock's third way. They're on the planet (GLOBE.dw, made with
+   the rest of it): the planet's own ground, trees, water, rain and animals, with their own landform (dwMake) and always night and a storm.
+   Twice-size trees, dinosaurs half as big again, raptors hunting you as on the dinosaur island. And the bugs: giant spiders, beetles the size
+   of a car, dragonflies as wide as you are tall, and the Widow, a spider eight feet tall that follows you and stops when you look.
+   Five amber stones lie about the islands (columns of light); take them up the volcano to the nest on the crater's rim; the King comes.
+   On the way: an old camp with a flamethrower; at the nest, a giant machine gun. Your own guns work there; the two new ones stay yours. ---- */
+const DW = { plan: null, reN: -1, objs: null, got: new Set(), placed: 0, own: new Set(), won: false, wOn: null, king: null, fuel: 100, lmgAmmo: 100, lmgReload: 0,
+  bugT: 3, crT: 0, roarT: 20, buzzT: 0, widowT: 40, saidIn: false, in: false, near: false, kingT: 0, wakeT: 0 };
+try { const o = JSON.parse(localStorage.getItem("jt-dw") || "null"); if (o) { DW.got = new Set(o.got || []); DW.placed = o.placed || 0; DW.own = new Set(o.own || []); DW.won = !!o.won; } } catch (_) {}
+function dwSave() { try { localStorage.setItem("jt-dw", JSON.stringify({ got: [...DW.got], placed: DW.placed, own: [...DW.own], won: DW.won })); } catch (_) {} }
+const dwHas = k => DW.own.has(k) || GUNLAB.on || DEV.ok;   // (Dev players and the Test Lab have both)
+function dwP(u, v) { const D = GLOBE.dw, R = D.R; return glNorm([D.c[0] + (D.f.E[0] * u + D.f.N[0] * v) / R, D.c[1] + (D.f.E[1] * u + D.f.N[1] * v) / R, D.c[2] + (D.f.E[2] * u + D.f.N[2] * v) / R]); }
+function dwPlan() {                                                 // where everything is, in the islands' own flat frame (the same for everyone)
+  const D = GLOBE.dw, S = D.S, h = (u, v) => S.h(u, v, () => -50), R = mulberry32(D.seed + 5), pl = {};
+  const aA = R() * 6.283; let rb = 600;
+  for (let r = 300; r < 2600; r += 10) { const u = Math.sin(aA) * r, v = Math.cos(aA) * r; if (S.sig(u, v) < .02) { rb = r - 25; break; } }
+  for (let k = 0; k < 40 && h(Math.sin(aA) * rb, Math.cos(aA) * rb) < 1.4; k++) rb -= 6;
+  pl.arrive = [Math.sin(aA) * rb, Math.cos(aA) * rb]; pl.yaw = aA;                                                      // a beach on the big island, facing in
+  const flat = (u, v) => Math.hypot(h(u + 4, v) - h(u - 4, v), h(u, v + 4) - h(u, v - 4)) / 8;
+  let cb = null, cs = 9; for (let k = 0; k < 600; k++) { const r = rb - 150 - R() * 350, a = aA + (R() - .5) * .9, u = Math.sin(a) * r, v = Math.cos(a) * r, y = h(u, v), fl = flat(u, v) + Math.max(0, y - 40) * .01; if (y > 4 && fl < cs) { cs = fl; cb = [u, v]; } }   // (the flattest low ground a few hundred metres in)
+  pl.camp = cb || [Math.sin(aA) * (rb - 300), Math.cos(aA) * (rb - 300)];                                                // the old camp, a few hundred metres in
+  const [vx, vz] = S.volc; pl.nest = S.nest.slice();                                                                  // the nest, on the crater's rim
+  const am = [], sats = S.isl.slice(1).map((I, i) => [I, R()]).sort((a, b) => a[1] - b[1]).slice(0, 3).map(q => q[0]);
+  for (const I of sats) { let b = null, bh = -1; for (let k = 0; k < 80; k++) { const a = R() * 6.283, d = R() * I.r * .6, u = I.x + Math.sin(a) * d, v = I.z + Math.cos(a) * d, y = h(u, v); if (y > bh && y > 3 && flat(u, v) < .6) { bh = y; b = [u, v]; } } am.push(b || [I.x, I.z]); }
+  { let b = null; for (let k = 0; k < 400 && !b; k++) { const a = aA + 2 + (R() - .5), r = 500 + R() * 900, u = Math.sin(a) * r, v = Math.cos(a) * r, y = h(u, v); if (y > 4 && y < 60 && S.sig(u, v) > .15) b = [u, v]; } am.push(b || [0, 0]); }   // deep in the jungle
+  { let b = null, bh = 0; for (let k = 0; k < 900; k++) { const u = (R() - .5) * 3000, v = (R() - .5) * 3000, y = h(u, v); if (Math.hypot(u - vx, v - vz) > 700 && y > bh && y < S.VH * .7 && flat(u, v) < .7) { bh = y; b = [u, v]; } } am.push(b || [400, 400]); }   // up a mountain
+  pl.amber = am; return pl;
 }
-function dnLevel(idx) {
-  const L = { idx, Y: UG_Y[idx], fy: 0, amb: [.3, .3, .3], fogC: 0x9aa890, fog: [60, 900], step: "grass", doors: [], rects: [], name: "dino", dn: 1, mats: [], S: [], walls: [], arrive: {}, hfn: dnH, rim: 900, wmin: -1.1 };
-  ugLights(L); L.arrive.top = { x: 0, z: 476, yaw: 0 };
-  L.altar = DN_ALT.slice(); const r = mulberry32(4401), spots = [];
-  spots.push([Math.sin(.4) * DN_R.crater * 1.25, Math.cos(.4) * DN_R.crater * 1.25]);                                        // on the crater's rim
-  for (const k of [1, 4]) { const [rr, a, R] = DN_R.isl[k]; spots.push([Math.sin(a) * rr + R * .2, Math.cos(a) * rr - R * .15]); }   // two out on islands
-  const s = DN_ROOTS[3]; spots.push([s[2], s[3]]);                                                                             // the end of a great root
-  spots.push([-230, 120]);                                                                                                      // deep in the jungle
-  L.amber = spots.map(([x, z]) => { for (let k = 0; k < 40 && dnH(x, z) < 1; k++) { x *= .97; z *= .97; } return [x, z]; });
-  const T = []; for (let i = 0; i < 6000 && T.length < 420; i++) { const a = r() * 6.283, d = 60 + Math.sqrt(r()) * 760, x = Math.sin(a) * d, z = Math.cos(a) * d, h = dnH(x, z);   // the giant trees
-    if (h < 3 || h > 230) continue; const sl = Math.hypot(dnH(x + 3, z) - h, dnH(x, z + 3) - h) / 3; if (sl > .7) continue; if (Math.hypot(x - L.altar[0], z - L.altar[1]) < 22 || Math.hypot(x, z - 476) < 16) continue;
-    if (T.some(t => Math.hypot(t[0] - x, t[1] - z) < 9)) continue; T.push([x, z, h, 1.2 + r() * 1.3, 32 + r() * 26]); }
-  L.trees = T; L.tgrid = new Map(); for (const t of T) { const k = Math.floor(t[0] / 16) + "," + Math.floor(t[1] / 16); if (!L.tgrid.has(k)) L.tgrid.set(k, []); L.tgrid.get(k).push(t); }
-  return L;
+function dwXZ(uv, out) { glFromSphere(dwP(uv[0], uv[1]), out); out[2] = ENDLESS.hW(out[0], out[1]); return out; }   // [u, v] → the world here: [x, z, ground]
+function dwBuild() {                                                // the things on the islands (built once, placed where the islands are now)
+  const O = { g: new THREE.Group(), amber: [], sockets: [] }; scene.add(O.g); O.g.visible = false;
+  const glowM = c => new THREE.MeshBasicMaterial({ color: c, toneMapped: false, fog: false });
+  for (let i = 0; i < 5; i++) { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.OctahedronGeometry(.45, 0), glowM(new THREE.Color(2.4, 1.2, .2))));
+    g.add(new THREE.Mesh(new THREE.CylinderGeometry(.7, .7, 260, 10, 1, true).translate(0, 130, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, .75, .15), transparent: true, opacity: .22, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, fog: false })));
+    O.g.add(g); O.amber.push(g); }
+  const wood = new THREE.MeshLambertMaterial({ color: 0x5a4028 }), can = new THREE.MeshLambertMaterial({ color: 0x5c5a3a }), metal = new THREE.MeshLambertMaterial({ color: 0x3a3c3e });
+  const camp = new THREE.Group(); O.g.add(camp); O.camp = camp;                                    // the old camp: a fallen tent, crates, a cold fire, the flamethrower on a crate
+  const tent = new THREE.Mesh(new THREE.ConeGeometry(2.2, 2.2, 4, 1, true), can); tent.position.set(-3, 1, 1); tent.rotation.set(.25, .8, .15); camp.add(tent);
+  for (const [x, z, s] of [[1.5, 0, 1], [2.4, 1.1, .8], [1.8, -1.3, .7]]) { const c = new THREE.Mesh(new THREE.BoxGeometry(s, s * .7, s * .9), wood); c.position.set(x, s * .35, z); c.rotation.y = x; camp.add(c); }
+  for (let i = 0; i < 6; i++) { const l = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, .9, 5), wood); l.position.set(-1 + Math.cos(i) * .3, .08, -2 + Math.sin(i) * .3); l.rotation.set(Math.PI / 2, i, 0); camp.add(l); }
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(.12, 8, 6), glowM(new THREE.Color(1.8, 1.3, .5))); lamp.position.set(1.5, 1.05, -.3); camp.add(lamp);   // a lantern still burning
+  O.flame = dwWeaponModel("flame"); O.flame.position.set(1.5, .73, .05); O.flame.rotation.set(0, 1.2, Math.PI / 2); O.flame.scale.setScalar(1.3); camp.add(O.flame);
+  const nest = new THREE.Group(); O.g.add(nest); O.nest = nest;                                    // the nest: a ring of bones and broken eggs, five old stones with sockets, the machine gun
+  const bone = new THREE.MeshLambertMaterial({ color: 0xcfc3a8 }), stone = new THREE.MeshLambertMaterial({ color: 0x4a4440 }), egg = new THREE.MeshLambertMaterial({ color: 0xb8ab90 });
+  for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, b = new THREE.Mesh(new THREE.CylinderGeometry(.12, .16, 2.2 + Math.sin(i * 3) * .8, 6), bone); b.position.set(Math.sin(a) * 7, .5, Math.cos(a) * 7); b.rotation.set(Math.sin(i) * 1.2, a, Math.PI / 2 + Math.cos(i * 2) * .4); nest.add(b); }
+  for (let i = 0; i < 7; i++) { const e = new THREE.Mesh(new THREE.SphereGeometry(.55, 10, 8, 0, 6.283, 0, i % 2 ? Math.PI * .6 : Math.PI), egg); e.scale.y = 1.3; e.position.set(Math.sin(i * 2.1) * 3, .45, Math.cos(i * 2.1) * 3); e.rotation.x = i % 2 ? Math.PI : 0; nest.add(e); }
+  for (let k = 0; k < 5; k++) { const a = k / 5 * 6.283 + .3, st = new THREE.Mesh(new THREE.CylinderGeometry(.6, .9, 3.4, 7), stone); st.position.set(Math.sin(a) * 9.5, 1.5, Math.cos(a) * 9.5); nest.add(st);
+    const sk = new THREE.Mesh(new THREE.OctahedronGeometry(.4, 0), new THREE.MeshBasicMaterial({ color: 0x2a1c0c })); sk.position.set(Math.sin(a) * 9.5, 3.6, Math.cos(a) * 9.5); nest.add(sk); O.sockets.push(sk); }
+  O.lmg = dwWeaponModel("lmg"); O.lmg.position.set(0, .35, 0); O.lmg.rotation.set(0, .5, 0); nest.add(O.lmg);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, .3, 10), stone); base.position.y = .05; nest.add(base);
+  const home = new THREE.Mesh(new THREE.TorusGeometry(1.3, .14, 8, 28), glowM(new THREE.Color(.3, 2, .6))); home.rotation.x = Math.PI / 2; O.g.add(home); O.home = home;   // the green ring on the beach: home
+  const hp = new THREE.Mesh(new THREE.CircleGeometry(1.2, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(.2, 1.4, .5), transparent: true, opacity: .3, toneMapped: false, fog: false, depthWrite: false })); home.add(hp); hp.rotation.x = Math.PI / 2;
+  return O;
 }
-function dnTreeHit(L, x, z) { const gx = Math.floor(x / 16), gz = Math.floor(z / 16); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const A = L.tgrid.get((gx + i) + "," + (gz + j)); if (A) for (const t of A) if (Math.hypot(t[0] - x, t[1] - z) < t[3] + .4) return true; } return false; }
-function dnMesh(L, group) {
-  const N = 260, S = 1800, geo = new THREE.PlaneGeometry(S, S, N, N); geo.rotateX(-Math.PI / 2); const pa = geo.attributes.position;
-  for (let i = 0; i < pa.count; i++) pa.setY(i, dnH(pa.getX(i), pa.getZ(i)));
-  const g = geo.toNonIndexed(); bonePaint(g, (x, y, z, nx, ny) => { const n = .85 + .3 * ugN(x * .12, z * .12, 177), k = .5 + .5 * Math.max(0, ny), sl = 1 - ny;
-    let c = y < 1.6 ? [.78, .7, .5] : y < 3 ? [.5, .55, .3] : [.16 + .1 * n, .34 + .14 * n, .12];                               // sand, then jungle
-    if (sl > .45 || y > 200) c = [.32, .28, .24]; if (y > 300) c = [.2, .18, .17]; if (y < -1) c = [.45, .42, .32];
-    const dr = DN_ROOTS.some(s => { const dx = s[2] - s[0], dz = s[3] - s[1], t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - s[0] - dx * t, z - s[1] - dz * t) < s[4] * .55; });
-    if (dr && y > 2) c = [.34, .24, .14];                                                                                       // the root ridges: bark
-    return [c[0] * k * n, c[1] * k * n, c[2] * k * n]; });
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true })); m.frustumCulled = false; group.add(m); L.ground = m;
-  const wm = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x184c52, transparent: true, opacity: .9 })); wm.position.y = .05; wm.renderOrder = 1; group.add(wm); L.water = wm;
-  const lava = new THREE.Mesh(new THREE.CircleGeometry(DN_R.crater * .7, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, .7, .1), toneMapped: false })); lava.position.y = dnH(0, 0) + 1.5; group.add(lava); L.lava = lava;
-  // the giant trees: trunks with buttress roots, canopies in clumps; palms on the beaches; ferns everywhere
-  const T = L.trees, tg = new THREE.CylinderGeometry(.7, 1, 1, 9, 1).translate(0, .5, 0), cg = new THREE.IcosahedronGeometry(1, 1), bg = new THREE.ConeGeometry(1, 1, 4).translate(0, .5, 0);
-  const trunk = new THREE.InstancedMesh(tg, new THREE.MeshBasicMaterial({ color: 0xffffff }), T.length), can = new THREE.InstancedMesh(cg, new THREE.MeshBasicMaterial({ color: 0xffffff }), T.length * 4), but = new THREE.InstancedMesh(bg, new THREE.MeshBasicMaterial({ color: 0xffffff }), T.length * 4);
-  const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Sv = new THREE.Vector3(), col = new THREE.Color(), r = mulberry32(5511); let ci = 0, bi = 0;
-  T.forEach((t, i) => { M4.compose(V.set(t[0], t[2] - .5, t[1]), Q.identity(), Sv.set(t[3], t[4], t[3])); trunk.setMatrixAt(i, M4); trunk.setColorAt(i, col.setRGB(.3 + r() * .08, .23 + r() * .05, .16));
-    for (let k = 0; k < 4; k++) { const a = k / 4 * 6.283 + r(), rr = r() * 7, s = 7 + r() * 7; M4.compose(V.set(t[0] + Math.sin(a) * rr, t[2] + t[4] - 2 + r() * 6, t[1] + Math.cos(a) * rr), Q.identity(), Sv.set(s, s * .62, s)); can.setMatrixAt(ci, M4); can.setColorAt(ci++, col.setRGB(.1 + r() * .08, .26 + r() * .14, .08 + r() * .05));
-      Q.setFromEuler(new THREE.Euler(0, a, .5)); M4.compose(V.set(t[0] + Math.sin(a) * t[3], t[2] - .3, t[1] + Math.cos(a) * t[3]), Q, Sv.set(t[3] * .45, t[3] * 3.2, t[3] * 1.4)); but.setMatrixAt(bi, M4); but.setColorAt(bi++, col.setRGB(.28, .21, .14)); Q.identity(); } });
-  for (const I of [trunk, can, but]) { I.instanceMatrix.needsUpdate = true; I.instanceColor.needsUpdate = true; I.frustumCulled = false; group.add(I); }
-  const P2 = [], F = []; for (let i = 0; i < 9000 && (P2.length < 160 || F.length < 2200); i++) { const a = r() * 6.283, d = 40 + Math.sqrt(r()) * 780, x = Math.sin(a) * d, z = Math.cos(a) * d, h = dnH(x, z);
-    if (h > 1 && h < 4 && P2.length < 160) P2.push([x, z, h]); else if (h > 3 && h < 220 && F.length < 2200) F.push([x, z, h]); }
-  const pt = new THREE.InstancedMesh(new THREE.CylinderGeometry(.25, .4, 1, 6).translate(0, .5, 0), new THREE.MeshBasicMaterial({ color: 0x8a6a48 }), P2.length), pf = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 3).rotateX(Math.PI / 2).translate(0, 0, .5), new THREE.MeshBasicMaterial({ color: 0xffffff }), P2.length * 7);
-  let fi = 0; P2.forEach((p, i) => { const hh = 14 + r() * 10, lean = (r() - .5) * .4; Q.setFromEuler(new THREE.Euler(lean, 0, lean)); M4.compose(V.set(p[0], p[2] - .3, p[1]), Q, Sv.set(1, hh, 1)); pt.setMatrixAt(i, M4); const top = V.set(0, hh, 0).applyQuaternion(Q).add(_spO.set(p[0], p[2] - .3, p[1])).clone();
-    for (let k = 0; k < 7; k++) { Q.setFromEuler(new THREE.Euler(.5 + r() * .3, k / 7 * 6.283, 0, "YXZ")); M4.compose(top, Q, Sv.set(1.6, .15, 6 + r() * 2)); pf.setMatrixAt(fi, M4); pf.setColorAt(fi++, col.setRGB(.14 + r() * .1, .4 + r() * .15, .1)); } });
-  const fe = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 5).translate(0, .5, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }), F.length);
-  F.forEach((p, i) => { const s = 1.4 + r() * 2.6; M4.compose(V.set(p[0], p[2] - .3, p[1]), Q.setFromEuler(new THREE.Euler(0, r() * 6, 0)), Sv.set(s * 1.4, s * .9, s * 1.4)); fe.setMatrixAt(i, M4); fe.setColorAt(i, col.setRGB(.12 + r() * .1, .32 + r() * .2, .1)); });
-  for (const I of [pt, pf, fe]) { I.instanceMatrix.needsUpdate = true; if (I.instanceColor) I.instanceColor.needsUpdate = true; I.frustumCulled = false; group.add(I); }
-  // the great roots lying along the ridges near the volcano
-  const rm = new THREE.MeshBasicMaterial({ color: 0x3e2c1a });
-  for (const s of DN_ROOTS) { if (s[5] < 20) continue; const pts = []; for (let k = 0; k <= 8; k++) { const u = k / 8, x = s[0] + (s[2] - s[0]) * u, z = s[1] + (s[3] - s[1]) * u; pts.push(new THREE.Vector3(x + Math.sin(u * 7) * 3, dnH(x, z) + 1, z + Math.cos(u * 5) * 3)); }
-    const tb = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, s[4] * .2, 8), rm); tb.frustumCulled = false; group.add(tb); }
-  // the altar: a ring of five standing stones, each with a socket for an amber stone
-  const [ax, az] = L.altar, ah = dnH(ax, az), stM = new THREE.MeshBasicMaterial({ map: ugTex("cata"), color: 0x9a8a78 });
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(9, 10, 1.2, 24), stM); disc.position.set(ax, ah - .3, az); group.add(disc); L.sockets = [];
-  for (let k = 0; k < 5; k++) { const a = k / 5 * 6.283, x = ax + Math.sin(a) * 7, z = az + Math.cos(a) * 7, st = new THREE.Mesh(new THREE.CylinderGeometry(.9, 1.2, 5, 8), stM); st.position.set(x, ah + 2.5, z); group.add(st);
-    const sk = new THREE.Mesh(new THREE.OctahedronGeometry(.45, 0), new THREE.MeshBasicMaterial({ color: 0x3a2a14 })); sk.position.set(x, ah + 5.5, z); group.add(sk); L.sockets.push(sk); }
-  // the amber stones: glowing, with a column of light so you can find them
-  L.amberM = L.amber.map(([x, z]) => { const g2 = new THREE.Group(), h = dnH(x, z); g2.position.set(x, h + 1.2, z);
-    g2.add(new THREE.Mesh(new THREE.OctahedronGeometry(.5, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.1, .2), toneMapped: false })));
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(.6, .6, 140, 10, 1, true).translate(0, 70, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, .8, .2), transparent: true, opacity: .25, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })); g2.add(beam); group.add(g2); return g2; });
-  // smoke over the volcano
-  const sm = []; for (let i = 0; i < 70; i++) sm.push([(Math.random() - .5) * 60, dnH(0, 0) + 40 + i * 8 + Math.random() * 10, (Math.random() - .5) * 60 + i * 1.5, 60 + i * 2.2, 40 + i * 1.4, .9]);
-  const smk = hvSprites(sm, new THREE.Vector3(0, dnH(0, 0) + 300, 30)); smk.material = smk.material.clone(); smk.material.uniforms.uLit.value = new THREE.Color(.34, .32, .3); smk.material.uniforms.uShade.value = new THREE.Color(.12, .11, .1);
-  smk.material.uniforms.uFogC.value = new THREE.Color(.6, .62, .55); group.add(smk); L.smoke = smk;
+function dwPlace() {                                                // the islands' things where the islands are in this layout
+  const O = DW.objs, pl = DW.plan, o = [0, 0, 0];
+  pl.amber.forEach((uv, i) => { dwXZ(uv, o); O.amber[i].position.set(o[0], o[2] + 1.2, o[1]); O.amber[i].userData.at = o.slice(); });
+  dwXZ(pl.camp, o); O.camp.position.set(o[0], o[2], o[1]); O.camp.userData.at = o.slice();
+  dwXZ(pl.nest, o); O.nest.position.set(o[0], o[2], o[1]); O.nest.userData.at = o.slice();
+  { const [u, v] = pl.arrive, a = pl.yaw + Math.PI / 2; dwXZ([u + Math.sin(a) * 9, v + Math.cos(a) * 9], o); O.home.position.set(o[0], o[2] + .15, o[1]); O.home.userData.at = o.slice(); }
+  const c2 = [0, 0, 0]; dwXZ([pl.camp[0] + 30, pl.camp[1]], c2); O.camp.rotation.y = Math.atan2(c2[0] - O.camp.position.x, c2[1] - O.camp.position.z);
 }
-const DN_KINDS = {   // the island's animals: how they behave, half as big again for the dinosaurs
-  raptor:      { st: "stalk", hp: 420, dmg: 24, walk: 3, run: 13, reach: 3, sense: 110, orb: 18, size: 1.5, dino: 1, pack: 3 },
-  trex:        { st: "brute", hp: 1800, dmg: 55, walk: 1.8, run: 8, reach: 7.5, sense: 100, size: 1.5, dino: 1 },
-  triceratops: { st: "brute", hp: 1100, dmg: 40, walk: 1.4, run: 8, reach: 5, sense: 38, size: 1.5, dino: 1 },
-  stego:       { st: "brute", hp: 1100, dmg: 38, walk: 1.2, run: 6, reach: 5.5, sense: 26, size: 1.5, dino: 1 },
-  bronto:      { st: "calm", hp: 3000, dmg: 60, walk: 1.4, run: 3, reach: 6, sense: 9, size: 1.5, dino: 1 },
-  parasaur:    { st: "calm", hp: 600, dmg: 0, walk: 1.6, run: 9, reach: 2, sense: 30, size: 1.5, dino: 1, shy: 1 },
-  crocodile:   { st: "lurk", hp: 700, dmg: 42, walk: 1, run: 9, reach: 3.5, sense: 24, size: 2.4, water: 1 },
-  hippo:       { st: "brute", hp: 900, dmg: 44, walk: 1.4, run: 8.5, reach: 3.5, sense: 34, size: 2.7, model: "tapir", flesh: [.62, .48, .5], water: 1 },
-  baboon:      { st: "stalk", hp: 90, dmg: 9, walk: 2.5, run: 10, reach: 1.8, sense: 45, orb: 8, size: 1.35, pack: 4, hop: 1 },
-  panther:     { st: "stalk", hp: 260, dmg: 22, walk: 2.2, run: 11.5, reach: 2.3, sense: 70, orb: 13, size: 1.2 },
-  boar:        { st: "brute", hp: 220, dmg: 18, walk: 2, run: 9.5, reach: 2, sense: 50 } };
-const DN_POOL = ["raptor", "raptor", "baboon", "baboon", "panther", "boar", "triceratops", "stego", "bronto", "parasaur", "parasaur", "crocodile", "crocodile", "hippo", "trex"];
-function dnSpawn(L, kind, rmin, rmax) {
-  const D = DN_KINDS[kind], [px, pz] = ugLocal(P.x, P.z), n = D.pack ? D.pack + Math.floor(Math.random() * 2) : 1; let made = 0, cx = 0, cz = 0;
-  for (let k = 0; k < 60; k++) { const a = Math.random() * 6.283, d = rmin + Math.random() * (rmax - rmin); cx = px + Math.sin(a) * d; cz = pz + Math.cos(a) * d; const h = dnH(cx, cz); if (Math.hypot(cx, cz) > L.rim - 20) continue;
-    if (D.water ? (h > -.9 && h < 3) : h > 2.5 && !dnTreeHit(L, cx, cz)) break; }
-  for (let i = 0; i < n; i++) { const x = cx + (Math.random() - .5) * 8 * (i > 0), z = cz + (Math.random() - .5) * 8 * (i > 0), A = ugBeastMake(D.model || kind, L, x, z, D.size || 1); if (!A) continue;
-    A.dnk = D; A.dnKind = kind; A.hp = A.hpMax = D.hp; A.ugs = { st: "roam", t: 0, goal: null, cd: 0, dir: Math.random() < .5 ? 1 : -1 }; made++;
-    if (D.flesh) A.dnTint = D.flesh; }
-  return made;
+function dwEnter() {                                                // through the green portal: a flash of green, and you're on a beach in the storm
+  const G = GLOBE; if (!G || !G.dw) return; if (!DW.plan) DW.plan = dwPlan();
+  const [u, v] = DW.plan.arrive; DW.fade = 1.6; try { geoTeleport(dwP(u, v)); } catch (_) {}
+  const o = [0, 0, 0]; dwXZ([u, v], o); P.x = o[0]; P.z = o[1]; P.y = groundAt(P.x, P.z); P.vy = 0; P.onGround = true; vr.placeAt = true; vr.goodX = undefined;
+  const c = [0, 0, 0]; dwXZ([u * .8, v * .8], c); const yaw = Math.atan2(-(c[0] - P.x), -(c[1] - P.z)); P.yaw = yaw; if (vr.on) vr.yaw = yaw;
+  STZ.k = 1; DW.saidIn = false; DW.n = (DW.n || 0) + 1; gunFoley([[0, 220, 2, .2], [.2, 330, 2, .15], [.4, 40, 3, .3]]);
 }
-function dnBeastTick(A, dt) {                                        // (adapted from Hell's) stalkers circle and dart in; brutes come on; lurkers wait at the water; the calm ones only if you're right on them
-  const L = UGB.L, K = A.ugs, D = A.dnk, [px, pz] = ugLocal(P.x, P.z), [ax, az] = A.ul, dx = px - ax, dz = pz - az, d = Math.hypot(dx, dz), toP = Math.atan2(dx, dz), alive = !(MP.dead > 0);
-  if (A.dnTint && A.qd && !A.tintQ) { A.tintQ = true; A.qd.wrap.traverse(o => { if (o.isMesh && o.material && o.material.color) { o.material = o.material.clone(); o.material.color.multiply(_hw1.set(...A.dnTint)); } }); }
-  K.t += dt; K.cd -= dt;
-  if (DN.quake > 0 && K.st !== "flee" && Math.random() < dt * .3) { K.st = "flee"; K.fleeT = 3 + Math.random() * 3; }
-  if (K.st === "flee" && (K.fleeT -= dt) <= 0) K.st = "roam";
-  if (A.flinch > .5 && K.st !== "back" && K.st !== "flee") { K.st = D.shy ? "flee" : "back"; K.backT = 1 + Math.random(); K.fleeT = 6; } if (A.flinch) A.flinch = Math.max(0, A.flinch - dt * 2);
-  if (K.st !== "flee" && (!alive || d > Math.max(D.sense, 30) * 1.8)) { if (K.st !== "roam") { K.st = "roam"; K.goal = null; } }
-  let goal = null, sp = 0;
-  if (K.st === "roam") { const sense = D.st === "calm" ? D.sense : D.sense * (A.hitT > 0 ? 3 : 1);
-    if (alive && d < sense && !D.shy) { K.st = D.st === "stalk" ? "circle" : "come"; K.t = 0; K.wait = 3 + Math.random() * 6; if (D.dino) dinoCall(A, "charge"); else predSay(A, false); }
-    else if (alive && d < D.sense && D.shy) { K.st = "flee"; K.fleeT = 8; }
-    if (!K.goal || Math.hypot(K.goal[0] - ax, K.goal[1] - az) < 2 || K.t > 20) { K.t = 0; K.goal = [ax + (Math.random() - .5) * 40, az + (Math.random() - .5) * 40]; }
-    goal = K.goal; sp = D.walk; }
-  else if (K.st === "circle") { const a = Math.atan2(ax - px, az - pz) + K.dir * .5, r = D.orb + 4 * Math.sin(K.t * .7); goal = [px + Math.sin(a) * r, pz + Math.cos(a) * r]; sp = D.run * .5;
-    if (K.t > K.wait) { K.st = "charge"; K.t = 0; if (D.dino) dinoCall(A, "charge"); else predSay(A, true); } }
-  else if (K.st === "come") { goal = [px, pz]; sp = D.walk * 1.7; if (d < 26) { K.st = "charge"; K.t = 0; if (D.dino) dinoCall(A, "charge"); else predSay(A, true); } }
-  else if (K.st === "charge") { const w = Math.sin(K.t * 3.1) * Math.min(1, d / 15) * 5; goal = [px + Math.cos(toP) * w, pz - Math.sin(toP) * w]; sp = D.run;
-    if (d < D.reach * (A.scale || 1) * .8 + 1 && K.cd <= 0 && alive && D.dmg) { K.cd = 1.4; MP.hp -= D.dmg; MP.hurt = Math.max(MP.hurt || 0, .9); buzz("L", 1, 200); buzz("R", 1, 200); gunFoley([[0, 80, .4, .5], [.02, 260, .25, .3]]); if (MP.hp <= 0) GEO.killedBy = "the island";
-      K.st = "back"; K.backT = 1.2 + Math.random(); }
-    if (K.t > 10) { K.st = D.st === "stalk" ? "circle" : "come"; K.t = 0; } }
-  else if (K.st === "back") { goal = [ax - dx, az - dz]; sp = D.run * .6; if ((K.backT -= dt) <= 0) { K.st = D.st === "stalk" ? "circle" : "come"; K.t = 0; K.wait = 3 + Math.random() * 5; K.dir = -K.dir; } }
-  else if (K.st === "flee") { goal = [ax - dx * 2, az - dz * 2]; sp = D.run; }
-  if (D.st === "lurk" && K.st === "roam") { goal = null; sp = 0; if (alive && d < D.sense) { K.st = "charge"; K.t = 0; gunFoley([[0, 60, .6, .5]]); } }   // (it waits, half under, then comes)
-  let h = goal ? Math.atan2(goal[0] - ax, goal[1] - az) : A.yaw, moved = false;
-  if (sp > 0 && goal && Math.hypot(goal[0] - ax, goal[1] - az) > .6) for (const da of [0, .45, -.45, .9, -.9, 1.5, -1.5]) { const hh = h + da, nx = ax + Math.sin(hh) * sp * dt, nz = az + Math.cos(hh) * sp * dt, gh = dnH(nx, nz);
-    if (Math.hypot(nx, nz) < L.rim - 10 && (D.water ? gh < 8 && gh > -6 : gh > -.6) && !(A.scale < 2 && dnTreeHit(L, nx, nz))) { h = hh; A.ul = [nx, nz]; moved = true; break; } }
-  const face = K.st === "circle" || (K.st === "charge" && !moved) ? toP : h;
-  A.yaw += Math.max(-dt * 4, Math.min(dt * 4, angDiff(face, A.yaw)));
-  A.speed += ((moved ? sp : 0) - A.speed) * Math.min(1, dt * 4); A.mode = A.speed > 4 ? "run" : A.speed > .2 ? "walk" : "idle";
-  A.look += ((K.st !== "roam" ? Math.max(-1.2, Math.min(1.2, angDiff(toP, A.yaw))) : 0) - (A.look || 0)) * Math.min(1, dt * 3);
-  ugBeastPlace(A, L); if (D.hop && moved) A.y += Math.abs(Math.sin(K.t * 9)) * .5;   // (the baboons bounce)
-  if (D.water && dnH(A.ul[0], A.ul[1]) < -.2) A.y = L.Y - .45;   // (in the water: low, only the back showing)
-  if (A.perch) { A.y = L.Y + A.perch; A.mode = "idle"; }
+function dwLeave() {                                                // the green ring on the beach: home (somewhere on dry land, far off)
+  DW.fade = 1.6; try { geoTeleport(geoRandomSpot(3000)); } catch (_) {} STZ.k = 0; gunFoley([[0, 330, 1.5, .15], [.2, 220, 1.5, .12]]); vrBanner("Back from the Lost Islands", 3, 2);
 }
-function dnEnter(L) {
-  MP.hp = 100; MP.dead = 0; DN.amber = 0; DN.placed = 0; DN.got = new Set(); DN.king = null; DN.quakeT = 50 + Math.random() * 40; DN.quake = 0; DN.won = false; DN.wakeT = 0; DN.spawnT = 0;
-  for (const R2 of DN.rocks) scene.remove(R2.m); DN.rocks = []; L.won = false;
-  L.amberM.forEach(m => { m.visible = true; }); L.sockets.forEach(s => { s.material.color.setHex(0x3a2a14); });
-  P.y = L.Y + dnH(P.x - UG_X, P.z - UG_Z); P.vy = 0; P.onGround = true;
-  sky.visible = stars.visible = true; const h0 = hourNow; hourNow = 15.2; try { setLighting(set.lat * set.hemi, "rainforest", ENDLESS && ENDLESS.topMix); } catch (_) {} hourNow = h0; L.fogHor = skyMat.uniforms.hor.value.clone();
-  for (const k of ["raptor", "baboon", "triceratops", "bronto", "parasaur", "crocodile", "hippo", "panther", "stego"]) dnSpawn(L, k, 70, 240);
-  const B2 = []; for (const t of L.trees) if (Math.hypot(t[0] - (P.x - UG_X), t[1] - (P.z - UG_Z)) < 260) B2.push(t);                 // baboons sitting up in the trees
-  for (let i = 0; i < 6 && B2.length; i++) { const t = B2[Math.floor(Math.random() * B2.length)], A = ugBeastMake("baboon", L, t[0] + 3, t[1], 1.35); if (!A) continue; A.dnk = Object.assign({}, DN_KINDS.baboon, { st: "calm", sense: 6 }); A.dnKind = "baboon"; A.hp = A.hpMax = 90; A.ugs = { st: "roam", t: 0, goal: null, cd: 0, dir: 1 }; A.perch = t[2] + t[4] * .72 - dnH(t[0] + 3, t[1]); }
-  hellSay("THE ISLAND · Bring the five amber stones to the old altar. Follow the columns of light", 6);
+function dwTick(dt) {
+  const G = GLOBE; if (!G || !G.dw || state !== "play" || UNDER.on) { if (DW.objs) DW.objs.g.visible = false; dwBugsClear(); return; }
+  const D = G.dw, pp = glToSphere(P.x, P.z, [0, 0, 0]), dc = glArc(pp, D.c) * D.R; DW.near = dc < 5200; DW.in = dc < D.zone * D.R && geoDwAt(P.x, P.z) || dc < 2700;
+  if (DW.fade > 0) { DW.fade -= dt; const blk = ugBlack(), hd = camera.getWorldPosition(_dwV1); blk.visible = DW.fade > 0; blk.position.copy(hd); blk.material.color.setRGB(.2, 1, .45); blk.material.opacity = Math.min(1, DW.fade / 1.2); if (DW.fade <= 0) { DW.fade = 0; blk.material.color.setRGB(0, 0, 0); } }
+  if (!DW.near) { if (DW.objs) DW.objs.g.visible = false; dwBugsClear(); return; }
+  if (!DW.plan) DW.plan = dwPlan(); if (!DW.objs) DW.objs = dwBuild();
+  if (DW.reN !== G.reN || !DW.objs.g.visible) { DW.reN = G.reN; dwPlace(); } DW.objs.g.visible = true;
+  const O = DW.objs, t = performance.now() / 1000, hd = camera.getWorldPosition(_dwV1);
+  if (DW.in && !DW.saidIn) { DW.saidIn = true; vrBanner(DW.won ? "THE LOST ISLANDS · The King is dead. The islands are still hungry" : "THE LOST ISLANDS · Five amber stones (follow the columns of light). Take them to the nest on the volcano's rim", 7, 2); }
+  // the amber stones
+  O.amber.forEach((g, i) => { const has = DW.got.has(i); g.visible = !has; if (has) return; g.children[0].rotation.y += dt * 1.4; g.children[1].material.opacity = .16 + .08 * Math.sin(t * 2 + i);
+    const a = g.userData.at; if (Math.hypot(P.x - a[0], P.z - a[1]) < 2.4 && Math.abs(P.y - a[2] - 1) < 3.5) { DW.got.add(i); dwSave(); gunFoley([[0, 880, .3, .15], [.12, 1320, .5, .12]]); vrBanner("Amber stone " + DW.got.size + " of 5" + (DW.got.size < 5 ? "" : " · Up to the nest on the volcano's rim"), 4, 2); } });
+  O.sockets.forEach((s, k) => s.material.color.set(k < DW.placed ? 0xffa020 : 0x2a1c0c));
+  // the flamethrower in the camp; the machine gun at the nest
+  O.flame.visible = !DW.own.has("flame"); O.lmg.visible = !DW.own.has("lmg");
+  { const a = O.camp.userData.at; if (!DW.own.has("flame") && Math.hypot(P.x - a[0], P.z - a[1]) < 4 && Math.abs(P.y - a[2]) < 3) dwGive("flame"); }
+  { const a = O.nest.userData.at, d = Math.hypot(P.x - a[0], P.z - a[1]); if (d < 4 && Math.abs(P.y - a[2]) < 4) {
+      if (!DW.own.has("lmg")) dwGive("lmg");
+      const n = DW.got.size - DW.placed; if (n > 0) { DW.placed = DW.got.size; dwSave(); gunFoley([[0, 523, .8, .15], [.2, 784, 1, .15]]); vrBanner(DW.placed + " of 5 amber stones in the nest" + (DW.placed >= 5 ? "" : ""), 3, 2); }
+      if (DW.placed >= 5 && !DW.king && !DW.kingT && !DW.won) { DW.kingT = 5; vrBanner("The ground shakes. Something enormous is climbing the mountain…", 5, 3); gunFoley([[0, 30, 4, .9], [.4, 45, 3.5, .7]]); } } }
+  if (DW.kingT > 0 && (DW.kingT -= dt) <= 0) { DW.kingT = 0; dwKing(); }
+  if (DW.king && DW.king.dead && !DW.won) { DW.won = true; DW.king = null; dwSave(); beyondDone("dino"); hunt.score += 500; showHuntScore(); vrBanner("PREHISTORIC COMPLETE · The King is dead. You took his tooth (+500)", 7, 3); gunFoley([[0, 523, 1.2, .2], [.25, 659, 1.2, .2], [.5, 784, 1.8, .22]]); }
+  if (DW.king && (DW.king.gone || !beasts.includes(DW.king))) { DW.king = null; DW.kingT = 3; }   // (it wandered off out of the world: it comes back)
+  // the ring home
+  { const a = O.home.userData.at; O.home.rotation.z += dt; if (Math.hypot(P.x - a[0], P.z - a[1]) < 1.2 && Math.abs(P.y - a[2]) < 2 && !(DW.fade > 0)) dwLeave(); }
+  if (!DW.in) { dwBugsClear(); return; }
+  // the sounds: crickets everywhere, louder in the low places; something buzzing past; roars a long way off
+  if ((DW.crT -= dt) <= 0) { const lo = P.y < 60 ? 1 : .5; DW.crT = (.07 + Math.random() * .12) / lo; const f = 4200 + Math.random() * 900, n = 2 + Math.floor(Math.random() * 3), q = []; for (let i = 0; i < n; i++) q.push([i * .045, f, .03, (.009 + Math.random() * .012) * lo]); gunFoley(q); }
+  if ((DW.roarT -= dt) <= 0) { DW.roarT = 14 + Math.random() * 30; gunFoley([[0, 60 + Math.random() * 30, 2.4, .12], [.15, 100, 1.9, .08], [.4, 50, 2.6, .1]]); }
+  if ((DW.buzzT -= dt) <= 0) { DW.buzzT = 4 + Math.random() * 9; const f = 150 + Math.random() * 90; gunFoley([[0, f, 1.2, .04], [.05, f * 1.02, 1.1, .035]]); }
+  dwBugsTick(dt, hd);
 }
-function dnQuake(L, I, dt) {                                         // the ground shakes: a rumble, the trees sway, rocks come down, the animals bolt, smoke pours from the volcano
-  if (DN.quake <= 0 && (DN.quakeT -= dt) <= 0) { DN.quake = 4.5 + Math.random() * 2; DN.quakeT = 70 + Math.random() * 70; gunFoley([[0, 32, 4.5, .9], [.3, 45, 4, .7], [.8, 70, 3, .4]]);
-    const [px, pz] = ugLocal(P.x, P.z); for (let i = 0; i < 5; i++) { const a = Math.random() * 6.283, d = 12 + Math.random() * 30, x = px + Math.sin(a) * d, z = pz + Math.cos(a) * d, s = 1 + Math.random() * 1.6;
-      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), new THREE.MeshBasicMaterial({ color: 0x4a4038 })); m.position.set(UG_X + x, L.Y + dnH(x, z) + 35 + Math.random() * 20, UG_Z + z); scene.add(m); DN.rocks.push({ m, v: new THREE.Vector3(), s, t: 0 }); }
-    hellSay("Earthquake!", 2); }
-  if (DN.quake > 0) { DN.quake -= dt; const k = Math.min(1, DN.quake / 2); buzz("L", .4 * k, 60); buzz("R", .4 * k, 60); L.group.position.set(UG_X + (Math.random() - .5) * .08 * k, L.Y + (Math.random() - .5) * .05 * k, UG_Z + (Math.random() - .5) * .08 * k);
-    if (DN.quake <= 0) L.group.position.set(UG_X, L.Y, UG_Z); }
-  for (let i = DN.rocks.length - 1; i >= 0; i--) { const R2 = DN.rocks[i], m = R2.m; R2.t += dt; const lx = m.position.x - UG_X, lz = m.position.z - UG_Z, g = L.Y + dnH(lx, lz) + R2.s * .8;
-    if (m.position.y > g) { R2.v.y -= 20 * dt; } else { m.position.y = g; const gx = dnH(lx + 1, lz) - dnH(lx - 1, lz), gz = dnH(lx, lz + 1) - dnH(lx, lz - 1); R2.v.x -= gx * 6 * dt; R2.v.z -= gz * 6 * dt; R2.v.y = Math.max(0, -R2.v.y * .3); R2.v.multiplyScalar(.985); if (!R2.hitG) { R2.hitG = true; gunFoley([[0, 50, .6, .5]]); geoPop(m.position.clone(), 0x6a5a48, 20, "smoke"); } }
-    m.position.addScaledVector(R2.v, dt); m.rotation.x += R2.v.length() * dt * .5;
-    if (m.position.distanceTo(I.head) < R2.s + 1.2 && R2.v.length() > 3 && !R2.hurt) { R2.hurt = true; MP.hp -= 25; MP.hurt = 1; if (MP.hp <= 0) GEO.killedBy = "a falling rock"; }
-    if (R2.t > 12) { scene.remove(m); DN.rocks.splice(i, 1); } }
+function dwGive(k) { DW.own.add(k); dwSave(); gunFoley([[0, 660, .2, .2], [.1, 990, .4, .18]]); pickGun(k);
+  vrBanner(k === "flame" ? "New weapon: FLAMETHROWER · On your gun wheel. Hold the trigger" : "New weapon: THE BIG LMG · Huge rounds, slow and heavy. Two hands to hold it steady", 6, 3); }
+function dwKing() {                                                 // the King: a T. rex three times the size of any other
+  const a = DW.objs.nest.userData.at, D = GLOBE.dw; let x = a[0], z = a[1];
+  for (let k = 0; k < 60; k++) { const an = Math.random() * 6.283, r = 60 + Math.random() * 40, qx = a[0] + Math.sin(an) * r, qz = a[1] + Math.cos(an) * r; if (H(qx, qz) > water + 2 && slopeNy(qx, qz) > .6) { x = qx; z = qz; break; } }
+  const A = addGround("trex", x, z, [a[0], a[1]], 2.6); if (!A) return; A.hp = A.hpMax = 7000; A.king = true; DW.king = A; A.regKey = -77;
+  try { rexStart(A); } catch (_) {} dinoCall(A, "charge"); gunFoley([[0, 35, 3, 1], [.1, 60, 2.6, .8]]); vrBanner("THE KING", 3, 3);
 }
-function dnTick(L, I, dt, t) {
-  sky.visible = true; sky.position.copy(camera.position); stars.position.copy(camera.position); scene.fog.color.copy(L.fogHor || scene.fog.color).lerp(_hvC[0].setRGB(.6, .66, .55), .45); renderer.setClearColor(scene.fog.color); scene.fog.near = L.fog[0]; scene.fog.far = L.fog[1];
-  L.lava.material.color.setRGB(2.2 + Math.sin(t * 2) * .3, .6 + Math.sin(t * 3.1) * .1, .1); const SU = L.smoke.material.uniforms; SU.uT.value = t; SU.uFogN.value = scene.fog.near * 4; SU.uFogF.value = scene.fog.far * 3;
-  if (DN.won) { DN.wakeT += dt; const blk = ugBlack(); blk.visible = true; blk.position.copy(I.head); blk.material.color.setRGB(1, .97, .92); blk.material.opacity = Math.min(1, DN.wakeT / .6); if (DN.wakeT > 2) dnComplete(); return; }
-  dnQuake(L, I, dt);
-  const [px, pz] = ugLocal(P.x, P.z);
-  // the sounds of the island: birds, crickets in the low places, something big far off
-  if ((DN.birdT -= dt) <= 0) { DN.birdT = .6 + Math.random() * 2.5; const f0 = 1800 + Math.random() * 2600, n = 2 + Math.floor(Math.random() * 4), seq = []; for (let i = 0; i < n; i++) seq.push([i * .11, f0 * (1 + (Math.random() - .5) * .3), .07, .025 + Math.random() * .02]); gunFoley(seq); }
-  if (dnH(px, pz) < 25 && Math.sin(t * .2 + px * .01) > 0 && (DN.crT = (DN.crT || 0) - dt) <= 0) { DN.crT = .32; gunFoley([[0, 4600, .04, .012], [.06, 4700, .04, .012], [.12, 4600, .04, .01]]); }
-  if ((DN.roarT = (DN.roarT || 25) - dt) <= 0) { DN.roarT = 25 + Math.random() * 40; gunFoley([[0, 70, 2.2, .12], [.1, 110, 1.8, .08], [.3, 55, 2.5, .1]]); }
-  // the amber stones and the altar
-  L.amberM.forEach((m, i) => { if (!m.visible) return; m.children[0].rotation.y += dt * 1.5; m.children[1].material.opacity = .18 + .1 * Math.sin(t * 2 + i);
-    if (Math.hypot(m.position.x - px, m.position.z - pz) < 2.2 && Math.abs(m.position.y - (P.y - L.Y) - 1) < 3) { m.visible = false; DN.amber++; gunFoley([[0, 880, .3, .15], [.12, 1320, .5, .12]]); hellSay("Amber stone " + (DN.amber + DN.placed) + " of 5. Take it to the altar", 3.5); } });
-  const [ax, az] = L.altar; if (DN.amber > 0 && Math.hypot(px - ax, pz - az) < 9) { for (let k = 0; k < DN.amber; k++) L.sockets[DN.placed + k].material.color.setRGB(2.2, 1.1, .2); DN.placed += DN.amber; DN.amber = 0; gunFoley([[0, 523, .8, .15], [.2, 784, 1, .15]]);
-    if (DN.placed >= 5 && !DN.king) { DN.quakeT = 0; hellSay("The altar wakes. The ground shakes. Something enormous is coming…", 5); setTimeout(() => dnKing(L), 4500); } else hellSay(DN.placed + " of 5 on the altar", 3); }
-  // more animals as you go, the dead cleared
-  if ((DN.spawnT -= dt) <= 0) { DN.spawnT = 14 + Math.random() * 12; const live = UGB.list.filter(A => !A.dead).length; if (live < 30) dnSpawn(L, DN_POOL[Math.floor(Math.random() * DN_POOL.length)], 90, 220);
-    for (let i = UGB.list.length - 1; i >= 0; i--) { const A = UGB.list[i]; const far2 = Math.hypot(A.ul[0] - px, A.ul[1] - pz) > 420; if ((A.dead && (A.deadT = (A.deadT || 0) + 14) > 60) || (far2 && A !== DN.king)) { A.gone = true; if (animalGroup) animalGroup.remove(A.root); const j = beasts.indexOf(A); if (j >= 0) beasts.splice(j, 1); UGB.list.splice(i, 1); } } }
-  if (DN.king && DN.king.dead && !DN.won) { DN.won = true; L.won = true; DN.wakeT = 0; hellSay("THE KING IS DEAD", 4); gunFoley([[0, 40, 3, .8], [.2, 1200, 2, .1]]); }
+const _dwV1 = new THREE.Vector3(), _dwV2 = new THREE.Vector3(), _dwV3 = new THREE.Vector3(), _dwV4 = new THREE.Vector3(), _dwQ = new THREE.Quaternion(), _dwY = new THREE.Vector3(0, 1, 0);
+/* ---- the bugs ---- */
+const DWB = { list: [] };
+const DWB_K = {   // how big, how tough, how they move and bite
+  spider: { hp: 160, dmg: 14, sp: 7.5, run: 11, reach: 1.9, sense: 45, legs: 8, L: 1.0, body: .55, bodyH: .75, col: 0x3a2c22, n: 5 },
+  beetle: { hp: 420, dmg: 26, sp: 3, run: 9, reach: 2.4, sense: 30, legs: 6, L: .75, body: 1.1, bodyH: .7, col: 0x1a2618, n: 2 },
+  fly:    { hp: 60, dmg: 8, sp: 9, run: 16, reach: 1.6, sense: 55, legs: 0, body: .3, col: 0x2a4a50, n: 3 },
+  widow:  { hp: 1500, dmg: 45, sp: 4, run: 13, reach: 3, sense: 90, legs: 8, L: 1.7, body: .7, bodyH: 2.1, col: 0x1c1818, n: 0 } };
+function dwBugMats() { return DWB.mats || (DWB.mats = { eye: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, .08, .05), toneMapped: false }), wing: new THREE.MeshBasicMaterial({ color: 0xa8c8d0, transparent: true, opacity: .3, side: THREE.DoubleSide, depthWrite: false }),
+  leg: new THREE.CylinderGeometry(1, .7, 1, 5).translate(0, .5, 0) }); }
+function dwBugMake(kind, x, z) {
+  const K = DWB_K[kind], M = dwBugMats(), mat = new THREE.MeshLambertMaterial({ color: K.col }), root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const head = new THREE.Object3D(); body.add(head); const s = K.body;
+  if (kind === "spider" || kind === "widow") {
+    const ab = new THREE.Mesh(new THREE.SphereGeometry(s, 12, 9), mat); ab.scale.set(1, .85, 1.25); ab.position.set(0, .15 * s, s * 1.05); body.add(ab);
+    const th = new THREE.Mesh(new THREE.SphereGeometry(s * .6, 10, 8), mat); th.position.set(0, 0, -s * .2); body.add(th);
+    if (kind === "widow") { const mk = new THREE.Mesh(new THREE.SphereGeometry(s * .25, 8, 6), new THREE.MeshBasicMaterial({ color: 0x8a0a06 })); mk.scale.set(1, .4, 1.6); mk.position.set(0, -s * .55, s * 1.05); body.add(mk); }   // (a red mark underneath)
+    head.position.set(0, .05 * s, -s * .75);
+    for (let i = 0; i < 8; i++) { const e = new THREE.Mesh(new THREE.SphereGeometry(s * (i < 2 ? .09 : .055), 6, 5), M.eye); e.position.set((i % 4 - 1.5) * s * .12, s * (.12 + (i < 4 ? .06 : -.02)), -s * (.7 + (i < 2 ? .06 : 0))); body.add(e); }
+    for (const sx of [-1, 1]) { const f = new THREE.Mesh(new THREE.ConeGeometry(s * .07, s * .35, 5), mat); f.position.set(sx * s * .12, -s * .2, -s * .78); f.rotation.x = Math.PI * .9; body.add(f); }
+  } else if (kind === "beetle") {
+    const sh = new THREE.Mesh(new THREE.SphereGeometry(s, 14, 10), new THREE.MeshPhongMaterial({ color: K.col, shininess: 80, specular: 0x5a7a5a })); sh.scale.set(.75, .5, 1.1); sh.position.z = s * .2; body.add(sh);
+    const hd = new THREE.Mesh(new THREE.SphereGeometry(s * .42, 10, 8), mat); hd.position.set(0, -s * .05, -s * .95); body.add(hd); head.position.copy(hd.position);
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(s * .14, s * .9, 6), mat); horn.position.set(0, s * .25, -s * 1.35); horn.rotation.x = -1.1; body.add(horn);
+    for (const sx of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(s * .06, 6, 5), M.eye); e.position.set(sx * s * .25, s * .05, -s * 1.2); body.add(e); }
+  } else {                                                          // the dragonfly
+    const tb = new THREE.Mesh(new THREE.CylinderGeometry(s * .18, s * .1, s * 4.5, 6).rotateX(Math.PI / 2), mat); tb.position.z = s * 1.6; body.add(tb);
+    const th = new THREE.Mesh(new THREE.SphereGeometry(s * .35, 8, 6), mat); th.scale.z = 1.4; body.add(th);
+    for (const sx of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(s * .3, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(.3, 1.1, .9), toneMapped: false })); e.position.set(sx * s * .22, s * .1, -s * .45); body.add(e); }
+    head.position.set(0, 0, -s * .45); root.userData.wings = [];
+    for (const [sx, z] of [[-1, -.1], [1, -.1], [-1, .35], [1, .35]]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(s * 4, s * .7).translate(sx * s * 2, 0, 0).rotateX(-Math.PI / 2), M.wing); w.position.z = z * s; body.add(w); root.userData.wings.push([w, sx]); }
+  }
+  const legs = []; if (K.legs) { const legM = mat, n = K.legs / 2;                                // the legs: hips on the body, feet planted on the ground, knees up and out
+    for (let i = 0; i < K.legs; i++) { const sx = i < n ? -1 : 1, j = i % n, fz = (j / (n - 1) - .5) * s * (kind === "beetle" ? 1.8 : 1.4) - s * .2;
+      const m1 = new THREE.Mesh(M.leg, legM), m2 = new THREE.Mesh(M.leg, legM), r = kind === "widow" ? .05 : s * .07; m1.scale.set(r, 1, r); m2.scale.set(r * .7, 1, r * .7); m1.frustumCulled = m2.frustumCulled = false; scene.add(m1, m2);
+      legs.push({ m1, m2, hip: new THREE.Vector3(sx * s * .45, 0, fz), rest: new THREE.Vector3(sx * K.L * 1.35, 0, fz * 1.6 + (j - (n - 1) / 2) * K.L * .25), foot: null, from: new THREE.Vector3(), to: new THREE.Vector3(), st: -1, grp: (j + (sx > 0 ? 1 : 0)) % 2 }); } }
+  root.position.set(x, groundAt(x, z) + (K.bodyH || 3), z); scene.add(root);
+  const A = { bug: kind, K, root, body, head, legs, kind: "bug_" + kind, x, z, y: root.position.y, yaw: Math.random() * 6.283, hp: K.hp, hpMax: K.hp, scale: 1, dead: false, deadT: 0,
+    st: "roam", t: 0, cd: 0, goal: null, sp: 0, bR: K.body * 2.6 + (K.L || 0) * 1.2, hit: kind === "fly" ? [[0, 0, 0, s * 1.4, false], [0, 0, s * 2, s * .9, false], [0, 0, 0, s * .5, true]] : [[0, 0, K.body * .5, K.body * 1.05, false], [0, 0, 0, K.body * .45, true]],
+    alt: 4 + Math.random() * 6, dir: Math.random() < .5 ? 1 : -1, flinch: 0, looked: 0 };
+  DWB.list.push(A); return A;
 }
-function dnKing(L) {                                                 // the King: a T. rex like no other
-  if (!UNDER.on || UNDER.cur !== L) return; const [ax, az] = L.altar, x = ax + 40, z = az - 160, A = ugBeastMake("trex", L, x, z, 2.6); if (!A) return;
-  A.dnk = Object.assign({}, DN_KINDS.trex, { hp: 7000, dmg: 70, reach: 12, sense: 400, run: 9.5 }); A.dnKind = "king"; A.hp = A.hpMax = 7000; A.ugs = { st: "come", t: 0, goal: null, cd: 0, dir: 1 }; DN.king = A;
-  dinoCall(A, "charge"); gunFoley([[0, 35, 3, 1], [.1, 60, 2.6, .8]]);
+function dwLegSeg(m, a, b) { _dwV4.copy(b).sub(a); const l = _dwV4.length() || 1e-3; m.position.copy(a); m.quaternion.setFromUnitVectors(_dwY, _dwV4.divideScalar(l)); m.scale.y = l; }
+function dwLegsTick(A, dt) {                                        // each foot stays planted until the body has moved on, then steps (half the legs at a time)
+  const K = A.K, L = K.L, mw = A.root.matrixWorld; A.root.updateMatrixWorld(true);
+  const stepping = [0, 0]; for (const g of A.legs) if (g.st >= 0) stepping[g.grp]++;
+  for (const g of A.legs) {
+    const hip = _dwV1.copy(g.hip).applyMatrix4(A.body.matrixWorld), tgt = _dwV2.copy(g.rest).applyMatrix4(mw); tgt.addScaledVector(_dwV3.set(Math.sin(A.yaw), 0, Math.cos(A.yaw)), -A.sp * .12); tgt.y = groundAt(tgt.x, tgt.z);
+    if (A.dead) { tgt.copy(hip).add(_dwV3.set(0, -L * .4, 0)).addScaledVector(_dwV4.copy(hip).sub(A.root.position).setY(0).normalize(), L * .3); g.foot = (g.foot || tgt.clone()).lerp(tgt, Math.min(1, dt * 4)); }   // (dead: legs curled in)
+    else if (!g.foot) g.foot = tgt.clone();
+    else if (g.st >= 0) { g.st += dt / Math.max(.07, .2 - A.sp * .01); const u = Math.min(1, g.st); g.foot.lerpVectors(g.from, g.to, u); g.foot.y += Math.sin(u * Math.PI) * L * .35; if (u >= 1) g.st = -1; }
+    else if (g.foot.distanceTo(tgt) > L * .55 && !stepping[1 - g.grp]) { g.from.copy(g.foot); g.to.copy(tgt); g.st = 0; stepping[g.grp]++; }
+    if (A.twitch > 0 && Math.random() < .3) g.foot.add(_dwV3.set((Math.random() - .5) * .6, Math.random() * .5, (Math.random() - .5) * .6));   // (the Widow's legs twitch)
+    const F = g.foot, d0 = hip.distanceTo(F), d = Math.min(d0, L * 1.96), half = d / 2, hk = Math.sqrt(Math.max(0, L * L - half * half));
+    const dir = _dwV3.copy(F).sub(hip).normalize(), foot = _dwV4.copy(hip).addScaledVector(dir, d), mid = hip.clone().lerp(foot, .5);
+    const out = new THREE.Vector3(hip.x - A.root.position.x, 0, hip.z - A.root.position.z).normalize(), bend = new THREE.Vector3(0, 1, 0).addScaledVector(out, .5); bend.addScaledVector(dir, -bend.dot(dir)).normalize();
+    const knee = mid.addScaledVector(bend, hk), f2 = foot.clone(); dwLegSeg(g.m1, hip, knee); dwLegSeg(g.m2, knee, f2);
+  }
 }
-function dnComplete() {                                              // back on Earth: the island beaten
-  const L = UNDER.cur; ugLeave(UNDER.surf); beyondDone("dino"); hunt.score += 500; showHuntScore();
-  const blk = ugBlack(); HELL.wakeFade = 2.2; blk.visible = true; blk.material.opacity = 1; DN.won = false;
-  hellSay("PREHISTORIC COMPLETE · You took the King's tooth (+500)", 6); gunFoley([[0, 523, 1.2, .2], [.25, 659, 1.2, .2], [.5, 784, 1.8, .22]]);
+function dwBugRemove(A) { scene.remove(A.root); for (const g of A.legs) scene.remove(g.m1, g.m2); A.gone = true; const i = DWB.list.indexOf(A); if (i >= 0) DWB.list.splice(i, 1); if (DWB.widow === A) DWB.widow = null; }
+function dwBugsClear() { for (const A of DWB.list.slice()) dwBugRemove(A); }
+function dwBugHurt(A, dmg, head) {                                  // (from hitAnimal: bullets, arrows, fire, the new guns)
+  if (A.dead) return; A.hp -= dmg * (head ? 1.6 : 1); A.flinch = 1; A.hitT = 3; if (A.st === "roam" || A.st === "watch") { A.st = "charge"; A.t = 0; }
+  if (A.bug === "widow" && A.hp > 0 && Math.random() < .35) { A.st = "away"; A.t = 0; }                 // (she goes back into the dark)
+  gunFoley([[0, 1800 + Math.random() * 600, .05, .08], [.02, 400, .08, .06]]);
+  if (A.hp <= 0) { A.hp = 0; A.dead = true; A.deadT = 0; A.sp = 0; gunFoley([[0, 2400, .15, .1], [.05, 1600, .2, .08], [.1, 900, .3, .06]]);
+    if (A.bug === "widow") { hunt.score += 100; showHuntScore(); vrBanner("The Widow is dead (+100)", 4, 3); } else { hunt.score += A.bug === "beetle" ? 20 : 10; showHuntScore(); } }
 }
+function dwBugSpot(near, far, look, hd) {                           // somewhere on land round you, out of sight if it can be
+  for (let k = 0; k < 30; k++) { const a = Math.random() * 6.283, d = near + Math.random() * (far - near), x = P.x + Math.sin(a) * d, z = P.z + Math.cos(a) * d;
+    if (H(x, z) < water + .5 || !geoDwAt(x, z)) continue; if (look && k < 20) { const v = _dwV2.set(x - hd.x, 0, z - hd.z).normalize(), f = _dwV3.set(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(_dwQ)).setY(0).normalize(); if (v.dot(f) > .2) continue; }
+    return [x, z]; } return null;
+}
+function dwBugsTick(dt, hd) {
+  if ((DW.bugT -= dt) <= 0) { DW.bugT = 2.5;                         // keep a few of each about
+    for (const k of ["spider", "beetle", "fly"]) { const n = DWB.list.filter(A => A.bug === k && !A.dead).length; if (n < DWB_K[k].n && Math.random() < .5) { const q = dwBugSpot(50, 110, true, hd); if (q) { const m = k === "spider" ? 1 + Math.floor(Math.random() * 3) : 1; for (let i = 0; i < m; i++) dwBugMake(k, q[0] + (Math.random() - .5) * 6, q[1] + (Math.random() - .5) * 6); } } }
+    for (const A of DWB.list.slice()) if (Math.hypot(A.x - P.x, A.z - P.z) > 220 || (A.dead && A.deadT > 25)) dwBugRemove(A); }
+  if (!DWB.widow && (DW.widowT -= dt) <= 0) { DW.widowT = 70 + Math.random() * 110; const q = dwBugSpot(35, 55, true, hd); if (q) { DWB.widow = dwBugMake("widow", q[0], q[1]); DWB.widow.st = "stalk"; } }
+  const camF = _dwV3.set(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(_dwQ)).clone(), alive = !(MP.dead > 0);
+  for (const A of DWB.list.slice()) {
+    const K = A.K, dx = P.x - A.x, dz = P.z - A.z, d = Math.hypot(dx, dz), toP = Math.atan2(dx, dz); A.t += dt; A.cd -= dt; A.flinch = Math.max(0, A.flinch - dt * 3); if (A.hitT > 0) A.hitT -= dt;
+    if (A.dead) { A.deadT += dt; A.body.rotation.z += (Math.PI - A.body.rotation.z) * Math.min(1, dt * 3); if (A.bug === "fly") { A.y = Math.max(groundAt(A.x, A.z) + .2, A.y - dt * 9); A.root.position.y = A.y; } else dwLegsTick(A, dt); continue; }
+    const seen = _dwV1.set(A.x - hd.x, A.y - hd.y, A.z - hd.z).normalize().dot(camF) > .82 && d < 70;
+    let goal = null, sp = 0;
+    if (A.bug === "widow") {                                        // she follows; she stops dead when you look; now and then she isn't where she was
+      A.twitch = Math.max(0, (A.twitch || 0) - dt); if (Math.random() < dt * .4) A.twitch = .25;
+      if (A.st === "stalk") { if (seen) { A.looked += dt; sp = 0; if (A.looked > 2.5 + Math.random() * 3) { A.looked = 0; const q = dwBugSpot(Math.max(14, d - 15), Math.max(18, d - 6), true, hd); if (q) { A.x = q[0]; A.z = q[1]; } } }
+        else { A.looked = 0; const a = toP + Math.PI + Math.sin(A.t * .3) * 1.2, r = Math.max(10, 32 - A.t * .25); goal = [P.x + Math.sin(a) * r, P.z + Math.cos(a) * r]; sp = K.sp * (d > 40 ? 2.5 : 1); if (d < 13 && A.t > 20 && alive) { A.st = "charge"; A.t = 0; gunFoley([[0, 3000, .4, .05], [.1, 2600, .4, .05]]); } } }
+      else if (A.st === "charge") { goal = [P.x, P.z]; sp = K.run; if (A.t > 6) { A.st = "away"; A.t = 0; } }
+      else if (A.st === "away") { goal = [A.x - dx * 3, A.z - dz * 3]; sp = K.run; if (A.t > 4) { dwBugRemove(A); DW.widowT = 40 + Math.random() * 60; continue; } }
+      if (d < 25 && Math.random() < dt * 1.5) gunFoley([[0, 2800 + Math.random() * 800, .02, .03], [.05, 3200, .02, .025]]);   // (clicking)
+    } else if (A.bug === "fly") {                                   // circling, then a dive at you
+      if (A.st === "roam") { const a = A.t * .5 * A.dir, cx = A.goal ? A.goal[0] : A.x, cz = A.goal ? A.goal[1] : A.z; if (!A.goal) A.goal = [A.x, A.z]; goal = [cx + Math.sin(a) * 12, cz + Math.cos(a) * 12]; sp = K.sp; if (d < K.sense && alive && A.t > 4) { A.st = "circle"; A.t = 0; } }
+      else if (A.st === "circle") { const a = Math.atan2(A.x - P.x, A.z - P.z) + A.dir * .8; goal = [P.x + Math.sin(a) * 9, P.z + Math.cos(a) * 9]; sp = K.sp; if (A.t > 3 + Math.random() * 4) { A.st = "charge"; A.t = 0; gunFoley([[0, 260, .5, .08], [0, 520, .4, .04]]); } }
+      else if (A.st === "charge") { goal = [P.x, P.z]; sp = K.run; if (A.t > 3) { A.st = "circle"; A.t = 0; } }
+      else if (A.st === "back") { goal = [A.x - dx, A.z - dz]; sp = K.sp; if (A.t > 1.2) { A.st = "circle"; A.t = 0; } }
+      if (d > 160) { A.st = "roam"; A.goal = null; }
+    } else {                                                        // spiders and beetles: wander; come at you; a bite; back off; again
+      if (A.st === "roam") { if (!A.goal || Math.hypot(A.goal[0] - A.x, A.goal[1] - A.z) < 2 || A.t > 12) { A.t = 0; A.goal = [A.x + (Math.random() - .5) * 30, A.z + (Math.random() - .5) * 30]; } goal = A.goal; sp = K.sp * .4; if (alive && (d < K.sense || A.hitT > 0)) { A.st = "charge"; A.t = 0; gunFoley(A.bug === "spider" ? [[0, 3400, .2, .04], [.06, 2900, .2, .03]] : [[0, 120, .5, .1]]); } }
+      else if (A.st === "charge") { const w = A.bug === "spider" ? Math.sin(A.t * 4) * Math.min(1, d / 10) * 3 : 0; goal = [P.x + Math.cos(toP) * w, P.z - Math.sin(toP) * w]; sp = K.run; if (d > K.sense * 2.5) A.st = "roam"; }
+      else if (A.st === "back") { goal = [A.x - dx, A.z - dz]; sp = K.sp; if (A.t > 1 + Math.random()) { A.st = "charge"; A.t = 0; } }
+    }
+    if (A.st === "charge" && d < K.reach + K.body && A.cd <= 0 && alive && Math.abs(P.y - A.y) < 4) {   // the bite
+      A.cd = 1.3; MP.hp -= K.dmg; MP.hurt = Math.max(MP.hurt || 0, .9); buzz("L", 1, 160); buzz("R", 1, 160); gunFoley([[0, 90, .3, .4], [0, 2200, .08, .12]]); if (MP.hp <= 0) GEO.killedBy = A.bug === "widow" ? "the Widow" : "a giant " + (A.bug === "fly" ? "dragonfly" : A.bug); A.st = "back"; A.t = 0; }
+    if (A.flinch > .5) sp *= .3;
+    A.sp += (sp - A.sp) * Math.min(1, dt * 5);
+    if (goal && A.sp > .05) { const h = Math.atan2(goal[0] - A.x, goal[1] - A.z); A.yaw += Math.max(-dt * 5, Math.min(dt * 5, angDiff(h, A.yaw)));
+      const nx = A.x + Math.sin(A.yaw) * A.sp * dt, nz = A.z + Math.cos(A.yaw) * A.sp * dt; if (A.bug === "fly" || (H(nx, nz) > water + .2)) { A.x = nx; A.z = nz; } }
+    if (A.bug === "fly") { const g0 = groundAt(A.x, A.z), want = A.st === "charge" ? hd.y - .2 : g0 + A.alt + Math.sin(A.t * 1.7) * 1.5; A.y += (Math.max(g0 + .8, want) - A.y) * Math.min(1, dt * 2.5);
+      for (const [w, sx] of A.root.userData.wings) w.rotation.z = sx * Math.sin(A.t * 70 + sx) * .5; }
+    else A.y = groundAt(A.x, A.z) + K.bodyH + Math.sin(A.t * 9) * .03 * Math.min(1, A.sp);
+    A.root.position.set(A.x, A.y, A.z); A.root.rotation.y = A.yaw + Math.PI; A.body.rotation.x = A.flinch * .25;
+    if (A.legs.length) dwLegsTick(A, dt);
+  }
+}
+/* ---- the two new guns: the flamethrower and the big LMG (on the gun wheel once you've found them) ---- */
+const DW_W = { flame: { name: "Flamethrower", dmg: 14, cool: .1, reach: 11 }, lmg: { name: "Big LMG", dmg: 160, cool: .2, reach: 900 } }, DW_W0 = JSON.parse(JSON.stringify(DW_W));
+function dwWeaponModel(k) {
+  const ph = c => new THREE.MeshPhongMaterial({ color: c, shininess: 40, specular: 0x444444, fog: false }), g = new THREE.Group(), dk = ph(0x4a4e50), ol = ph(0x5e6438), br = ph(0xb08a40), bl = ph(0x262626);
+  const box = (w, h, d, x, y, z, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; };
+  const cyl = (r1, r2, l, x, y, z, m, n = 10) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, l, n).rotateX(Math.PI / 2), m); o.position.set(x, y, z); g.add(o); return o; };
+  if (k === "flame") {
+    cyl(.035, .035, .75, 0, .03, -.38, dk); cyl(.05, .04, .12, 0, .03, -.8, br); cyl(.075, .075, .34, 0, -.1, -.22, ol, 12);   // the tube, the brass nozzle, the fuel tank under it
+    box(.035, .12, .05, 0, -.06, .02, bl).rotation.x = .25; box(.03, .1, .04, 0, -.03, -.5, bl);                                 // the grip, the fore handle
+    const pil = new THREE.Mesh(new THREE.SphereGeometry(.018, 6, 5), new THREE.MeshBasicMaterial({ color: new THREE.Color(.4, .8, 2.4), toneMapped: false })); pil.position.set(0, .0, -.87); g.add(pil);   // the pilot light
+    g.userData = { muzzle: new THREE.Vector3(0, .03, -.88), fore: new THREE.Vector3(0, -.05, -.5), pilot: pil };
+  } else {
+    box(.08, .13, .5, 0, .02, -.22, dk); box(.07, .05, .36, 0, .02, .2, bl); box(.04, .13, .05, 0, -.08, .03, bl).rotation.x = .25;   // receiver, stock, grip
+    cyl(.045, .045, .46, 0, .04, -.7, bl, 12); for (let i = 0; i < 6; i++) cyl(.047, .047, .02, 0, .04, -.52 - i * .07, dk, 12);       // the heat shroud
+    cyl(.022, .022, .3, 0, .04, -1.05, dk); cyl(.035, .03, .08, 0, .04, -1.22, bl);                                                    // the barrel, the muzzle brake
+    box(.13, .12, .14, -.1, -.03, -.28, ol); box(.03, .02, .2, -.04, .06, -.3, br);                                                    // the box of rounds, the belt
+    box(.02, .05, .2, 0, .12, -.32, dk); box(.012, .04, .012, 0, .09, -.98, dk);                                                       // the carry handle, the front sight
+    for (const sx of [-1, 1]) { const b = box(.012, .012, .26, sx * .025, -.01, -.84, dk); b.rotation.y = sx * .05; }                 // the bipod, folded
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(.35, .35), new THREE.MeshBasicMaterial({ map: dwFlashTex(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+    fl.position.set(0, .04, -1.33); fl.visible = false; g.add(fl);
+    g.userData = { muzzle: new THREE.Vector3(0, .04, -1.27), fore: new THREE.Vector3(0, -.02, -.62), flash: fl };
+  }
+  return g;
+}
+function dwFlashTex() { if (DW.flashTex) return DW.flashTex; const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, "rgba(255,250,220,1)"); gr.addColorStop(.3, "rgba(255,190,80,.8)"); gr.addColorStop(1, "rgba(255,90,10,0)"); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); DW.flashTex = new THREE.CanvasTexture(c); return DW.flashTex; }
+const dwWOn = () => !!DW.wOn && gameMode === "hunt" && !UNDER.on && dwHas(DW.wOn);
+function dwWeaponHide() { if (DW.wm) for (const k in DW.wm) DW.wm[k].visible = false; if (DW.fl) dwFlameTick(0, null, null, false); }
+function dwTargets(from, r) { const out = []; for (const A of beasts) if (!A.dead && !A.gone && A.root && A.root.visible && Math.hypot(A.x - from.x, A.z - from.z) < r + 6) out.push(A); for (const A of DWB.list) if (!A.dead && Math.hypot(A.x - from.x, A.z - from.z) < r + 6) out.push(A); return out; }
+function dwWeaponTick(I, main, off, dt) {
+  const k = DW.wOn, W = DW_W[k]; dwWtune(); DW.wm = DW.wm || {}; for (const q in DW.wm) DW.wm[q].visible = false;
+  const m = DW.wm[k] || (DW.wm[k] = (() => { const o = dwWeaponModel(k); o.traverse(c => { c.frustumCulled = false; }); scene.add(o); return o; })());
+  DW.cool = (DW.cool || 0) - dt; DW.kick = Math.max(0, (DW.kick || 0) - dt * 6);
+  if (k === "flame" && !(main && main.trig > .6)) DW.fuel = Math.min(100, DW.fuel + dt * 9); if (DW.lmgReload > 0 && (DW.lmgReload -= dt) <= 0) { DW.lmgAmmo = 100; gunFoley([[0, 900, .06, .2], [.08, 500, .1, .2]]); }
+  if (!main || MP.dead > 0) { dwFlameTick(dt, null, null, false); return; }
+  m.visible = true; m.position.copy(main.rayPos); m.quaternion.copy(main.rayQ); m.scale.setScalar(PCX.on ? .6 : 1);
+  if (PCX.on) m.position.add(_dwV1.set(.28, -.27, -.25).applyQuaternion(main.rayQ));
+  else if (off && off.grip > .6 && off.pos.distanceTo(_dwV1.copy(m.userData.fore).applyMatrix4(m.matrixWorld)) < .3) {   // two hands: it points from your trigger hand through your other hand
+    const fw = _dwV2.copy(off.pos).sub(main.rayPos).normalize(), up = _dwV3.set(0, 1, 0).applyQuaternion(main.rayQ), zA = fw.clone().negate(); up.addScaledVector(zA, -up.dot(zA)).normalize();
+    m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, zA), up, zA)); DW.two = true; } else DW.two = false;
+  if (DW.kick) m.rotateX(DW.kick * (DW.two ? .05 : .12));
+  m.updateMatrixWorld(true);
+  const from = _dwV1.copy(m.userData.muzzle).applyMatrix4(m.matrixWorld).clone(), dir = (PCX.on ? _dwV2.set(0, 0, -1).applyQuaternion(I.headQ) : _dwV2.set(0, 0, -1).applyQuaternion(m.quaternion)).clone(), firing = main.trig > .6;
+  const bz = set.hand === "right" ? "R" : "L";
+  if (k === "flame") { m.userData.pilot.scale.setScalar(.8 + Math.random() * .5); const on = firing && DW.fuel > 2; if (on) DW.fuel -= dt * 11; dwFlameTick(dt, from, dir, on);
+    if (on && DW.cool <= 0) { DW.cool = W.cool; buzz(bz, .25, 40); gunFoley([[0, 70 + Math.random() * 40, .14, .09], [0, 240, .1, .03]]);
+      for (const A of dwTargets(from, W.reach)) { const c = _dwV3.set(A.x, (A.y || 0) + (A.bug ? 0 : .8 * (A.scale || 1)), A.z), v = c.clone().sub(from), dd = v.length(); if (dd > W.reach + (A.bR || 1)) continue;
+        if (v.normalize().dot(dir) < (dd < 3 ? .5 : .86)) continue; hitAnimal(A, dd, W.dmg, false, null, 0); if (!A.dead && !A.dwBurnT) { A.dwBurnT = 3; fireSpot(c, A, 3, 20); } }
+      if (GUNLAB.on) for (const D of GUNLAB.dummies) if (D.alive) { const v = _dwV3.set(D.x - from.x, D.y + 1 - from.y, D.z - from.z), dd = v.length(); if (dd < W.reach && v.normalize().dot(dir) > .86) gunLabDamage(D, W.dmg, false); } }
+    for (const A of DWB.list) if (A.dwBurnT > 0) A.dwBurnT -= dt; for (const A of beasts) if (A.dwBurnT > 0) A.dwBurnT -= dt;
+    if (firing && DW.fuel <= 2 && edge("dwDry", 1)) gunFoley(SFX.dry); else if (!firing) edge("dwDry", 0);
+  } else {
+    dwFlameTick(dt, null, null, false); const fl = m.userData.flash; fl.visible = DW.cool > W.cool - .045; if (fl.visible) fl.rotation.z = Math.random() * 6;
+    if (firing && DW.cool <= 0 && DW.lmgReload <= 0) {
+      if (DW.lmgAmmo <= 0) { DW.lmgReload = 2.8; gunFoley([[0, 700, .08, .2], [.3, 400, .1, .2]]); vrBanner("Reloading", 1.5, 1); }
+      else { DW.cool = W.cool; DW.lmgAmmo--; DW.kick = 1; const sp = DW.two || PCX.on ? .006 : .02; dir.x += (Math.random() - .5) * sp; dir.y += (Math.random() - .5) * sp; dir.z += (Math.random() - .5) * sp; dir.normalize();
+        gunFoley([[0, 55, .4, .65], [0, 130, .25, .5], [0, 2600, .05, .25], [.02, 900, .12, .15]]); buzz(bz, 1, 90); if (DW.two) buzz(bz === "R" ? "L" : "R", .8, 80);
+        const h = castShot(from, dir, W.reach), lab = GUNLAB.on ? gunLabHit(from, dir, h ? from.distanceTo(h.p) : W.reach) : null;
+        if (lab) gunLabDamage(lab.D, W.dmg * (lab.head ? glVal("hunt", "head") : 1), lab.head);
+        else if (h && h.kind === "animal") hitAnimal(h.animal, from.distanceTo(h.p), W.dmg, h.head, null, 0); else if (h) geoPop(h.p, 0x7a6a50, 10, "smoke");
+        dwTracer(from, h ? h.p : from.clone().addScaledVector(dir, 300)); if (PCX.on && PCX.pitch !== undefined) PCX.pitch = Math.min(1.4, PCX.pitch + .012); } }
+    dwTracersTick(dt);
+  }
+}
+function dwTracer(a, b) { const T = DW.tr || (DW.tr = []); let o = T.find(q => q.t <= 0); if (!o) { if (T.length > 14) return; const m = new THREE.Mesh(new THREE.BoxGeometry(.04, .04, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.8, .6), toneMapped: false, fog: false })); m.frustumCulled = false; scene.add(m); o = { m, t: 0 }; T.push(o); }
+  const l = Math.min(a.distanceTo(b), 60), d = b.clone().sub(a).normalize(); o.m.position.copy(a).addScaledVector(d, 2 + l / 2); o.m.scale.z = Math.max(.1, l - 2); o.m.lookAt(b); o.m.visible = true; o.t = .07; }
+function dwTracersTick(dt) { for (const o of DW.tr || []) if (o.t > 0 && (o.t -= dt) <= 0) o.m.visible = false; }
+function dwFlameTick(dt, from, dir, on) {                           // the stream of fire: a few hundred bright puffs, rising and spreading as they go
+  const N = 220; if (!DW.fl) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+    const m = new THREE.Points(g, new THREE.PointsMaterial({ size: .55, map: dwFlashTex(), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, sizeAttenuation: true }));
+    m.frustumCulled = false; scene.add(m); DW.fl = { m, v: new Float32Array(N * 3), life: new Float32Array(N), i: 0, live: 0 }; }
+  const F = DW.fl, pa = F.m.geometry.attributes.position, ca = F.m.geometry.attributes.color;
+  if (on && from) for (let e = 0; e < 7; e++) { const i = F.i = (F.i + 1) % N, s = 17 + Math.random() * 5, a0 = .2 + Math.random() * .4; pa.setXYZ(i, from.x + dir.x * a0, from.y + dir.y * a0, from.z + dir.z * a0); F.v[i * 3] = dir.x * s + (Math.random() - .5) * 2.2 + (P.vx || 0); F.v[i * 3 + 1] = dir.y * s + (Math.random() - .5) * 2.2; F.v[i * 3 + 2] = dir.z * s + (Math.random() - .5) * 2.2 + (P.vz || 0); F.life[i] = .75; }
+  let live = 0; for (let i = 0; i < N; i++) { if (F.life[i] <= 0) { ca.setXYZ(i, 0, 0, 0); continue; } F.life[i] -= dt; live++; const k = Math.max(0, F.life[i] / .75), dr = Math.max(0, 1 - dt * 1.1);
+    F.v[i * 3] *= dr; F.v[i * 3 + 1] = F.v[i * 3 + 1] * dr + dt * 3; F.v[i * 3 + 2] *= dr; pa.setXYZ(i, pa.getX(i) + F.v[i * 3] * dt, pa.getY(i) + F.v[i * 3 + 1] * dt, pa.getZ(i) + F.v[i * 3 + 2] * dt);
+    ca.setXYZ(i, 1.6 * k + .3, 1.1 * k * k + .1 * k, .5 * k * k * k); }
+  pa.needsUpdate = ca.needsUpdate = true; F.m.visible = live > 0;
+}
+/* ---- the Test Lab's Weapons page: damage and rate for everything that isn't one of the four guns (Hell's, Heaven's, the islands'). Used in
+   the Test Lab and by Dev players everywhere; saved with the guns (Save, and the numbered settings). ---- */
+const WL_GROUPS = [["Hell", ["club", "axe", "bow", "sling", "xbow", "swords", "gun"]], ["Heaven", ["gbow", "spear", "plasma", "ray"]], ["Islands", ["flame", "lmg"]]], HW0 = {};
+for (const k in HW) HW0[k] = { dmg: HW[k].dmg, cool: HW[k].cool };
+const wlMul = (k, f) => { const t = GUNLAB.wt && GUNLAB.wt[k]; return t && t[f] ? t[f] : 1; };
+function dwWtune() { const on = GUNLAB.on || DEV.ok; for (const k in HW0) { HW[k].dmg = HW0[k].dmg * (on ? wlMul(k, "dmg") : 1); HW[k].cool = HW0[k].cool / (on ? wlMul(k, "rate") : 1); }
+  for (const k in DW_W0) { DW_W[k].dmg = DW_W0[k].dmg * (on ? wlMul(k, "dmg") : 1); DW_W[k].cool = DW_W0[k].cool / (on ? wlMul(k, "rate") : 1); } }
+function wlStep(k, f, s) { GUNLAB.wt = GUNLAB.wt || {}; const t = GUNLAB.wt[k] = GUNLAB.wt[k] || {}; t[f] = Math.max(.1, Math.min(10, Math.round(((t[f] || 1) + s * .1) * 100) / 100)); LAB_DIRTY.v = true; dwWtune(); }
+function wlPanel() {
+  const Pn = uiPanel("wlab", 1400, 1100, 2.0, 74, 1.45), x0 = 60; WL.grp = WL.grp || 0;
+  const nm = k => HW[k] ? HW[k].name : DW_W[k].name, base = k => HW0[k] || DW_W0[k];
+  Pn.paint = (g, P) => { uiBg(g, P, "TEST LAB"); g.textAlign = "left"; g.textBaseline = "alphabetic"; g.font = "24px sans-serif"; g.fillStyle = UIC.dim; g.fillText("Damage and fire rate. In the Test Lab, and for Dev players everywhere. Save keeps it.", x0, 240);
+    WL_GROUPS[WL.grp][1].forEach((k, i) => { const y = 310 + i * 92, dm = wlMul(k, "dmg"), rt = wlMul(k, "rate"), b = base(k), ch = dm !== 1 || rt !== 1;
+      g.font = "bold 28px sans-serif"; g.fillStyle = ch ? UIC.sun : UIC.text; g.fillText(nm(k), x0, y); g.font = "22px sans-serif"; g.fillStyle = ch ? UIC.sun : UIC.dim;
+      g.fillText("Damage " + Math.round(b.dmg * dm) + " (×" + dm.toFixed(1) + ")   Rate " + Math.round(60 / (b.cool / rt)) + "/min (×" + rt.toFixed(1) + ")", x0, y + 30); });
+    const sh = GUNLAB.shown; g.font = "22px sans-serif"; g.fillStyle = UIC.sun; uiWrap(g, sh ? "Setting #" + sh.n + ": " + gunCode(sh.t, sh.tier, sh.w) : "Now: " + gunCode(GUNLAB.tune, GUNLAB.tier, GUNLAB.wt), 700, 1088, 1280, 26); };
+  const B = (x, y, w, l, f, o) => uiBtn(Pn, x, y, w, 70, l, () => { f(); uiDraw(Pn); }, Object.assign({ fs: 28, personal: true }, o || {}));
+  WL_GROUPS.forEach(([n], i) => B(x0 + i * 300, 130, 290, n, () => { WL.grp = i; }, { active: () => WL.grp === i }));
+  for (let i = 0; i < 7; i++) { const kf = () => WL_GROUPS[WL.grp][1][i], hide = () => !kf();
+    B(700, 278 + i * 92, 90, "−", () => wlStep(kf(), "dmg", -1), { fs: 36, hide }); B(800, 278 + i * 92, 90, "+", () => wlStep(kf(), "dmg", 1), { fs: 36, hide });
+    B(980, 278 + i * 92, 90, "−", () => wlStep(kf(), "rate", -1), { fs: 36, hide }); B(1080, 278 + i * 92, 90, "+", () => wlStep(kf(), "rate", 1), { fs: 36, hide }); }
+  B(1190, 130, 170, "Reset", () => { for (const k of WL_GROUPS[WL.grp][1]) if (GUNLAB.wt) delete GUNLAB.wt[k]; LAB_DIRTY.v = true; dwWtune(); }, { fs: 26 });
+  labTabs(Pn, B, "weapons");
+  B(x0, 1000, 300, "Back to it", () => vruiResume(), { primary: true }); B(x0 + 320, 1000, 300, "Main menu", () => vruiOpen("mode"));
+  B(700, 1000, 300, "", () => gunSetSave(), { labelFn: () => "Save as #" + ((GUNSETS.length ? GUNSETS[GUNSETS.length - 1].n : 0) + 1), fs: 26 });
+  B(1020, 1000, 330, "", () => gunSetLoad(), { labelFn: () => GUNSETS.length ? "Load a saved one" : "Nothing saved", fs: 24 });
+}
+const WL = { grp: 0 };
 /* ---- the Underworld's beasts: skeletons of the land's animals, and charred raptors and a T. rex. Everything hunts you. ---- */
 const UW_KINDS = {
   wolf:    { st: "stalk", hp: 170, dmg: 16, walk: 2.4, run: 10.5, reach: 2.2, sense: 85, orb: 15, size: 1.1 },
@@ -10505,9 +10689,9 @@ function uwBeastTick(A, dt) {                                      // stalkers c
 }
 /* ---- building a level, going in and out ---- */
 function ugBuild(idx) {
-  const L = idx === 9 ? dnLevel(idx) : idx >= 6 ? hvLevel(idx) : idx === 1 ? ugBackrooms() : idx === 2 ? ugBunker() : idx === 4 ? ugUnder() : idx === 5 ? sphLevel() : ugHell(), group = new THREE.Group(), B = ugBuilder(L);
+  const L = idx >= 6 ? hvLevel(idx) : idx === 1 ? ugBackrooms() : idx === 2 ? ugBunker() : idx === 4 ? ugUnder() : idx === 5 ? sphLevel() : ugHell(), group = new THREE.Group(), B = ugBuilder(L);
   group.position.set(UG_X, L.Y, UG_Z);
-  if (L.g) ugGridMesh(L, B); if (idx === 1) ugStairMesh(L, B); if (idx === 3) ugHellMesh(L, B, group); if (idx === 4) uwMesh(L, B, group); if (idx === 5) sphMesh(L, group); if (idx >= 6 && idx < 9) hvMesh(L, group); if (idx === 9) dnMesh(L, group);
+  if (L.g) ugGridMesh(L, B); if (idx === 1) ugStairMesh(L, B); if (idx === 3) ugHellMesh(L, B, group); if (idx === 4) uwMesh(L, B, group); if (idx === 5) sphMesh(L, group); if (idx >= 6) hvMesh(L, group);
   ugFinish(B, group); for (const D of L.doors) { ugDoorMesh(L, D, group); if (L.wrap) uwChunkOf(L, D.x, D.z).g.add(D.g); }
   if (idx === 4) for (const m of L.blocks) { m.material = m.material.clone(); L.mats.push(m.material); }   // (its own, so the lightning can light it up)
   for (const D of L.doors) if (!L.arrive[D.id]) L.arrive[D.id] = { x: D.x + D.nx * 2.4, z: D.z + D.nz * 2.4, y: D.y, yaw: Math.atan2(-D.nx, -D.nz) };
@@ -10522,7 +10706,7 @@ function ugIn(L, x, z) {                                       // what's underfo
 }
 const UG_PROBE = [[1, 0], [-1, 0], [0, 1], [0, -1], [.7, .7], [.7, -.7], [-.7, .7], [-.7, -.7]];
 function ugBlocked(L, x, z, rad = .3, y) {
-  if (L.sph || L.hv || L.dn) return false;
+  if (L.sph || L.hv) return false;
   if (L.uw) { if (uwTreeAt(L, x, z, rad)) return true; if (Math.hypot(uwW(x - UW_LF.x), uwW(z - UW_LF.z)) < 15.5) return true; if (y !== undefined && uwFloor(L, x, z) - y > 1.25) return true; return false; }   // (4.59) the Underworld: the mountains round it, the dead trees, steep rock
   if (L.hell) { if (Math.hypot(x, z) > UG_HR - 6.6) return true;
     for (const p of L.pil) if (Math.hypot(x - p.x, z - p.z) < p.r + rad + .4) return true;
@@ -10534,8 +10718,8 @@ function ugBlocked(L, x, z, rad = .3, y) {
       if (j1 !== j0) { const ej = Math.max(j0, j1); if (G.eH[i0 + ej * G.N] || G.eH[i1 + ej * G.N]) return true; } } }
   return false;
 }
-function ugCeilAt(L, x, z, fl) { if (L.sph || L.hv || L.dn) return fl + 600; if (L.hell) return fl + 80; if (L.uw) return fl + 300; const G = L.g, c = ugIn(L, x, z); if (G && c === G) { const k = ugCellOf(G, x, z); return L.fy + (k >= 0 ? G.ceil[k] : 3); } return fl + 3.4; }
-function ugFloor(L, x, z) { if (L.sph) return sphFloorAt(L, x, z); if (L.hv || L.dn) return hvFloor(L, x, z); if (L.hell) return Math.max(ugHellFloor(L, x, z), UG_LAVA - .8); if (L.uw) return Math.max(uwFloor(L, x, z), uwLavaAt(x, z) - .8); const c = ugIn(L, x, z); return c && c.f ? c.f(x, z) : L.fy; }
+function ugCeilAt(L, x, z, fl) { if (L.sph || L.hv) return fl + 600; if (L.hell) return fl + 80; if (L.uw) return fl + 300; const G = L.g, c = ugIn(L, x, z); if (G && c === G) { const k = ugCellOf(G, x, z); return L.fy + (k >= 0 ? G.ceil[k] : 3); } return fl + 3.4; }
+function ugFloor(L, x, z) { if (L.sph) return sphFloorAt(L, x, z); if (L.hv) return hvFloor(L, x, z); if (L.hell) return Math.max(ugHellFloor(L, x, z), UG_LAVA - .8); if (L.uw) return Math.max(uwFloor(L, x, z), uwLavaAt(x, z) - .8); const c = ugIn(L, x, z); return c && c.f ? c.f(x, z) : L.fy; }
 const ugHB = (x, y, z) => { const L = UNDER.cur; if (!L) return false; const [lx, lz] = ugLocal(x, z); return ugBlocked(L, lx, lz, .12); };
 function ugMove(dt) {                                         // walking underground (instead of the land's own walking)
   const L = UNDER.cur; if (!L || (UNDER.go && !UNDER.fall)) { P.vy = 0; return; }
@@ -10548,7 +10732,7 @@ function ugMove(dt) {                                         // walking undergr
     return;
   }
   if (L.sph) { sphMove(L, dt); return; }                       // (4.63) the inside of the ball
-  if (L.hv || L.dn) { hvMove(L, dt); return; }                 // (4.72) heaven, the mothership, the moon (4.77: the island)
+  if (L.hv) { hvMove(L, dt); return; }                         // (4.72) heaven, the mothership, the moon
   let mx = input.jx, my = input.jy, mag = Math.hypot(mx, my); if (mag > 1) { mx /= mag; my /= mag; mag = 1; }
   const [lx, lz] = ugLocal(P.x, P.z), on = ugIn(L, lx, lz), stair = on && on.stair;
   const speed = (input.run ? VR_FOOT.run : VR_FOOT.walk) * geoSpeedMul() * mag * (stair ? .55 : 1) * ((L.hell || L.uw) && P.y - L.Y < (L.uw ? uwLavaAt(lx, lz) : (L.lava ?? UG_LAVA)) - .05 ? .45 : 1);
@@ -10571,7 +10755,6 @@ function ugSound(kind) {                                      // the hum of each
   if (kind === "backrooms") { osc("sawtooth", 120, .012, 240); osc("sine", 60, .018); osc("sawtooth", 240, .004, 1800); }
   else if (kind === "bunker") { osc("sine", 46, .04); osc("triangle", 92, .008); noise(380, .05); }
   else if (kind === "hell") { noise(110, .22); osc("sine", 31, .06); noise(900, .02); }
-  else if (kind === "dino") { noise(1400, .03); noise(300, .035); osc("sine", 60, .01); }   // (4.77) the jungle's hum and hiss
   else if (kind === "heaven") { osc("sine", 220, .012); osc("sine", 277, .009); osc("sine", 330, .008); osc("triangle", 440, .003); noise(500, .025); }   // (4.72) a soft chord and the wind
   else if (kind === "ship") { osc("sine", 38, .07); osc("sawtooth", 76, .005, 300); osc("sine", 151, .006); noise(200, .04); }
   else if (kind === "moon") { noise(140, .1); osc("sine", 52, .03); osc("sine", 78, .01); }
@@ -10596,11 +10779,9 @@ function ugEnter(idx, at) {
   const D = L.doors.find(o => o.id === at); if (D && D.slam) { D.open = 1; D.want = 0; D.slamT = .25; }
   hemi.intensity = .25; hemi.color.setHex(idx === 5 ? 0xff8040 : idx === 4 ? 0xff5030 : idx === 3 ? 0xff7040 : idx === 2 ? 0xa0b0c0 : 0xd8c890); hemi.groundColor.setHex(0x101010); sunL.intensity = 0;
   scene.fog.color.setHex(L.fogC); renderer.setClearColor(L.fogC); ugSound(L.name);
-  if (L.dn) dnEnter(L);   // (4.77) the island: the sun, its animals
 }
 function ugLeave(to) {
-  if (!UNDER.on) return; const L0 = UNDER.cur; if (L0 && L0.dn) { for (const R2 of DN.rocks) scene.remove(R2.m); DN.rocks = []; L0.group.position.set(UG_X, L0.Y, UG_Z); }   // (4.77)
-  UNDER.on = false; UNDER.cur = null; UNDER.idx = 0; UNDER.go = null; UNDER.fall = null; hellWind(false); ugBeastsClear(); hvLeave(); if (typeof hwHideAll === "function") hwHideAll();
+  if (!UNDER.on) return; UNDER.on = false; UNDER.cur = null; UNDER.idx = 0; UNDER.go = null; UNDER.fall = null; hellWind(false); ugBeastsClear(); hvLeave(); if (typeof hwHideAll === "function") hwHideAll();
   if (HELL.boss && HELL.boss.L) { const BL = HELL.boss.L; HELL.boss.bar.visible = false; BL.blast.visible = false; for (const F of BL.fb) { F.on = false; F.m.visible = false; } }
   for (const o of UNDER.L) if (o) o.group.visible = false;
   if (world) world.visible = true; sky.visible = true; stars.visible = true; const K = UNDER.keep; if (K) { HFOG.uHFog.value.z = K.hf; hemi.intensity = K.hi; hemi.color.copy(K.hc); hemi.groundColor.copy(K.hg); sunL.intensity = K.si; }
@@ -10622,8 +10803,8 @@ function ugTick(I, dt) {                                      // each frame in T
   if (L.emb) { const pa = L.emb.geometry.attributes.position, ca = L.emb.geometry.attributes.color;   // embers rising round you
     L.embS.forEach((q, i) => { const a = q[0] + t * .05, r = 2 + q[2], yy = ((q[1] + t * (1.2 + q[3] * 2)) % 30) - 4; pa.setXYZ(i, I.head.x + Math.cos(a) * r, I.head.y + yy, I.head.z + Math.sin(a) * r);
       const f = .5 + .5 * Math.sin(t * 3 + q[3] * 9); ca.setXYZ(i, 1 * f, .35 * f, .05 * f); }); pa.needsUpdate = ca.needsUpdate = true; }
-  if (L.uw) uwldTick(L, I, dt, t); if (L.sph) sphTick(L, I, dt, t); if (L.hv) hvTick(L, I, dt, t); if (L.dn) dnTick(L, I, dt, t);
-  if ((L.uw || L.sph || L.hv || L.dn) && MP.hp <= 0 && !(UW.drown > 0) && !L.won) { GEO.killedBy = GEO.killedBy || (L.hv ? "the gods" : L.dn ? "the island" : "Hell"); UW.drown = .001; UW.red = 1; vrBanner(L.hv || L.dn ? "You died. Back to Earth: find the portal again" : "Hell took you", 3, 3); buzz("L", 1, 300); buzz("R", 1, 300); }   // (4.64) dead in Hell: straight away, and you wake somewhere random on Earth (geoRespawn)   // (4.59) the storm, the rain, the lightning, the beasts
+  if (L.uw) uwldTick(L, I, dt, t); if (L.sph) sphTick(L, I, dt, t); if (L.hv) hvTick(L, I, dt, t);
+  if ((L.uw || L.sph || L.hv) && MP.hp <= 0 && !(UW.drown > 0) && !L.won) { GEO.killedBy = GEO.killedBy || (L.hv ? "the gods" : "Hell"); UW.drown = .001; UW.red = 1; vrBanner(L.hv ? "You died. Back to Earth: find the portal again" : "Hell took you", 3, 3); buzz("L", 1, 300); buzz("R", 1, 300); }   // (4.64) dead in Hell: straight away, and you wake somewhere random on Earth (geoRespawn)   // (4.59) the storm, the rain, the lightning, the beasts
   if (L.hell || L.uw) { const y = P.y - L.Y; if (!UNDER.fall && y < (L.uw ? uwLavaAt(hx, hz) : (L.lava ?? UG_LAVA)) - .05 && !(MP.dead > 0)) { MP.hp -= 30 * dt * (L.uw ? hellArmor() : 1); MP.hurt = Math.max(MP.hurt, .6); if ((UNDER.burnT = (UNDER.burnT || 0) - dt) <= 0) { UNDER.burnT = .5; buzz("L", .5, 80); buzz("R", .5, 80); gunFoley([[0, 300, .3, .2]]); if (MP.hp < 0) GEO.killedBy = "The lava"; } } }
   if ((L.name === "hell" || L.uw) && (UNDER.roarT = (UNDER.roarT || 6) - dt) <= 0) { UNDER.roarT = 8 + Math.random() * 12; gunFoley([[0, 70, 2.4, .35], [.3, 110, 2, .2], [.5, 50, 2.6, .3]]); }
   for (const D of L.doors) {                                    // doors open as you come up to them; through one and you're on the next level
@@ -10666,7 +10847,6 @@ function ugBeastsClear() {
 }
 function ugBeastsEnter(L) {                                    // arriving on a level: a raptor on its way in a minute or so, or the T. rex already about
   ugBeastsClear(); UGB.L = L; UGB.wait = 0;
-  if (L.dn) return;   // (4.77) the island brings its own (dnEnter)
   if (L.uw) { uwBeastsEnter(L); return; }   // (4.59)
   if (L.hell) { const [px, pz] = ugLocal(P.x, P.z); let best = null;
     for (let k = 0; k < 200; k++) { const a = Math.random() * 6.283, r = 25 + Math.random() * 40, x = Math.cos(a) * r, z = Math.sin(a) * r;
@@ -10745,7 +10925,7 @@ function ugBeastsTick(dt) {                                    // each frame und
   const far = (L.fog ? L.fog[1] : 70) + 15;
   for (const A of UGB.list) {
     if (A.dead) { deadPose(A, dt); ugEyesTick(A); continue; }
-    if (A.dnk) dnBeastTick(A, dt); else if (A.uwk) uwBeastTick(A, dt); else if (A.kind === "raptor") ugRaptorTick(A, dt); else ugRexTick(A, dt);
+    if (A.uwk) uwBeastTick(A, dt); else if (A.kind === "raptor") ugRaptorTick(A, dt); else ugRexTick(A, dt);
     const cd = Math.hypot(A.x - camera.position.x, A.z - camera.position.z);
     A.root.visible = cd < far;
     A.root.position.set(A.x, A.y, A.z); A.root.rotation.set(0, A.yaw, 0);
@@ -13513,6 +13693,7 @@ function hitAnimal0(A, dist, dmg, head, gun, tier) {        // a bullet (or a gr
   if (!A || A.dead) return;
   if (GEO.on && PRED[A.kind] && !A.hpMax) { const tough = PRED_TOUGH[A.kind];   // Geocaching: a bear takes several shots, and comes for you
     if (tough) { A.geoHp = (A.geoHp ?? tough) - (dmg >= 100 ? 3 : gun === "hunt" || head ? 2 : 1); if (A.geoHp > 0) { A.flinch = 1; hitTick(head); predAnger(A); return; } } }
+  if (A.bug) { dwBugHurt(A, dmg > 0 ? dmg : gun && WEAP[gun] ? WEAP[gun].dmg * TIER.dmg[Math.max(1, tier || tierOf(gun))] : 100, head); return; }   // (4.78) a giant bug
   if (A.spook) { spookScare(A); return; }                    // a spook isn't hurt, it just bolts
   if (A.net && mpNetGuest()) { mpSendHost({ t: "ah", n: A.nid, d: dist || 0, dmg: dmg || 0, hd: head ? 1 : 0, g: gun || null, ti: gun ? tierOf(gun) : 0 }); if (A.hpMax) { A.flinch = 1; hitTick(); } return; }
   if (!A.hpMax) { killAnimal(A, dist); return; }
@@ -13683,6 +13864,7 @@ function stzTick(dt) {
   if (G && G.p && state === "play") {
     if (G.skull) k = Math.max(k, smooth(2400, 700, glArc(G.p, G.skull.c) * G.R));
     if (G.isle && G.isleArc) k = Math.max(k, smooth(1500, -150, (G.isleArc(G.p) - G.isle.r) * G.R));
+    if (G.dw) k = Math.max(k, smooth(G.dw.zone * G.R, (G.dw.zone - 1200 / G.R) * G.R, glArc(G.p, G.dw.c) * G.R));   // (4.78) the Lost Islands: night and the storm, all the way out
   }
   if (STZ.off) { STZ.k = 0; return; }   // (tests)
   STZ.k += (k - STZ.k) * Math.min(1, (dt || 0) * .7); if (STZ.k < .002 && k === 0) STZ.k = 0;
@@ -13864,8 +14046,7 @@ function skullTick(dt) {
     const U = Pd.m.material.uniforms; U.uT.value = t; U.uOpen.value = Pd.open * (.88 + .12 * Math.sin(t * 1.3)); Pd.m.visible = Pd.open > .01;
     const [lx, lz] = skullLocal(P.x, P.z);
     if (Pd.open > .7 && GEO.on && !UNDER.go && !UNDER.on && Math.hypot(lx - Pd.x, lz - Pd.z) < .95 && Math.abs(P.y - water - Pd.P.yR) < 2) {
-      const Q = Pd.P, [bx, bz] = skRL(Q, 0, Q.R.vc), c = Math.cos(SKULL.yaw), sn = Math.sin(SKULL.yaw), wx = SKULL.x + bx * c + bz * sn, wz = SKULL.z - bx * sn + bz * c;
-      const fx = -(Q.dx * c + Q.dz * sn), fz = -(-Q.dx * sn + Q.dz * c); UNDER.surf = { x: wx, z: wz, y: water + Q.yR, yaw: Math.atan2(-fx, -fz) }; beyondPick("dino"); gunFoley([[0, 220, 2, .2], [.2, 330, 2, .15]]); ugGo(9, "glow"); } }
+      beyondPick("dino"); dwEnter(); } }   // (4.78) to the Lost Islands
   const Po = C.portal; if (Po && inC) {                                // the gate of bones: open at night (always, in Dev)
     const canH = devO || beyondCan("hell"); if (Po.wall) Po.wall.visible = !canH;
     const want = canH && (night0 > .55 || devO || SKULL.openAll) ? 1 : 0; Po.open += (want - Po.open) * Math.min(1, dt * .7);
@@ -14899,8 +15080,8 @@ function beastBody(kind, r, bio, cold) {                       // the hand-built
 function addGround(kind, x, z, home, size0) {
   const r = Math.random, lat = set.lat * set.hemi, eL = ENDLESS ? ENDLESS.envL[enDom(x, z).k] : null, bio = eL ? eL.biome : biomeOf(lat), cold = bio === "tundra" || bio === "polar" || (eL ? eL.season === "winter" : seasonOf(lat, set.month) === "winter");
   const b = beastBody(kind, r, bio, cold);
-  const size = size0 || (DINO_GROW[kind] ? DINO_GROW[kind]() : 1) * (nightNow() ? NIGHT.big : 1), sc = (BEAST_SCALE[kind] || 1) * size; b.root.scale.setScalar(sc); b.stride *= sc; neckHits(b);
-  const A = Object.assign({ size, range: kind === "baboon" ? 14 : kind === "bear" || kind === "polar" ? 45 : 35 }, b, { kind, scale: sc, w: b.w * sc, rad: b.rad * sc, ok: kind === "seal" ? sealOk : ENDLESS ? enAnimOk : okSpot,
+  const size = size0 || (DINO_GROW[kind] ? DINO_GROW[kind]() : 1) * (nightNow() ? NIGHT.big : 1) * (GLOBE && GLOBE.dw && geoDwIn(x, z) ? 1.5 : 1), sc = (BEAST_SCALE[kind] || 1) * size; b.root.scale.setScalar(sc); b.stride *= sc; neckHits(b);
+  const A = Object.assign({ size, dwBig: !size0 && !!(GLOBE && GLOBE.dw && geoDwIn(x, z)), range: kind === "baboon" ? 14 : kind === "bear" || kind === "polar" ? 45 : 35 }, b, { kind, scale: sc, w: b.w * sc, rad: b.rad * sc, ok: kind === "seal" ? sealOk : ENDLESS ? enAnimOk : okSpot,
     x, z, yaw: r() * 6.28, speed: 0, want: 0, phase: r() * 6, mode: "idle", timer: r() * 4, home: home || [x, z], dead: false, deadT: 0, side: r() < .5 ? 1 : -1, grazeK: 0, steerT: 0, steer: 0, stuck: 0 });
   if (DINO_RUN[kind]) A.run *= DINO_RUN[kind];
   qaPick(A, cold, TROPIC(bio)); qdinoLoad(A.qf); A.nid = ++MP.nidN; MP.byNid.set(A.nid, A); A.y = beastGround(A, x, z); if (DINO_HP[kind]) A.hp = A.hpMax = DINO_HP[kind]; if (kind === "bronto" || kind === "triceratops" || kind === "stego" || kind === "parasaur" || kind === "trex") A.thru = true;
@@ -15368,7 +15549,7 @@ function beastRadius(A) {                                  // a sphere round the
 }
 function animalRay(o, dir, minT = .5, maxT = 1e9) {                  // the nearest animal hit box along the shot
   let best = 1e9, who = null, whoH = false;
-  for (const A of beasts) {
+  for (const A of (DWB.list.length ? beasts.concat(DWB.list) : beasts)) {   // (4.78: and the Lost Islands' bugs)
     if (A.dead || !A.root.visible || A.bolting || (A.spook && A.spook.ph === "away")) continue;   // (a spook can be hit now: it bolts)
     const c = A.root.position, R = A.bR || (A.bR = beastRadius(A)), ox = c.x - o.x, oy = c.y - o.y, oz = c.z - o.z, tc = ox * dir.x + oy * dir.y + oz * dir.z;
     if (tc < -R || tc > maxT + R) continue; const qx = ox - dir.x * tc, qy = oy - dir.y * tc, qz = oz - dir.z * tc; if (qx * qx + qy * qy + qz * qz > R * R) continue;   // nowhere near this one
@@ -16049,7 +16230,8 @@ function vrTick(dt) {
   }
   vr.pendTurn = turn;
   // buttons: gun-hand A toggles the gun, B marks (Hunting: tap B marks, hold B opens the gun wheel), trigger fires; off-hand trigger shows the map
-  const hellW = hellOn(), canGun = gameMode !== "hike" && !hellW, huntV = ARMED() && !hellW;   // (4.62: in Hell, Hell's own weapons)
+  const hellW = hellOn(), dwW = !hellW && dwWOn(), canGun = gameMode !== "hike" && !hellW, huntV = ARMED() && !hellW;   // (4.62: in Hell, Hell's own weapons; 4.78: the islands' two guns)
+  if (dwW) dwWeaponTick(I, main, off, dt); else if (DW.wm || DW.fl) dwWeaponHide();
   if (GOLF.on) golfClubTick(I, main, dt);   // (4.69) a golf club in your hand
   if (hellW) hellWeaponTick(I, main, off, dt); else { HELL.bowNow = false; if (ARROWS.length) arrowsTick(dt, true); if (HELL.models.club || HELL.shots.length) { hwHideAll(); if (HELL.shots.length) hellShotsTick(dt); } }
   const mainSide = set.hand === "right" ? "R" : "L", offSide = mainSide === "R" ? "L" : "R", hanging = vr.cl ? vr.cl.hold : null;
@@ -16058,7 +16240,7 @@ function vrTick(dt) {
   if (huntV && main && !ARCH.on) wheelTick(dt, main, I); else if (vr.wheelM && vr.wheelM.visible) { vr.wheelM.visible = false; if (vr.wh) vr.wh.open = false; }
   vr.cool = (vr.cool || 0) - dt; if (!main || main.trig <= .6) vr.cool = Math.max(0, vr.cool);   // held trigger: keep the leftover time so shots stay on an even beat
   if (huntV) { nadeLootTick(I); dropsTick(I, dt); vr.lootT = Math.max(0, vr.lootT - dt); }
-  const gunOn = canGun && vr.gunOut && !!main && !(gameMode === "pvp" && huntV && !(vr.own[vr.weapon] > 0));   // PvP with no gun at all (after drowning): empty hands
+  const gunOn = canGun && !dwW && vr.gunOut && !!main && !(gameMode === "pvp" && huntV && !(vr.own[vr.weapon] > 0));   // PvP with no gun at all (after drowning): empty hands
   const G = gunOn ? vrGun() : null; if (vr.gun) vr.gun.visible = !!G;
   if (G) {
     const S = GUNSPOT[vr.gunKind];
@@ -17726,7 +17908,7 @@ function vruiParts() {
   // ---- (4.70) the old main menu is gone: "mode" opens the home screen (an empty panel stays for anything still naming it)
   const M = uiPanel("mode", 1400, 1000, 2.0, 74, 1.45); M.paint = (g, P) => uiBg(g, P, "");
   bwBookPanel(); bwRollPanel(); bwBirdPanel();                        // (4.08) the bird book (4.11: the camera roll, a bird's page)
-  devPanels(); glabPanel(); gunLabPanel(); geoHostPanel(); labPanel(); arenasPanel(); vbPanel();
+  devPanels(); glabPanel(); gunLabPanel(); wlPanel(); geoHostPanel(); labPanel(); arenasPanel(); vbPanel();
   // ---- online: host a room (you're straight in its lobby, with a code to share) or join one ----
   const MPP = uiPanel("mp", 1400, 900, 2.0, 74, 1.45);
   MPP.paint = (g, P) => {
@@ -19551,7 +19733,7 @@ function pcxTick(dt) {                                             // (each fram
   if (vr.scoped && state === "play") { if (vr.gun) vr.gun.visible = false; if (zoomOv) zoomOv.visible = false; }   // (looking through the scope: the whole screen is the scope, no rifle in the way)   // (no watch floating where your wrist would be)
 }
 function pcxGunKeys() { return wheelKeys().filter(k => k !== "pack"); }
-function pcxGunNow() { return vr.gpsMode ? "gps" : vr.flareMode ? "flare" : vr.nadeMode ? "gren" : vr.bowMode ? "bow" : vr.weapon; }
+function pcxGunNow() { return DW.wOn ? DW.wOn : vr.gpsMode ? "gps" : vr.flareMode ? "flare" : vr.nadeMode ? "gren" : vr.bowMode ? "bow" : vr.weapon; }
 function pcxGunStep(d) {                                           // the mouse wheel: the next weapon you have
   const ks = pcxGunKeys(), n = ks.length; if (!n) return; let i = ks.indexOf(pcxGunNow());
   for (let t = 0; t < n; t++) { i = ((i + d) % n + n) % n; const was = pcxGunNow() + vr.gunOut; pickGun(ks[i]); if (pcxGunNow() + vr.gunOut !== was) return; }
@@ -20538,7 +20720,7 @@ function boltSounds() {                        // lift, pull back, push forward,
 }
 /* ---------------- VR Hunting arsenal: four guns, a gun wheel, magazines, reloading (ammo is unlimited) ---------------- */
 const flareOk = () => (gameMode === "pvp" && VR_ON && ["large", "xl", "xxl", "xxxl"].includes(set.size) && (set.comms | 0) === 3) || geoHas("flares");   // the flare gun (VR PvP, L and up); only with Team · fist bump comms (silent teammates: flares find each other)
-const wheelKeys = () => gameMode === "hunt" ? ["hunt", "ar", "smg", "pistol", "bow", "gren"].concat(GEO.on || (COMP.on && !COMP.out) ? ["gps"] : [], GEO.on && geoPackItems().length ? ["pack"] : [], GEO.on && flareOk() && vr.flares > 0 ? ["flare"] : []) : ["hunt", "ar", "smg", "pistol", "gren"].concat(flareOk() && vr.flares > 0 ? ["flare"] : []);   // clockwise from the top; Hunting has a bow
+const wheelKeys = () => gameMode === "hunt" ? ["hunt", "ar", "smg", "pistol", "bow", "gren"].concat(dwHas("flame") ? ["flame"] : [], dwHas("lmg") ? ["lmg"] : [], GEO.on || (COMP.on && !COMP.out) ? ["gps"] : [], GEO.on && geoPackItems().length ? ["pack"] : [], GEO.on && flareOk() && vr.flares > 0 ? ["flare"] : []) : ["hunt", "ar", "smg", "pistol", "gren"].concat(flareOk() && vr.flares > 0 ? ["flare"] : []);   // clockwise from the top; Hunting has a bow
 const wstep = () => Math.PI * 2 / wheelKeys().length;
 const arms = {};
 function resetArms() { for (const k in WEAP) arms[k] = { mag: WEAP[k].mag, res: WEAP[k].start, phase: 0, k: 0, popping: false }; vr.flares = flareOk() ? FLARE.N : 0; vr.flareMode = false; vr.nades = 0; vr.nadeMode = false; vr.bowMode = false; vr.weapon = "hunt"; vr.rl.grab = null; vr.cool = 0;
@@ -20772,9 +20954,9 @@ function drawWheel(sel) {
   const m = vrWheel(), cv = m.userData.cv, g = cv.getContext("2d"); g.clearRect(0, 0, 512, 512);
   const WS = wstep();
   wheelKeys().forEach((k, i) => {
-    const a0 = -Math.PI / 2 + (i - .5) * WS, a1 = a0 + WS, on = i === sel, cur = k === "gren" ? vr.nadeMode : k === "bow" ? !!vr.bowMode : k === "flare" ? !!vr.flareMode : k === "gps" ? !!vr.gpsMode : k === "pack" ? !!GEO.held : k === vr.weapon && !vr.nadeMode && !vr.bowMode && !vr.flareMode && !vr.gpsMode && !GEO.held, Wk = k === "gren" ? { name: "Grenade", col: "#9be05a" } : k === "bow" ? { name: "Bow", col: "#e0a050" } : k === "flare" ? { name: "Flare", col: "#ff7a3a" } : k === "gps" ? { name: "GPS", col: "#ffb030" } : k === "pack" ? { name: "Pack", col: "#c89050" } : WEAP[k];
+    const a0 = -Math.PI / 2 + (i - .5) * WS, a1 = a0 + WS, on = i === sel, cur = k === "gren" ? vr.nadeMode : k === "bow" ? !!vr.bowMode : k === "flare" ? !!vr.flareMode : k === "gps" ? !!vr.gpsMode : k === "pack" ? !!GEO.held : k === "flame" || k === "lmg" ? DW.wOn === k : k === vr.weapon && !vr.nadeMode && !vr.bowMode && !vr.flareMode && !vr.gpsMode && !GEO.held, Wk = k === "gren" ? { name: "Grenade", col: "#9be05a" } : k === "bow" ? { name: "Bow", col: "#e0a050" } : k === "flare" ? { name: "Flare", col: "#ff7a3a" } : k === "gps" ? { name: "GPS", col: "#ffb030" } : k === "pack" ? { name: "Pack", col: "#c89050" } : k === "flame" ? { name: "Flamer", col: "#ff6a20" } : k === "lmg" ? { name: "LMG", col: "#c8d0d8" } : WEAP[k];
     g.beginPath(); g.arc(256, 256, 250, a0 + .03, a1 - .03); g.arc(256, 256, 70, a1 - .1, a0 + .1, true); g.closePath();
-    const lock = k !== "gren" && (k !== "bow" || GEO.on) && k !== "flare" && k !== "gps" && k !== "pack" && lootMode() && !(vr.own[k] > 0), pv = k !== "gren" && k !== "flare" && k !== "gps" && k !== "pack" && lootMode();
+    const lock = k !== "gren" && (k !== "bow" || GEO.on) && k !== "flare" && k !== "gps" && k !== "pack" && k !== "flame" && k !== "lmg" && lootMode() && !(vr.own[k] > 0), pv = k !== "gren" && k !== "flare" && k !== "gps" && k !== "pack" && k !== "flame" && k !== "lmg" && lootMode();
     g.fillStyle = on && !lock ? "rgba(255,214,90,.92)" : lock ? "rgba(14,20,15,.45)" : "rgba(14,20,15,.82)"; g.fill();
     g.lineWidth = cur ? 8 : 3; g.strokeStyle = cur ? Wk.col : "rgba(255,255,255,.25)"; g.stroke();
     const am = (a0 + a1) / 2, cx = 256 + Math.cos(am) * 165, cy = 256 + Math.sin(am) * 165 - (pv ? 12 : 0), A = arms[k];
@@ -20782,7 +20964,7 @@ function drawWheel(sel) {
     if (pv && !lock) { const t = k === "bow" ? bowTier() : tierOf(k); g.fillStyle = TIER_COL[t]; g.strokeStyle = "rgba(0,0,0,.6)"; g.lineWidth = 2;
       for (let j = 0; j < t; j++) { const sx = cx + (j - (t - 1) / 2) * 26, sy = cy + 30; g.beginPath(); for (let q = 0; q < 10; q++) { const a = -Math.PI / 2 + q * Math.PI / 5, rr = q % 2 ? 5 : 11.5; g.lineTo(sx + Math.cos(a) * rr, sy + Math.sin(a) * rr); } g.closePath(); g.fill(); g.stroke(); } }
     g.font = "30px sans-serif"; g.fillStyle = lock ? "rgba(238,243,230,.3)" : on ? "#3a3420" : Wk.col;
-    g.fillText(k === "gren" ? vr.nades + " / " + NADE.MAX : k === "flare" ? vr.flares + " / " + FLARE.N : k === "gps" ? "Lv " + (COMP.on ? COMP.lv : GEO.found.size) : k === "pack" ? (GEO.held ? GI[GEO.held].name : geoPackItems().length + " items") : k === "bow" ? "\u221e arrows" : lock ? "not found" : A.mag + " | " + (INF_AMMO ? "\u221e" : A.res), cx, cy + (pv ? 66 : 40));
+    g.fillText(k === "gren" ? vr.nades + " / " + NADE.MAX : k === "flare" ? vr.flares + " / " + FLARE.N : k === "gps" ? "Lv " + (COMP.on ? COMP.lv : GEO.found.size) : k === "pack" ? (GEO.held ? GI[GEO.held].name : geoPackItems().length + " items") : k === "bow" ? "\u221e arrows" : k === "flame" ? "fuel " + Math.round(DW.fuel) + "%" : k === "lmg" ? DW.lmgAmmo + " | \u221e" : lock ? "not found" : A.mag + " | " + (INF_AMMO ? "\u221e" : A.res), cx, cy + (pv ? 66 : 40));
   });
   g.beginPath(); g.arc(256, 256, 10, 0, 7); g.fillStyle = "rgba(255,255,255,.6)"; g.fill();
   m.material.map.needsUpdate = true;
@@ -20819,6 +21001,8 @@ function wheelTick(dt, main, I) {
 function pickGun(k) {
   if (k === "pack") { if (vr.I) geoPackOpen(vr.I); return; }   // Pack on the wheel: the backpack opens
   if (GEO.held) geoHeld(null);                                // (whatever you held goes back in the pack)
+  if (k === "flame" || k === "lmg") { if (!dwHas(k)) { gunFoley(SFX.dry); return; } DW.wOn = k; vr.gpsMode = vr.flareMode = vr.nadeMode = vr.bowMode = false; vr.gunOut = false; gunFoley(SFX.swap); return; }   // (4.78) the islands' guns
+  DW.wOn = null;
   if (GEO.on && k === "bow" && !(vr.own.bow > 0)) { gunFoley(SFX.dry); buzz(set.hand === "right" ? "R" : "L", .3, 40); return; }
   if (k === "gps") { vr.gpsMode = true; vr.flareMode = false; vr.nadeMode = false; vr.bowMode = false; vr.gunOut = false; gunFoley(SFX.swap); return; }   // the GPS
   vr.gpsMode = false;
@@ -25935,7 +26119,7 @@ function bulletStep(t, dt) {                                // move one frame al
 const outMap = (x, z) => !ENDLESS && (Math.abs(x) > HALF || Math.abs(z) > HALF);   // endless land has no edge
 function castShot(o, dir, maxD, cs) {                      // cs: a flying bullet's state between frames (water so far, step size)
   const p = o.clone(), max = maxD || 120 + (72 / camera.fov) * 140;      // the scope reaches further
-  const [aT, aWho, aHead] = beasts.length ? animalRay(o, dir, cs ? 0 : .5, max) : [1e9, null, false];
+  const [aT, aWho, aHead] = beasts.length || DWB.list.length ? animalRay(o, dir, cs ? 0 : .5, max) : [1e9, null, false];
   const [bT, bWho, bHead] = squad.length && gameMode === "pvp" ? botRay(o, dir, cs ? 0 : .5) : [1e9, null, false];
   let wet = cs ? cs.wet : 0;                                // how far this bullet has gone through water
   for (let dist = 0; dist < max;) {
