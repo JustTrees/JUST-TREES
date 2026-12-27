@@ -29,14 +29,19 @@ RUN = """() => { const o = {}, G = D.GLOBE, Dw = G.dw, S = Dw && Dw.S, W = D.DW,
   const wd = D.dwBugMake('widow', D.P.x, D.P.z - 25); wd.st = 'stalk'; wd.t = 0; D.PCX.yaw = Math.atan2(-(wd.x - D.P.x), -(wd.z - D.P.z)) - D.vr.yaw; D.PCX.pitch = 0; fx(3); const w0 = [wd.x, wd.z]; fx(30); o.widowFroze = Math.hypot(wd.x - w0[0], wd.z - w0[1]) < .3;
   D.PCX.yaw += Math.PI; fx(40); o.widowMoved = Math.hypot(wd.x - w0[0], wd.z - w0[1]) > .5; wd.st = 'away'; wd.t = 99; fx(2);
   // the amber stones
-  const tpTo = at => { D.P.x = at[0]; D.P.z = at[1]; D.vr.ox = D.P.x; D.vr.oz = D.P.z; D.vr.goodX = undefined; D.vr.lastL = null; D.P.y = D.groundAt(D.P.x, D.P.z); D.P.onGround = true; fx(3); };
-  for (const g of W.objs.amber) tpTo(g.userData.at); o.amber = W.got.size;
+  const tpTo = at => { D.P.x = at[0]; D.P.z = at[1]; D.vr.ox = D.P.x; D.vr.oz = D.P.z; D.vr.goodX = undefined; D.vr.lastL = null; D.P.y = D.ENDLESS.hW(D.P.x, D.P.z); D.P.vy = 0; D.P.onGround = true; fx(3); D.P.y = Math.max(D.P.y, D.ENDLESS.hW(D.P.x, D.P.z)); };
+  tpTo(W.objs.nest.userData.at); fx(40); o.nestLocked = W.prog[7] === 0 && !W.caps.has(7);
+  tpTo(W.objs.caps[0].userData.at); fx(60); o.filling = W.prog[0] > 1.5; const p0 = W.prog[0]; tpTo(W.objs.camp.userData.at); fx(60); o.drains = W.prog[0] < p0 - .5;   // (stepping out: it drains)
+  tpTo(W.objs.caps[0].userData.at); W.prog[0] = 19.9; fx(5); o.cap1 = W.caps.has(0); o.woke = B.list.filter(A => !A.dead && A.st === 'charge').length;
+  D.MP.hp = -5; fr(2); o.lostAll = W.caps.size === 0; for (let i = 0; i < 600 && (D.MP.dead > 0 || D.MP.hp <= 0); i++) { fr(1); D.updateAnimals(1 / 30); } o.respawned = D.MP.hp > 0; D.dwEnter(); fx(60);
+  for (let i = 0; i < 7; i++) { tpTo(W.objs.caps[i].userData.at); W.prog[i] = 19.9; fx(4); } o.amber = W.caps.size;
+  for (const A of B.list.slice()) { A.dead = true; A.deadT = 99; } W.bugT = 0; fx(1); W.bugT = 1e9;
   // the camp: the flamethrower
   tpTo(W.objs.camp.userData.at); o.flame = W.own.has('flame') && D.wheelKeys().includes('flame') && W.wOn === 'flame';
   const bt = D.dwBugMake('beetle', D.P.x, D.P.z - 4); bt.st = 'roam'; bt.K = Object.assign({}, bt.K, { sense: 0, sp: .01 }); D.PCX.yaw = Math.atan2(-(bt.x - D.P.x), -(bt.z - D.P.z)) - D.vr.yaw; D.PCX.pitch = -.15;
   for (let i = 0; i < 25; i++) { D.PCX.mb[0] = true; fr(1); D.MP.hp = 100; } D.PCX.mb[0] = false; o.burnt = bt.hpMax - bt.hp; fx(2);
   // the nest: the LMG; the stones; the King
-  tpTo(W.objs.nest.userData.at); o.lmg = W.own.has('lmg') && W.wOn === 'lmg'; o.placed = W.placed; fx(5); o.kingCountdown = W.kingT > 0;
+  tpTo(W.objs.nest.userData.at); o.lmg = W.own.has('lmg'); D.pickGun('lmg'); W.prog[7] = 19.9; fx(5); o.placed = W.caps.size; o.kingCountdown = W.kingT > 0;
   const bt2 = D.dwBugMake('beetle', D.P.x + 0, D.P.z - 6); bt2.st = 'roam'; bt2.K = Object.assign({}, bt2.K, { sense: 0, sp: .01 }); fx(2); D.PCX.yaw = Math.atan2(-(bt2.x - D.P.x), -(bt2.z - D.P.z)) - D.vr.yaw;
   const c2 = D.camera.getWorldPosition(new D.THREE.Vector3()); D.PCX.pitch = Math.atan2(bt2.y - c2.y, Math.hypot(bt2.x - c2.x, bt2.z - c2.z)); fx(2);
   const hb = bt2.hp; W.cool = 0; D.PCX.mb[0] = true; fr(1); D.PCX.mb[0] = false; fr(1); o.lmgHit = hb - bt2.hp; o.lmgAmmo = W.lmgAmmo;
@@ -59,7 +64,7 @@ async def main():
         ok = g("dw") and g("isl") == 7 and g("topNearVolc") and g("volcH", 0) > 450 and g("crater", 999) < g("volcH", 0) - 40 and g("mts", 0) > 5 and g("sea", 0) > 300 and g("land", 0) > 300 and g("ringSea") == 24 \
              and g("in") and g("onLand") and g("stz", 0) > .9 and g("night") and g("bigTrees", 0) > .3 and g("dinos", 0) > 3 and g("dinoBig") \
              and {"beetle", "fly", "spider"} <= set(g("bugKinds", [])) and g("bitten") and g("shotHits") and g("spiderDead") and g("widowFroze") and g("widowMoved") \
-             and g("amber") == 5 and g("flame") and g("burnt", 0) > 20 and g("lmg") and g("placed") == 5 and g("kingCountdown") and g("lmgHit", 0) >= 150 and g("lmgAmmo") == 99 \
+             and g("nestLocked") and g("filling") and g("drains") and g("cap1") and g("woke", 0) >= 2 and g("lostAll") and g("amber") == 7 and g("flame") and g("burnt", 0) > 20 and g("lmg") and g("placed") == 8 and g("kingCountdown") and g("lmgHit", 0) >= 150 and g("lmgAmmo") == 99 \
              and g("king") and g("won") and g("beyond") and g("score", 0) >= 500 and abs(g("lmgDmg", 0) - 176) < .5 and "lmg d×1.1" in g("code", "") and "club r×1.2" in g("code", "") and g("home")
         print("PASS" if ok and not errs else "FAIL", errs or ""); await b.close()
 asyncio.run(main())
